@@ -25,7 +25,9 @@ jobs:
 
   test:
     name: Tests (macOS)
-    runs-on: macos-15
+    # Intel: GitHub's Apple silicon macOS runners are often too busy to pick a job up at all. The tests fetch the
+    # Electron for the machine's own architecture, so they run the same either way.
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
