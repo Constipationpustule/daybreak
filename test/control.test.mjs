@@ -89,6 +89,12 @@ async function user(type, match) { // what the user's own controls send
   await sleep(500);
 }
 const ui = () => attachTo((t) => t.type === "page" && t.url.includes("/shell/ui/shell.html"));
+/** Waits for our own page to have drawn `selector`: a slow machine takes longer to start the browser. */
+async function drawn(sid, selector) {
+  for (let i = 0; i < 150 && !(await evalIn(sid, `!!document.querySelector(${JSON.stringify(selector)})`)); i++) {
+    await sleep(100);
+  }
+}
 const bar = () => attachTo((t) => t.type === "page" && t.url.includes("/shell/ui/bar.html"));
 before(async () => {
   site = http.createServer((q, r) => {
@@ -121,8 +127,8 @@ before(async () => {
   cdp = new PipeCdp(chrome.stdio[3], chrome.stdio[4]);
   core = createCore({ cdp, state, log() {}, extDir: join(app, "ext"), shell: ELECTRON ? SHELL : null });
   await core.ready;
-  await sleep(500);
   if (ELECTRON) {
+    await drawn(await ui(), "#url");
     await evalIn(
       await ui(),
       `(document.querySelector('#url').value=${

@@ -25,7 +25,6 @@ export async function launch({ out, env = {}, log = () => {} }) {
   const cdp = new PipeCdp(child.stdio[3], child.stdio[4]);
   const core = createCore({ cdp, state, log, extDir: join(app, "ext"), shell });
   await core.ready;
-  await sleep(1200);
 
   /** Runs an agent script the way the CLI does and returns everything it printed. */
   const agent = (script) =>
@@ -59,7 +58,12 @@ export async function launch({ out, env = {}, log = () => {} }) {
     if (r?.data) writeFileSync(join(out, file), Buffer.from(r.data, "base64"));
     return !!r?.data;
   };
-  const ui = await session("/ui/shell.html");
+  // Our own pages, once they have drawn themselves (a slow machine takes longer to start the browser).
+  let ui;
+  for (let i = 0; i < 150 && !(ui && (await ev(ui, "!!document.querySelector('#url')"))); i++) {
+    await sleep(100);
+    ui ??= await session("/ui/shell.html");
+  }
   const bar = await session("/ui/bar.html");
   const close = async () => {
     await core.dispose();
