@@ -41,7 +41,7 @@ When the user explicitly asks for this browser, start with a real browser comman
 - Reuse a Page with `goto()` instead of opening a new Page for every URL.
 - All time values are milliseconds.
 
-Each browser profile is a separate set of logins, shared by every Desk that uses it. `await profiles()` lists them (`id`, `name`, `isDefault`). To work in an account that lives in another profile, create the Desk with `await taskSpace(name, { profileId })`; the profile's name works in place of its id. Without one, a new Desk uses the default profile. Confirm the visible account before acting.
+Each browser profile is a separate set of logins, shared by every Desk that uses it. `await profiles()` lists them (`id`, `name`, `isDefault`, `isPrivate`). To work in an account that lives in another profile, create the Desk with `await taskSpace(name, { profileId })`; the profile's name works in place of its id. Without one, a new Desk uses the default profile. Confirm the visible account before acting. For work that should leave nothing behind (no logins kept, no history), use the private profile: `await taskSpace(name, { profileId: "Private" })`; it starts signed out of everything, and its logins are wiped when the last private Desk closes.
 
 Supported TaskSpace API:
 

@@ -1,7 +1,9 @@
 // Drives the Electron build with its window hidden through what a person does in the toolbar and the overview (address
 // suggestions, find in page, tabs, downloads, the control bar), checks each, and saves pictures of the interface.
 // Run: node test/feature-look.mjs <output folder>
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createCipheriv, createHash, pbkdf2Sync } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
@@ -9,6 +11,54 @@ import assert from "node:assert/strict";
 const { launch, sleep } = await import("./harness.mjs");
 const OUT = process.argv[2] || mkdtempSync(join(tmpdir(), "daybreak-feature-"));
 const DOWN = mkdtempSync(join(tmpdir(), "daybreak-down-"));
+// A Chrome of our own making, as it keeps its files: one profile with a login cookie, a bookmark, some history, and an
+// extension that marks every page it runs in.
+const CHROME = mkdtempSync(join(tmpdir(), "daybreak-chrome-"));
+function fakeChrome(host) {
+  const root = join(CHROME, "Google", "Chrome"), prof = join(root, "Default");
+  mkdirSync(join(prof, "Extensions", "a".repeat(32), "1.0"), { recursive: true });
+  writeFileSync(join(root, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Work" } } } }));
+  writeFileSync(
+    join(prof, "Bookmarks"),
+    JSON.stringify({
+      roots: { bookmark_bar: { children: [{ type: "url", name: "Marked", url: `http://${host}/marked` }] } },
+    }),
+  );
+  const t = (ms) => (ms + 11644473600000) * 1000;
+  const h = new DatabaseSync(join(prof, "History"));
+  h.exec("CREATE TABLE urls (url TEXT, title TEXT, visit_count INTEGER, last_visit_time INTEGER, hidden INTEGER)");
+  for (const [u, n] of [["/often", 9], ["/once", 1]]) {
+    h.prepare("INSERT INTO urls VALUES (?, ?, ?, ?, 0)").run(`http://${host}${u}`, u, n, t(Date.now() - 1000));
+  }
+  h.close();
+  const c = new DatabaseSync(join(prof, "Cookies"));
+  c.exec(`CREATE TABLE meta (key TEXT, value TEXT); INSERT INTO meta VALUES ('version', '24');
+    CREATE TABLE cookies (host_key TEXT, top_frame_site_key TEXT, name TEXT, value TEXT, encrypted_value BLOB, path TEXT,
+      expires_utc INTEGER, is_secure INTEGER, is_httponly INTEGER, samesite INTEGER, has_expires INTEGER)`);
+  const key = pbkdf2Sync("test-key", "saltysalt", 1003, 16, "sha1");
+  const enc = (v) => {
+    const e = createCipheriv("aes-128-cbc", key, Buffer.alloc(16, " "));
+    const plain = Buffer.concat([createHash("sha256").update(host.split(":")[0]).digest(), Buffer.from(v)]);
+    return Buffer.concat([Buffer.from("v10"), e.update(plain), e.final()]);
+  };
+  const add = c.prepare("INSERT INTO cookies VALUES (?, '', ?, '', ?, '/', ?, 0, 0, 1, 1)");
+  add.run(host.split(":")[0], "imported", enc("yes"), t(Date.now() + 864e5));
+  add.run(host.split(":")[0], "stale", enc("old"), t(Date.now() - 864e5));
+  c.close();
+  const ext = join(prof, "Extensions", "a".repeat(32), "1.0");
+  writeFileSync(
+    join(ext, "manifest.json"),
+    JSON.stringify({
+      manifest_version: 3,
+      name: "Page Marker",
+      version: "1.0",
+      action: { default_popup: "popup.html" },
+      content_scripts: [{ matches: ["<all_urls>"], js: ["mark.js"], run_at: "document_end" }],
+    }),
+  );
+  writeFileSync(join(ext, "mark.js"), "document.documentElement.dataset.marked = 'yes';");
+  writeFileSync(join(ext, "popup.html"), "<p style='width:200px'>Page Marker</p>");
+}
 const site = http.createServer((q, r) => {
   if (q.url === "/file.bin") {
     r.writeHead(200, {
@@ -16,6 +66,14 @@ const site = http.createServer((q, r) => {
       "content-disposition": "attachment; filename=daybreak-test.bin",
     });
     return r.end(Buffer.alloc(300000));
+  }
+  if (q.url === "/setcookie") {
+    r.writeHead(200, { "content-type": "text/html", "set-cookie": "seen=1; Max-Age=3600; Path=/" });
+    return r.end("<title>set</title>");
+  }
+  if (q.url.startsWith("/cookie")) {
+    r.writeHead(200, { "content-type": "text/html" });
+    return r.end("<title>cookie</title><script>document.title = document.cookie || 'none'</script>");
   }
   r.writeHead(200, { "content-type": "text/html" });
   r.end(
@@ -26,9 +84,10 @@ const site = http.createServer((q, r) => {
 });
 await new Promise((ok) => site.listen(0, "127.0.0.1", ok));
 const HOST = `127.0.0.1:${site.address().port}`, base = `http://${HOST}`;
+fakeChrome(HOST);
 const { state, agent, session, ev, shot, ui, bar, close } = await launch({
   out: OUT,
-  env: { DAYBREAK_DOWNLOADS: DOWN },
+  env: { DAYBREAK_DOWNLOADS: DOWN, DAYBREAK_IMPORT_ROOT: CHROME, DAYBREAK_IMPORT_KEY: "test-key" },
 });
 let passed = 0;
 const check = async (name, fn) => {
@@ -210,7 +269,7 @@ await check("Settings open in a tab of their own, and only that tab can change t
   assert.equal(await ev(st, `typeof window.settings.set`), "function");
   assert.equal(
     await ev(st, `[...document.querySelectorAll('section h2')].map(h=>h.textContent).join('|')`),
-    "General|Appearance|Downloads|Privacy and security|Profiles|Agents|Keyboard shortcuts|About",
+    "General|Appearance|Downloads|Privacy and security|Profiles|Extensions|Agents|Keyboard shortcuts|About",
   );
   assert.equal(
     await ev(await session(base + "/back-again"), `typeof window.settings`),
@@ -266,6 +325,94 @@ await check("clearing browsing history in Settings empties the history page", as
   await ev(ui, `browser.send('history')`);
   await sleep(900);
   assert.equal(await ev(await session("/ui/history.html"), `document.querySelectorAll('a.row').length`), 0);
+  await ev(ui, `browser.send('closeTab')`);
+  await sleep(300);
+});
+const title = () => ev(ui, `state.tabs.find(t=>t.id===state.active)?.title`);
+await check(
+  "a private Desk keeps its logins to itself, records nothing, and forgets everything when it closes",
+  async () => {
+    await ev(ui, `browser.send('newSpace', 'Private')`);
+    await sleep(1500);
+    assert.equal(await ev(ui, `state.space.profile.private`), true);
+    assert.match(await ev(ui, `document.body.className`), /\bprivate\b/);
+    await go(base + "/setcookie");
+    await go(base + "/cookie");
+    assert.equal(await title(), "seen=1");
+    assert.equal(await ev(ui, `state.canStar`), false, "nothing to bookmark into");
+    assert.equal(await ev(ui, `state.extensions`), 0);
+    await shot(ui, "f11-private.png");
+    await ev(ui, `browser.send('closeTab')`);
+    await sleep(1200);
+    assert.equal(await ev(ui, `!!state.space.profile.private`), false, "back on your own Desk");
+    await go(base + "/cookie");
+    assert.equal(await title(), "none", "your own profile never saw it");
+    await ev(ui, `browser.send('newSpace', 'Private')`);
+    await sleep(1500);
+    await go(base + "/cookie");
+    assert.equal(await title(), "none", "a new private Desk starts empty");
+    await ev(ui, `browser.send('closeTab')`);
+    await sleep(800);
+    await ev(ui, `browser.send('history')`);
+    await sleep(900);
+    const rows = await ev(
+      await session("/ui/history.html"),
+      `[...document.querySelectorAll('a.row')].map(a=>a.href).join()`,
+    );
+    assert.ok(!rows.includes("/setcookie"), rows);
+    await ev(ui, `browser.send('closeTab')`);
+    await sleep(300);
+  },
+);
+let work;
+await check("a Chrome profile moves in: its login, bookmarks, history and extensions", async () => {
+  await ev(ui, `browser.send('settings')`);
+  await sleep(900);
+  st = await session("/ui/settings.html");
+  const s = await ev(st, `settings.get()`);
+  assert.deepEqual(s.imports.map((p) => p.id + " " + p.name), ["Chrome/Default Work"]);
+  const r = await ev(
+    st,
+    `settings.run('importBrowser', { id: 'Chrome/Default', into: 'new', what: { cookies: true, bookmarks: true, history: true, extensions: true } }).then(x => x.result)`,
+  );
+  assert.deepEqual(
+    { cookies: r.cookies, bookmarks: r.bookmarks, history: r.history, extensions: r.extensions, noKey: r.noKey },
+    { cookies: 1, bookmarks: 1, history: 2, extensions: 1, noKey: false },
+  );
+  await sleep(400);
+  st = await session("/ui/settings.html");
+  await ev(st, `document.querySelector('#profiles').scrollIntoView()`);
+  await shot(st, "f12-import.png");
+  const after = await ev(st, `settings.get()`);
+  assert.ok(after.profiles.some((p) => p.id === r.profile && p.name === "Work"));
+  work = r.profile;
+  assert.deepEqual(after.extensions.map((x) => x.name + " " + x.enabled + " " + x.error), ["Page Marker true "]);
+  await ev(ui, `browser.send('newSpace', ${JSON.stringify(r.profile)})`);
+  await sleep(1500);
+  await go(base + "/cookie?work");
+  assert.equal(await title(), "imported=yes", "signed in as in Chrome");
+  assert.equal(
+    await ev(await session(base + "/cookie?work"), `document.documentElement.dataset.marked`),
+    "yes",
+    "the extension runs in the page",
+  );
+  assert.equal(await ev(ui, `state.extensions`), 1);
+  assert.equal(await ev(ui, `document.querySelector('#ext').hidden`), false);
+  await type("ofte");
+  assert.match(await ev(ui, `document.querySelector('#omni').textContent`), /often/, "Chrome's history is offered");
+  await ev(ui, `document.querySelector('#url').blur()`);
+  await ev(ui, `browser.send('closeTab')`);
+  await sleep(800);
+});
+await check("an extension can be switched off and removed", async () => {
+  st = await session("/ui/settings.html");
+  const id = (await ev(st, `settings.get()`)).extensions[0].id;
+  await ev(st, `settings.run('setExtension', { id: ${JSON.stringify(id)}, on: false })`);
+  assert.equal((await ev(st, `settings.get()`)).extensions[0].enabled, false);
+  await ev(st, `settings.run('removeExtension', ${JSON.stringify(id)})`);
+  assert.equal((await ev(st, `settings.get()`)).extensions.length, 0);
+  assert.equal(await ev(ui, `state.extensions`), 0);
+  await ev(st, `settings.run('deleteProfile', ${JSON.stringify(work)})`);
   await ev(ui, `browser.send('closeTab')`);
   await sleep(300);
 });

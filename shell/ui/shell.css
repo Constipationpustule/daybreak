@@ -2340,3 +2340,36 @@ html.still *, html.still *::before, html.still *::after {
   animation: none !important;
   transition: none !important;
 }
+
+/* ---- a private Desk: a deeper, cooler toolbar and the incognito mark, so it is never mistaken for your own ---- */
+:root {
+  --private: #5d5a72;
+}
+.incognito {
+  width: 70%;
+  height: 70%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.private #strip, body.private #toolbar {
+  background: color-mix(in srgb, var(--private) 24%, var(--bg));
+  transition: background 0.35s var(--expo);
+}
+body.private #address {
+  background: color-mix(in srgb, var(--private) 10%, var(--bg));
+}
+body.private #chip {
+  background: color-mix(in srgb, var(--private) 22%, var(--bg));
+  color: color-mix(in srgb, var(--private) 70%, var(--fg));
+}
+body.private #chip::before {
+  width: 14px;
+  height: 14px;
+  border-radius: 0;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 7.4h10.8M4.6 7.2l1.1-3.6h4.6l1.1 3.6'/%3E%3Ccircle cx='5.1' cy='10.7' r='1.9'/%3E%3Ccircle cx='10.9' cy='10.7' r='1.9'/%3E%3Cpath d='M7 10.4c.6-.4 1.4-.4 2 0'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}

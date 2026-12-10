@@ -470,8 +470,10 @@ test("each profile keeps its own logins, and Desks in one profile share them", {
   const r = await json(`${out} const seen=${seen}; const ps=await profiles(); const work=ps.find(p=>p.name==='Work');
     const a=await taskSpace('work a',{profileId:work.id}); const before=await seen(a); await (await a.newPage()).goto('${base}/login');
     const b=await taskSpace('work b',{profileId:'work'}); const mine=await taskSpace('personal'); const bad=await attempt(()=>taskSpace('nowhere',{profileId:'nope'}));
-    out({names:ps.map(p=>p.name+(p.isDefault?'*':'')), before, shared:await seen(b), personal:await seen(mine), bad})`);
-  assert.deepEqual(r.names, ["Personal*", "Work"]);
+    const secret=await taskSpace('secret',{profileId:'private'});
+    out({names:ps.map(p=>p.name+(p.isDefault?'*':'')+(p.isPrivate?'~':'')), before, shared:await seen(b), personal:await seen(mine), secret:await seen(secret), bad})`);
+  assert.deepEqual(r.names, ["Personal*", "Work", "Private~"]);
+  assert.equal(r.secret, "logged out", "a private Desk shares no one's logins");
   assert.equal(r.before, "logged out", "a new profile starts signed out of everything");
   assert.equal(r.shared, "logged in", "a second Desk in the profile is already signed in");
   assert.equal(r.personal, "logged in", "the default profile still has the user's own login");

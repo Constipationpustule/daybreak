@@ -58,11 +58,15 @@ const txt = (e, v) => {
   v = v ?? "";
   if (e.textContent !== v) e.textContent = v;
 };
+/** A private Desk's mark: a hat and glasses, never an initial. */
+const INCOGNITO =
+  `<svg viewBox="0 0 16 16" class="incognito"><path d="M2.6 7.4h10.8M4.6 7.2l1.1-3.6h4.6l1.1 3.6"/><circle cx="5.1" cy="10.7" r="1.9"/><circle cx="10.9" cy="10.7" r="1.9"/><path d="M7 10.4c.6-.4 1.4-.4 2 0"/></svg>`;
 const face = (e, p) => {
   const k = p.name + p.color;
   if (e.dataset.face === k) return;
   e.dataset.face = k;
-  e.textContent = (p.name.trim()[0] || "?").toUpperCase();
+  if (p.private) e.innerHTML = INCOGNITO;
+  else e.textContent = (p.name.trim()[0] || "?").toUpperCase();
   e.style.setProperty("--c", p.color);
   e.title = p.name;
 };
@@ -972,7 +976,7 @@ function renderPanel() {
     p.cards.length <= 4 && state.profiles.length < 2 && filter === "all" && !query &&
       document.activeElement !== $("#q") && $("#cleanUp").hidden,
   );
-  $("#pick").hidden = state.profiles.length < 2;
+  $("#pick").hidden = false; // there is always a private Desk to choose, besides the profiles
   const hint = $("#hint");
   hint.hidden = p.cards.length > 1 || !p.hint || !!query || filter !== "all";
   if (!hint.hidden) {
@@ -998,7 +1002,7 @@ function pickMenu(open) {
   if (!open) return;
   m.replaceChildren(
     Object.assign(el("div", "head"), { textContent: t("newSpaceIn") }),
-    ...state.profiles.map((p) => {
+    ...[...state.profiles, state.private].map((p) => {
       const b = el("button", "", `<span class="faces"><i class="avatar"></i></span><span class="label"></span>`);
       b.setAttribute("role", "menuitem");
       face(b.querySelector(".avatar"), p);
@@ -1132,6 +1136,7 @@ function render(s) {
     s.mac ? "mac" : "",
     look,
     s.panel ? "board" : "",
+    s.space.profile.private ? "private" : "",
     document.body.classList.contains("loading") ? "loading" : "",
     overlayOn ? "over" : "",
   ].filter(Boolean).join(" ");
@@ -1144,6 +1149,7 @@ function render(s) {
   chip.hidden = !s.space.key;
   txt(chip, s.space.name);
   chip.title = t("chipTip", s.space.name);
+  $("#ext").hidden = !s.extensions;
   face($("#who"), s.space.profile);
   $("#who").title = t("profileTip", s.space.profile.name) + " — " + t("menuTip");
   const w = $("#nWait"), d = $("#nDone");
@@ -1193,6 +1199,10 @@ $("#back").addEventListener("click", () => send("back"));
 $("#forward").addEventListener("click", () => send("forward"));
 $("#reload").addEventListener("click", () => send("reload"));
 $("#who").addEventListener("click", () => send("profileMenu"));
+$("#ext").addEventListener("click", () => {
+  const r = $("#ext").getBoundingClientRect();
+  send("extMenu", { x: r.left, y: r.bottom, w: r.width });
+});
 $("#address").addEventListener("submit", (e) => {
   e.preventDefault();
   omniGo(omni.sel >= 0 ? omni.items[omni.sel] : null);

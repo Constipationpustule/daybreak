@@ -2,7 +2,7 @@
 // suggestions. Agents' pages are never recorded.
 const { NEWTAB, HISTORY, HIDDEN, enc, readJson, writeJson, tabs, spaces } = require("./shared.cjs");
 const { ENGINES, prefs, lang } = require("./prefs.cjs");
-const { profileOf } = require("./profiles.cjs");
+const { profileOf, isPrivate } = require("./profiles.cjs");
 const { iconData } = require("./icons.cjs");
 
 /** "profile host" -> { profile, host, n, url, title, fav, at }, for the start page. */
@@ -31,7 +31,7 @@ const saveHistory = () => {
 /** A page of the user's own finished loading. */
 function visited(t) {
   const s = spaces.get(t.space);
-  if (!s || s.muted || !/^https?:/.test(t.url)) return;
+  if (!s || s.muted || isPrivate(s.profile) || !/^https?:/.test(t.url)) return;
   let u;
   try {
     u = new URL(t.url);
@@ -63,9 +63,44 @@ function forget(profile) {
   saveHistory();
 }
 
+/** Pages and bookmarks brought over from another browser, into `profile`. What is already here is kept as it is. */
+function importPlaces(profile, { history: pages = [], bookmarks: marks = [] }) {
+  for (const h of pages) {
+    const k = profile + " " + h.url;
+    if (!history.has(k)) history.set(k, { profile, url: h.url, title: h.title, n: h.n, fav: "", at: h.at });
+    let u;
+    try {
+      u = new URL(h.url);
+    } catch {
+      continue;
+    }
+    const v = (visits[profile + " " + u.host] ||= {
+      profile,
+      host: u.host,
+      n: 0,
+      url: u.origin + "/",
+      title: u.host,
+      fav: "",
+      at: 0,
+    });
+    v.n += h.n;
+    if (h.at > v.at) v.at = h.at;
+  }
+  // Oldest first, as history always is, and no more than it ever keeps.
+  const all = [...history].sort((a, b) => a[1].at - b[1].at).slice(-3000);
+  history.clear();
+  for (const [k, h] of all) history.set(k, h);
+  for (const b of marks) {
+    const k = profile + " " + b.url;
+    if (!bookmarks.has(k)) bookmarks.set(k, { profile, url: b.url, title: b.title, fav: "", at: b.at });
+  }
+  saveHistory();
+  writeJson("bookmarks.json", [...bookmarks.values()]);
+}
+
 const markKey = (t) => {
   const s = t && spaces.get(t.space);
-  return s && /^https?:/.test(t.url || "") ? s.profile + " " + t.url : null;
+  return s && !isPrivate(s.profile) && /^https?:/.test(t.url || "") ? s.profile + " " + t.url : null;
 };
 function toggleBookmark(t) {
   const k = markKey(t);
@@ -152,8 +187,9 @@ function newTabUrl(profile) {
     .slice(0, 12).map(({ url, title, host, fav }) => ({ url, title, host, fav }));
   const marks = [...bookmarks.values()].filter((b) => b.profile === p.id).slice(-12).reverse()
     .map(({ url, title, fav }) => ({ url, title, host: site(url), fav }));
-  const search = ENGINES[prefs.engine];
-  return NEWTAB + "#" + enc({ profile: p.name, color: p.color, top, marks, search, lang: lang(), still: prefs.still });
+  const search = ENGINES[prefs.engine], still = prefs.still;
+  return NEWTAB + "#" +
+    enc({ profile: p.name, color: p.color, private: !!p.private, top, marks, search, lang: lang(), still });
 }
 const historyUrl = (profile) => {
   const items = [...history.values()].filter((h) => h.profile === profile).slice(-500).reverse()
@@ -182,6 +218,7 @@ module.exports = {
   loadPlaces,
   visited,
   forget,
+  importPlaces,
   markKey,
   toggleBookmark,
   suggest,

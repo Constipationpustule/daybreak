@@ -342,6 +342,42 @@
     kSpaces: "Show all Desks",
     kToggle: "Take over / return to agent",
     kSettings: "Settings",
+    // ---- private Desks
+    privateProfile: "Private",
+    mNewPrivate: "New Private Desk",
+    kNewPrivate: "New private Desk",
+    privateNote:
+      "This is a private Desk. Nothing you do here is remembered: no history, and its logins and cookies are wiped when the last private Desk closes. Extensions do not run here.",
+    // ---- importing from another browser
+    sImport: "Import from another browser",
+    sImportNote:
+      "Bring a profile over from Chrome, Edge, Brave, Arc or Chromium: its logins, bookmarks, history and extensions. To read the logins, macOS asks once to let Daybreak use that browser's key.",
+    sImportNone: "No other browser was found on this Mac.",
+    sImportInto: "Into",
+    sImportNew: (n) => `A new profile, “${n}”`,
+    iCookies: "Logins",
+    iBookmarks: "Bookmarks",
+    iHistory: "History",
+    iExtensions: "Extensions",
+    sImportBtn: "Import",
+    sImporting: "Importing…",
+    sImported: (r) =>
+      `Imported ${r.cookies} cookies, ${r.bookmarks} bookmarks, ${r.history} pages of history and ${r.extensions} extensions.`,
+    sImportNoKey: "macOS did not give Daybreak the browser's key, so its logins were not imported.",
+    sImportBusy: "Quit that browser first if the import finds nothing: it may be holding its files.",
+    // ---- extensions
+    sExtensions: "Extensions",
+    sExtNote:
+      "Extensions run in the pages of every profile, your Desks and agents' alike, but never in private Desks. Extensions that work on pages work well; some toolbar pop-ups may be incomplete.",
+    sExtNone: "No extensions yet. Load one from a folder, or import them from Chrome above.",
+    sExtLoad: "Load unpacked…",
+    sExtRemove: "Remove",
+    sExtOptions: "Options",
+    sExtOn: "On",
+    sExtFailed: (n, why) => `${n} could not be loaded: ${why}`,
+    extTip: "Extensions",
+    extManage: "Manage extensions…",
+    extNoPopup: (n) => `${n} has no pop-up`,
   };
   const zh = {
     newTab: "新标签页",
@@ -653,6 +689,42 @@
     kSpaces: "查看所有工作台",
     kToggle: "接管 / 交还给 Agent",
     kSettings: "设置",
+    // ---- 隐私工作台
+    privateProfile: "隐私",
+    mNewPrivate: "新建隐私工作台",
+    kNewPrivate: "新建隐私工作台",
+    privateNote:
+      "这是隐私工作台，在这里做的事都不会留下：不记历史，登录和 Cookie 在最后一个隐私工作台关掉时清空。扩展不会在这里运行。",
+    // ---- 从其他浏览器导入
+    sImport: "从其他浏览器导入",
+    sImportNote:
+      "把 Chrome、Edge、Brave、Arc 或 Chromium 里的 Profile 搬过来：登录状态、书签、历史和扩展。导入登录时，macOS 会请你允许 Daybreak 使用一次那个浏览器的钥匙串。",
+    sImportNone: "这台 Mac 上没找到其他浏览器。",
+    sImportInto: "导入到",
+    sImportNew: (n) => `新建 Profile「${n}」`,
+    iCookies: "登录状态",
+    iBookmarks: "书签",
+    iHistory: "历史",
+    iExtensions: "扩展",
+    sImportBtn: "导入",
+    sImporting: "正在导入…",
+    sImported: (r) =>
+      `已导入 ${r.cookies} 个 Cookie、${r.bookmarks} 个书签、${r.history} 条历史和 ${r.extensions} 个扩展。`,
+    sImportNoKey: "macOS 没有给 Daybreak 这个浏览器的钥匙串授权，所以没有导入登录状态。",
+    sImportBusy: "如果什么都没导进来，先退出那个浏览器再试：它可能占着文件。",
+    // ---- 扩展
+    sExtensions: "扩展",
+    sExtNote:
+      "扩展在每个 Profile 的网页里运行，你的工作台和 Agent 的都一样，但不会在隐私工作台里运行。作用于网页的扩展都能正常用，个别工具栏弹窗可能不完整。",
+    sExtNone: "还没有扩展。可以从文件夹加载，或者在上面从 Chrome 导入。",
+    sExtLoad: "加载已解压的扩展…",
+    sExtRemove: "移除",
+    sExtOptions: "选项",
+    sExtOn: "开启",
+    sExtFailed: (n, why) => `${n} 加载失败：${why}`,
+    extTip: "扩展",
+    extManage: "管理扩展…",
+    extNoPopup: (n) => `${n} 没有弹出窗口`,
   };
   const LANGS = { en, "zh-CN": zh };
   const NAMES = { en: "English", "zh-CN": "简体中文" };

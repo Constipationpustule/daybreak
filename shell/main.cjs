@@ -9,6 +9,7 @@ const {
   ipcMain,
   Menu,
   clipboard,
+  nativeImage,
   nativeTheme,
   dialog,
   shell: desktop,
@@ -41,6 +42,9 @@ const { ENGINES, prefs, PREF_OK, loadPrefs, lang, T, systemLang, resolveLang, do
 const {
   PALETTE,
   profiles,
+  PRIVATE,
+  isPrivate,
+  forgetPrivate,
   profileOf,
   findProfile,
   usedBy,
@@ -63,6 +67,7 @@ const {
   loadPlaces,
   visited,
   forget,
+  importPlaces,
   markKey,
   toggleBookmark,
   suggest,
@@ -73,6 +78,16 @@ const {
   command,
 } = require("./lib/places.cjs");
 const { findIcon, forgetIcons } = require("./lib/icons.cjs");
+const chrome = require("./lib/chrome.cjs");
+const {
+  loadExtensions,
+  attach,
+  addExtension,
+  setEnabled,
+  removeExtension,
+  pageOf,
+  extensionsInfo,
+} = require("./lib/extensions.cjs");
 
 const PRELOAD = path.join(__dirname, "preload.cjs");
 const SETTINGS_PRELOAD = path.join(__dirname, "settings-preload.cjs");
@@ -102,6 +117,8 @@ const pushSoon = () => {
 ui.push = () => push();
 ui.pushSoon = pushSoon;
 ui.shows = (t) => !panelOpen && t.space === current && spaces.get(current)?.active === t.id;
+const extensionsReady = new Map();
+ui.sessionMade = (p, ses) => extensionsReady.set(p.id, attach(p, ses));
 const saveUi = () => writeJson("ui.json", { barPos, ...prefs });
 
 // ---- talking to the daemon -----------------------------------------------------
@@ -347,6 +364,7 @@ function dropTab(id) {
       else {
         spaces.delete(s.key);
         if (current === s.key) current = HOME;
+        gone(s);
       }
     }
   }
@@ -375,9 +393,22 @@ function moveTab(t, key) {
     else {
       spaces.delete(from.key);
       if (current === from.key) current = key;
+      gone(from);
     }
   }
 }
+/** A Desk has closed. When it was the last private one, everything private Desks did is forgotten. */
+function gone(s) {
+  if (!isPrivate(s.profile) || [...spaces.values()].some((x) => isPrivate(x.profile))) return;
+  for (let i = closed.length - 1; i >= 0; i--) if (isPrivate(closed[i].profile)) closed.splice(i, 1);
+  forgetPrivate();
+}
+/** Where the user's own pages (history, Settings, the introduction) open: here, unless this Desk is an agent's or
+ *  private. */
+const ownDesk = () => {
+  const s = spaces.get(current);
+  return s.look || s.muted || isPrivate(s.profile) ? HOME : current;
+};
 const addSpace = (name, profile = "Default") => {
   const s = {
     key: nextSpace++,
@@ -539,7 +570,7 @@ const tabInfo = (t) => ({
 });
 const profileInfo = (id) => {
   const p = profileOf(id);
-  return { id: p.id, name: p.name, color: p.color };
+  return { id: p.id, name: p.name, color: p.color, private: !!p.private };
 };
 /** The pictures the interface already has, so each is sent to it once. */
 const shotsSent = new Map();
@@ -606,6 +637,7 @@ function pushNow() {
     counts: counts(),
     count: spaces.size,
     profiles: profiles.map((p) => ({ ...p, isDefault: p.id === "Default", spaces: usedBy(p.id) })),
+    private: profileInfo(PRIVATE.id),
     palette: PALETTE,
     radius: PAGE_RADIUS,
     lang: lang(),
@@ -616,6 +648,7 @@ function pushNow() {
     ask: question(),
     over: overlay && raised && !!win && win.contentView.children.at(-1) === shell,
     downloads: downloads.map(({ id, name, got, total, state }) => ({ id, name, got, total, state })),
+    extensions: isPrivate(s.profile) ? 0 : extensionsInfo().filter((x) => x.enabled).length,
     panel: panelOpen ? { cards: cards(), hint: panelData.hint || "" } : null,
     mac: process.platform === "darwin",
   });
@@ -697,6 +730,53 @@ const manageProfiles = async () => {
   await setPanel(true);
   shell.webContents.send("openProfiles");
 };
+
+// ---- an extension's pop-up, under the toolbar button, in the profile of the Desk on screen -----------------
+let popup = null;
+function openPopup(id, at) {
+  const u = pageOf(id, "popup");
+  if (!u || !win) return;
+  popup?.destroy();
+  const area = win.getContentBounds();
+  const right = area.x + Math.round((at?.x || 0) + (at?.w || 0));
+  const top = area.y + Math.round(at?.y || TOP) + 6;
+  const p = new BrowserWindow({
+    parent: win,
+    show: false,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    roundedCorners: true,
+    width: 320,
+    height: 120,
+    x: right - 320,
+    y: top,
+    webPreferences: { session: sessionOf(spaces.get(current).profile), sandbox: true, contextIsolation: true },
+  });
+  popup = p;
+  // Sized to what the pop-up draws, as Chrome does (within its limits), and gone as soon as the user looks away.
+  const fit = async () => {
+    const [w, h] = await p.webContents.executeJavaScript(
+      "[document.documentElement.scrollWidth, document.documentElement.scrollHeight]",
+    ).catch(() => [320, 120]);
+    if (p.isDestroyed()) return;
+    const width = Math.min(800, Math.max(25, w)), height = Math.min(600, Math.max(25, h));
+    p.setBounds({ x: right - width, y: top, width, height });
+  };
+  p.webContents.once("did-finish-load", async () => {
+    await fit();
+    if (p.isDestroyed()) return;
+    userAsked();
+    p.show();
+    setTimeout(fit, 250);
+  });
+  p.on("blur", () => !p.isDestroyed() && p.destroy());
+  p.on("closed", () => popup === p && (popup = null));
+  p.loadURL(u).catch(() => p.destroy());
+}
 
 // ---- what the daemon may ask for (the same calls the Chrome extension answers) ------
 const api = {
@@ -824,7 +904,13 @@ const api = {
     return { idleMinutes: prefs.idleMinutes };
   },
   async profiles() {
-    return profiles.map((p) => ({ id: p.id, name: p.name, color: p.color, isDefault: p.id === "Default" }));
+    return [...profiles, PRIVATE].map((p) => ({
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      isDefault: p.id === "Default",
+      isPrivate: !!p.private,
+    }));
   },
 };
 ipcMain.handle("spaces", (e, fn, args) => {
@@ -940,8 +1026,7 @@ const act = {
     push();
   },
   history() {
-    const s = spaces.get(current);
-    const key = s.look || s.muted ? HOME : current;
+    const key = ownDesk();
     addTab(key, historyUrl(spaces.get(key).profile)).then(async () => {
       await switchTo(key);
       await setPanel(false);
@@ -1029,8 +1114,7 @@ const act = {
   }, // the settings tab never leaves its page
   /** Open Settings (at a section), in the user's own Desk; one settings tab at a time. */
   settings(section) {
-    const cur = spaces.get(current);
-    const key = cur.look || cur.muted ? HOME : current;
+    const key = ownDesk();
     const id = typeof section === "string" && /^[a-z]+$/.test(section) ? section : "";
     const t = [...tabs.values()].find((x) => x.settings && x.space === key) ||
       [...tabs.values()].find((x) => x.settings);
@@ -1144,6 +1228,21 @@ const act = {
       push();
     });
   },
+  /** The extensions button: each extension that is on, to open its pop-up; then a way to Settings. */
+  extMenu(at) {
+    const s = spaces.get(current);
+    if (isPrivate(s.profile)) return;
+    const icon = (x) => x.icon && nativeImage.createFromDataURL(x.icon).resize({ width: 16, height: 16 });
+    Menu.buildFromTemplate([
+      ...extensionsInfo().filter((x) => x.enabled).map((x) => ({
+        label: x.name,
+        icon: icon(x) || undefined,
+        click: () => (x.popup ? openPopup(x.id, at) : RUN.extensionOptions(x.id)),
+      })),
+      { type: "separator" },
+      { label: T("extManage"), click: () => act.settings("extensions") },
+    ]).popup({ window: win, x: Math.round(at?.x || 0), y: Math.round(at?.y || 0) + 4 });
+  },
   /** The menu behind the profile picture, as in Chrome: profiles, then history, downloads and settings. */
   profileMenu() {
     const me = profileOf(spaces.get(current).profile);
@@ -1152,6 +1251,7 @@ const act = {
       { label: me.name, enabled: false },
       { type: "separator" },
       ...profiles.map((p) => ({ label: T("mNewSpaceInName", p.name), click: () => act.newSpace(p.id) })),
+      { label: T("mNewPrivate"), accelerator: "CmdOrCtrl+Shift+P", ...no, click: () => act.newSpace(PRIVATE.id) },
       { label: T("mManage"), click: manageProfiles },
       { type: "separator" },
       { label: T("mHistory"), accelerator: "CmdOrCtrl+Y", ...no, click: () => act.history() },
@@ -1295,6 +1395,7 @@ function menu() {
           accelerator: "CmdOrCtrl+Shift+N",
           click: () => act.newSpace(spaces.get(current).profile),
         },
+        { label: L("mNewPrivate"), accelerator: "CmdOrCtrl+Shift+P", click: () => act.newSpace(PRIVATE.id) },
         {
           label: L("mCloseTab"),
           accelerator: "CmdOrCtrl+W",
@@ -1514,6 +1615,8 @@ function settingsState() {
       isDefault: p.id === "Default",
       spaces: usedBy(p.id),
     })),
+    imports: chrome.found(),
+    extensions: extensionsInfo(),
     perms: [...perms].map(([key, value]) => {
       const [profile, origin, permission] = key.split(" ");
       return { key, profile, origin, permission, value };
@@ -1629,13 +1732,64 @@ const RUN = {
       return { error: e.message };
     }
   },
+  /** Bring a profile over from another browser. `into` is one of ours, or "new" for a profile named after it. */
+  async importBrowser(arg) {
+    const from = chrome.found().find((p) => p.id === arg?.id);
+    if (!from) throw new Error("no such profile");
+    const what = Object.fromEntries(["cookies", "bookmarks", "history", "extensions"].map((k) => [k, !!arg.what?.[k]]));
+    userAsked(); // macOS may ask for the browser's key
+    const got = await chrome.read(from.id, what);
+    const p = arg.into === "new" ? addProfile(from.name) : profiles.find((x) => x.id === arg.into);
+    if (!p) throw new Error("no such profile");
+    const ses = sessionOf(p.id);
+    let cookies = 0;
+    for (let i = 0; i < got.cookies.length; i += 200) {
+      const ok = await Promise.all(got.cookies.slice(i, i + 200).map((c) => ses.cookies.set(c).then(() => 1, () => 0)));
+      cookies += ok.reduce((a, b) => a + b, 0);
+    }
+    await ses.cookies.flushStore();
+    importPlaces(p.id, got);
+    let extensions = 0;
+    for (const x of got.extensions) {
+      try {
+        await addExtension(x.dir, { copy: true, enabled: x.enabled, id: x.id });
+        extensions++;
+      } catch {}
+    }
+    return {
+      cookies,
+      bookmarks: got.bookmarks.length,
+      history: got.history.length,
+      extensions,
+      noKey: got.noKey,
+      profile: p.id,
+    };
+  },
+  async loadExtension() {
+    userAsked();
+    const r = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
+    if (r.canceled || !r.filePaths[0]) return;
+    try {
+      await addExtension(r.filePaths[0]);
+    } catch (e) {
+      return { error: e.message };
+    }
+  },
+  async setExtension(arg) {
+    await setEnabled(String(arg?.id), !!arg?.on);
+  },
+  removeExtension(id) {
+    removeExtension(String(id));
+  },
+  extensionOptions(id) {
+    const u = pageOf(String(id), "options");
+    if (u) addTab(ownDesk(), u).catch(() => {});
+  },
   copy(text) {
     clipboard.writeText(String(text || "").slice(0, 500));
   },
   showIntro() {
-    const cur = spaces.get(current);
-    const key = cur.look || cur.muted ? HOME : current;
-    addTab(key, welcomeUrl()).catch(() => {});
+    addTab(ownDesk(), welcomeUrl()).catch(() => {});
   },
 };
 /** Only the settings tab, showing the settings page, in a Desk of the user's own, may call these. */
@@ -1719,6 +1873,7 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = prefs.theme;
   loadProfiles();
   loadPlaces();
+  loadExtensions();
   menu();
   openWindow();
   bridge = new BrowserWindow({
@@ -1726,5 +1881,7 @@ app.whenReady().then(async () => {
     webPreferences: { preload: path.join(__dirname, "bridge-preload.cjs"), sandbox: true, contextIsolation: true },
   });
   await bridge.loadFile(path.join(__dirname, "bridge.html"));
+  sessionOf("Default");
+  await extensionsReady.get("Default"); // so the pages opening now already have them
   await restore();
 });

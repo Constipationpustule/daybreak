@@ -9,10 +9,23 @@ const { prefs, T, downloadDir, userAsked } = require("./prefs.cjs");
 const PALETTE = ["#5b7cfa", "#e5484d", "#12a594", "#f76b15", "#8e4ec6", "#d6409f", "#3e9b4f", "#978365"];
 const profiles = [{ id: "Default", name: "Personal", color: PALETTE[0] }];
 const sessions = new Map();
-const profileOf = (id) => profiles.find((p) => p.id === id) || profiles[0];
+/** Private Desks: one set of logins kept in memory only, shared by every private Desk and wiped when the last one
+ *  closes. Nothing they visit is remembered, and no extension runs in them. */
+const PRIVATE = {
+  id: "Private",
+  color: "#5d5a72",
+  private: true,
+  get name() {
+    return T("privateProfile");
+  },
+};
+const isPrivate = (id) => id === PRIVATE.id;
+const profileOf = (id) => (isPrivate(id) ? PRIVATE : profiles.find((p) => p.id === id) || profiles[0]);
 const findProfile = (want) =>
   want == null
     ? profiles[0]
+    : String(want).toLowerCase() === "private"
+    ? PRIVATE
     : profiles.find((p) => p.id === want) || profiles.find((p) => p.name.toLowerCase() === String(want).toLowerCase());
 const saveProfiles = () => writeJson("profiles.json", profiles);
 const usedBy = (id) => [...spaces.values()].filter((s) => s.profile === id).length;
@@ -25,7 +38,7 @@ const ALLOWED = new Set(["fullscreen", "pointerLock", "clipboard-sanitized-write
 const perms = new Map();
 /** The question on screen, if any: { id, key, origin, what, done, timer } */
 let asking = null, askSeq = 0;
-const savePerms = () => writeJson("perms.json", [...perms]);
+const savePerms = () => writeJson("perms.json", [...perms].filter(([k]) => !k.startsWith(PRIVATE.id + " ")));
 
 /** What has been downloaded since the browser started, newest first, for the list in the toolbar. */
 const downloads = [];
@@ -50,8 +63,13 @@ function sessionOf(id) {
   const p = profileOf(id);
   let s = sessions.get(p.id);
   if (s) return s;
-  s = p.id === "Default" ? session.defaultSession : session.fromPartition("persist:profile-" + p.id);
+  s = p.private
+    ? session.fromPartition("private") // no "persist:": in memory only
+    : p.id === "Default"
+    ? session.defaultSession
+    : session.fromPartition("persist:profile-" + p.id);
   sessions.set(p.id, s);
+  ui.sessionMade(p, s);
   // Nothing may open a system panel over the user's work, and a page gets no device access just by asking.
   s.on("will-download", (_, item, from) => download(item, tabs.get(from?.id)));
   s.setPermissionRequestHandler(permit);
@@ -169,6 +187,12 @@ function colorProfile(arg) {
   saveProfiles();
   ui.push();
 }
+/** The last private Desk has closed: forget everything they did. */
+async function forgetPrivate() {
+  for (const k of [...perms.keys()]) if (k.startsWith(PRIVATE.id + " ")) perms.delete(k);
+  const s = sessions.get(PRIVATE.id);
+  if (s) await Promise.all([s.clearStorageData(), s.clearCache(), s.clearAuthCache()]).catch(() => {});
+}
 async function removeProfile(id) {
   const i = profiles.findIndex((x) => x.id === id);
   if (i < 1) throw new Error(T("cannotDelete"));
@@ -184,6 +208,9 @@ async function removeProfile(id) {
 module.exports = {
   PALETTE,
   profiles,
+  PRIVATE,
+  isPrivate,
+  forgetPrivate,
   profileOf,
   findProfile,
   usedBy,

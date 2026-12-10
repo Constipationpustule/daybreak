@@ -17,6 +17,14 @@ if (data.profile) {
   i.style.background = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : "#5b7cfa";
   w.querySelector("span").textContent = data.profile;
 }
+// A private Desk says so, and what that means, where the most visited sites would be.
+if (data.private) {
+  document.documentElement.classList.add("private");
+  const note = document.createElement("p");
+  note.className = "private-note";
+  note.textContent = t("privateNote");
+  document.querySelector("main").append(note);
+}
 // The time of day, said plainly, and the date in small print.
 function clock() {
   const d = new Date(), h = d.getHours();

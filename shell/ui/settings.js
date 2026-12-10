@@ -27,6 +27,8 @@ const I = {
     `<svg viewBox="0 0 20 20"><path d="M10 2.8 4.2 5v4.6c0 3.4 2.4 6.2 5.8 7.6 3.4-1.4 5.8-4.2 5.8-7.6V5z"/><path d="m7.6 10 1.7 1.7 3.2-3.4"/></svg>`,
   profiles:
     `<svg viewBox="0 0 20 20"><circle cx="7.6" cy="7.4" r="2.8"/><path d="M2.8 16c.6-2.6 2.6-4.1 4.8-4.1s4.2 1.5 4.8 4.1"/><circle cx="14" cy="8.2" r="2.2"/><path d="M13.6 12c1.9 0 3.3 1.2 3.7 3.2"/></svg>`,
+  extensions:
+    `<svg viewBox="0 0 20 20"><path d="M8 4.2a1.8 1.8 0 0 1 3.6 0v1h2.6c.6 0 1 .4 1 1v2.6h-1a1.8 1.8 0 0 0 0 3.6h1v2.6c0 .6-.4 1-1 1h-2.6v-1a1.8 1.8 0 0 0-3.6 0v1H5.4c-.6 0-1-.4-1-1v-2.6h1a1.8 1.8 0 0 0 0-3.6h-1V6.2c0-.6.4-1 1-1H8z"/></svg>`,
   agents: `<svg viewBox="0 0 22 22">${
     [0, 45, 90, 180, 225, 270, 315].map((a) => `<path d="M8.5 1.6v2.8" transform="rotate(${a} 8.5 8.5)"/>`).join(
       "",
@@ -130,6 +132,133 @@ const face = (p, button) => {
 };
 // ---- what is kept between renders
 const clear = { history: true, cookies: false, cache: true, profile: null, sure: 0 };
+/** Per profile found in another browser: where it goes, what comes, and whether it is on its way. */
+const imports = {};
+const importOf = (id) =>
+  imports[id] ||= {
+    into: "new",
+    what: { cookies: true, bookmarks: true, history: true, extensions: true },
+    busy: false,
+  };
+/** Moving in from another browser: one row per profile found, each with where it goes and what comes along. */
+function importCard() {
+  const head = h(
+    "div",
+    { class: "head", "data-find": (t("sImport") + " " + t("sImportNote") + " chrome edge brave arc").toLowerCase() },
+    h("div", { class: "lbl" }, h("b", { text: t("sImport") }), h("small", { text: t("sImportNote") })),
+  );
+  if (!S.imports.length) return [head, h("div", { class: "empty", text: t("sImportNone") })];
+  return [
+    head,
+    h(
+      "div",
+      { class: "list" },
+      S.imports.map((p) => {
+        const st = importOf(p.id);
+        const what = ["cookies", "bookmarks", "history", "extensions"];
+        const go = btn(st.busy ? t("sImporting") : t("sImportBtn"), async () => {
+          if (st.busy || !what.some((k) => st.what[k])) return;
+          st.busy = true;
+          render();
+          const r = await run("importBrowser", { id: p.id, into: st.into, what: st.what });
+          st.busy = false;
+          if (r) {
+            st.into = r.profile;
+            toast(r.noKey ? t("sImportNoKey") : t("sImported", r), !!r.noKey);
+          }
+          render();
+        }, "primary");
+        if (st.busy) go.setAttribute("disabled", "");
+        return h(
+          "div",
+          { class: "item import", "data-find": [p.browser, p.name, p.email].join(" ").toLowerCase() },
+          face({ name: p.browser, color: BROWSER_COLOR[p.browser] || "#888" }),
+          h(
+            "div",
+            { class: "what" },
+            h("b", { text: p.browser + " · " + p.name }),
+            p.email && h("small", { text: p.email }),
+            h(
+              "div",
+              { class: "pick" },
+              what.map((k) =>
+                h(
+                  "button",
+                  {
+                    class: "chipcheck" + (st.what[k] ? " on" : ""),
+                    role: "checkbox",
+                    "aria-checked": String(!!st.what[k]),
+                    onclick: () => {
+                      st.what[k] = !st.what[k];
+                      render();
+                    },
+                  },
+                  t("i" + k[0].toUpperCase() + k.slice(1)),
+                )
+              ),
+            ),
+          ),
+          select(
+            st.into,
+            [["new", t("sImportNew", p.name)], ...S.profiles.map((x) => [x.id, x.name])],
+            (v) => {
+              st.into = v;
+              render();
+            },
+            t("sImportInto"),
+          ),
+          go,
+        );
+      }),
+    ),
+  ];
+}
+const BROWSER_COLOR = { Chrome: "#1a73e8", Edge: "#0c8484", Brave: "#fb542b", Arc: "#e5484d", Chromium: "#4a7bd0" };
+/** The extensions that are here, each with a switch, its options and a way to remove it. */
+function extensionCard() {
+  return [
+    h(
+      "div",
+      { class: "head", "data-find": (t("sExtensions") + " " + t("sExtNote")).toLowerCase() },
+      h("div", { class: "lbl" }, h("small", { text: t("sExtNote") })),
+      btn(t("sExtLoad"), () => run("loadExtension")),
+    ),
+    S.extensions.length
+      ? h(
+        "div",
+        { class: "list" },
+        S.extensions.map((x) =>
+          h(
+            "div",
+            {
+              class: "item ext" + (x.enabled ? "" : " off"),
+              "data-find": (x.name + " " + x.description).toLowerCase(),
+            },
+            x.icon ? h("img", { class: "eicon", src: x.icon, alt: "" }) : face({ name: x.name, color: "#8a8f98" }),
+            h(
+              "div",
+              { class: "what" },
+              h("b", { text: x.name + (x.version ? "  " + x.version : "") }),
+              h("small", {
+                class: x.error ? "bad" : "",
+                text: x.error ? t("sExtFailed", x.name, x.error) : x.description,
+              }),
+            ),
+            x.options && x.enabled && btn(t("sExtOptions"), () => run("extensionOptions", x.id)),
+            h("button", {
+              class: "x",
+              title: t("sExtRemove"),
+              "aria-label": t("sExtRemove"),
+              html: I.x,
+              onclick: () => run("removeExtension", x.id),
+            }),
+            toggle(x.enabled, (v) => run("setExtension", { id: x.id, on: v }), t("sExtOn")),
+          )
+        ),
+      )
+      : h("div", { class: "empty", text: t("sExtNone") }),
+  ];
+}
 let copied = 0;
 function sections() {
   const P = S.prefs;
@@ -411,7 +540,12 @@ function sections() {
             h("button", { class: "btn primary", type: "submit" }, t("add")),
           );
         })(),
-      ]],
+      ], importCard()],
+    },
+    {
+      id: "extensions",
+      title: t("sExtensions"),
+      cards: [extensionCard()],
     },
     {
       id: "agents",
@@ -468,6 +602,7 @@ function sections() {
               ["kTabN", "⌘1–8"],
               ["kLast", "⌘9"],
               ["kNewSpace", "⇧⌘N"],
+              ["kNewPrivate", "⇧⌘P"],
             ].map(key),
             h("h3", { text: t("sKeysAgents") }),
             [["kSpaces", "⌥S"], ["kToggle", "⇧⌘Y"], ["kSettings", "⌘,"]].map(key),

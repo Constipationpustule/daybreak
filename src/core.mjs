@@ -92,9 +92,8 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
   const profiles = async () => (shell ? await call("profiles") : [{ id: "Default", name: "Default", isDefault: true }]);
   const profileNamed = async (want) => {
     const list = await profiles();
-    return want == null
-      ? list.find((p) => p.isDefault)
-      : list.find((p) => p.id === want) || list.find((p) => p.name.toLowerCase() === String(want).toLowerCase());
+    return want == null ? list.find((p) => p.isDefault) : list.find((p) => p.id === want) ||
+      list.find((p) => [p.id, p.name].some((x) => x.toLowerCase() === String(want).toLowerCase()));
   };
   const broadcast = () => {
     const list = [...spaces.values()].map(pub);
@@ -265,7 +264,14 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       };
     },
     async listProfiles() {
-      return { profiles: (await profiles()).map(({ id, name, isDefault }) => ({ id, name, isDefault: !!isDefault })) };
+      return {
+        profiles: (await profiles()).map(({ id, name, isDefault, isPrivate }) => ({
+          id,
+          name,
+          isDefault: !!isDefault,
+          isPrivate: !!isPrivate,
+        })),
+      };
     },
     async createTaskSpace(_, name, profileId) {
       const profile = await profileNamed(profileId);

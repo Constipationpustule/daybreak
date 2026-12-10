@@ -808,3 +808,58 @@ html.still * {
   animation: none !important;
   transition: none !important;
 }
+
+/* ---- moving in from another browser, and extensions ---- */
+.item.import {
+  align-items: flex-start;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.item.import .avatar {
+  margin-top: 2px;
+}
+.item.import .sel, .item.import .btn {
+  flex: none;
+}
+.pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.chipcheck {
+  all: unset;
+  cursor: default;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--mut);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.chipcheck:hover {
+  background: var(--card-2);
+}
+.chipcheck.on {
+  background: var(--on);
+  color: var(--on-fg);
+  box-shadow: none;
+}
+.chipcheck:focus-visible {
+  outline: 2px solid var(--agent);
+  outline-offset: 2px;
+}
+.eicon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  object-fit: contain;
+}
+.item.ext.off .eicon, .item.ext.off .what {
+  opacity: 0.5;
+}
+.item .what small.bad {
+  color: var(--red);
+}

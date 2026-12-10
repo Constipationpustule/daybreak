@@ -49,8 +49,9 @@ const spaces = new Map([[HOME, {
   pinned: true,
   muted: false,
 }]]);
-/** Filled in by main.cjs: tell the window's own pages that something changed; is this tab the one the user is looking at? */
-const ui = { push() {}, pushSoon() {}, shows: () => false };
+/** Filled in by main.cjs: tell the window's own pages that something changed; is this tab the one the user is looking
+ *  at? A profile's session has just been made (extensions are loaded into it). */
+const ui = { push() {}, pushSoon() {}, shows: () => false, sessionMade() {} };
 
 module.exports = {
   SHELL,
