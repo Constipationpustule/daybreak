@@ -1,0 +1,197 @@
+/* The control bar: dark glass over the page. A grip to move it, the task and who has it, then the two choices. */
+html, body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 13px/1.25 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  height: 52px;
+  padding: 0 6px 0 0;
+  border-radius: 16px;
+  background: #1b1b1e;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 6px 20px rgba(0, 0, 0, 0.24);
+  animation: up 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  overflow: hidden;
+}
+/* While the agent works, a thin light runs along the bar's top edge. */
+.bar.agent::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 36%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #a9c8ff, transparent);
+  animation: sweep 3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+@keyframes sweep {
+  from {
+    transform: translateX(-110%);
+  }
+  70%, to {
+    transform: translateX(290%);
+  }
+}
+.bar[hidden] {
+  display: none;
+}
+#grip {
+  flex: none;
+  align-self: stretch;
+  width: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: grab;
+  border-radius: 16px 0 0 16px;
+}
+#grip i {
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.28);
+  transition: background 0.15s;
+}
+#grip:hover i, body.moving #grip i {
+  background: rgba(255, 255, 255, 0.6);
+}
+body.moving, body.moving #grip {
+  cursor: grabbing;
+}
+#icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 10px 0 2px;
+  color: #fff;
+}
+#icon svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.d {
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+/* The one thing that moves while an agent works: the dashes round the pointer take turns dimming. */
+.agent .d {
+  animation: tick 1.4s linear infinite;
+  animation-delay: calc(var(--i) * -0.2s);
+}
+@keyframes tick {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.25;
+  }
+}
+.wait #icon {
+  color: #ffb340;
+}
+.text {
+  min-width: 0;
+  margin-right: 14px;
+}
+.name {
+  font-weight: 600;
+  font-size: 13.5px;
+  letter-spacing: -0.003em;
+  max-width: 250px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who {
+  margin-top: 1px;
+  color: #6ea4ff;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.wait .who {
+  color: #ffb340;
+}
+button {
+  all: unset;
+  cursor: pointer;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+#toggle {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+#toggle:hover {
+  background: rgba(255, 255, 255, 0.17);
+}
+#toggle:active {
+  background: rgba(255, 255, 255, 0.22);
+}
+.stop {
+  margin-left: 2px;
+  color: #ff6a47;
+}
+.stop:hover {
+  background: rgba(255, 106, 71, 0.14);
+}
+.stop:active {
+  background: rgba(255, 106, 71, 0.22);
+}
+button:focus-visible {
+  box-shadow: 0 0 0 2px rgba(110, 164, 255, 0.75);
+}
+@keyframes up {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+    filter: blur(6px);
+  }
+}
+@keyframes swap {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+    filter: blur(3px);
+  }
+}
+.who, #toggle {
+  animation: swap 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+} /* who has it rolls in from below */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+html.still *, html.still *::before {
+  animation: none !important;
+  transition: none !important;
+}

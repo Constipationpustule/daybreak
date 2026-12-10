@@ -1,0 +1,41 @@
+{
+  "fmt": {
+    "lineWidth": 120,
+    "indentWidth": 2,
+    "proseWrap": "preserve",
+    "exclude": [
+      "vendor/",
+      "browser/"
+    ]
+  },
+  "lint": {
+    "include": [
+      "src/",
+      "shell/",
+      "ext/",
+      "test/",
+      "mac/"
+    ],
+    "exclude": [
+      "vendor/",
+      "browser/"
+    ],
+    "rules": {
+      "tags": [
+        "recommended"
+      ],
+      "exclude": [
+        "no-process-global",
+        "no-node-globals",
+        "no-window",
+        "require-await",
+        "no-empty"
+      ]
+    }
+  },
+  "tasks": {
+    "check": "deno fmt --check && deno lint && sh -n daybreak mac/build.sh mac/fetch-electron.sh test/run.sh",
+    "fmt": "deno fmt && deno lint --fix",
+    "test": "sh test/run.sh"
+  }
+}

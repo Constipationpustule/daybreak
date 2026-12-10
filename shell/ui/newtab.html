@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>New Tab</title>
+    <link rel="stylesheet" href="newtab.css">
+  </head>
+  <body>
+    <div class="sky"><i></i></div>
+    <div class="who" id="who" hidden><i></i><span></span></div>
+    <main>
+      <div class="stamp" id="stamp"></div>
+      <h1 id="hello"></h1>
+      <form>
+        <svg viewBox="0 0 16 16">
+          <circle cx="7" cy="7" r="4.4" />
+          <path d="m10.4 10.4 3.2 3.2" />
+        </svg><input autofocus data-t-ph="addressPh" data-t-aria="addressPh"><kbd data-t-title="focusAddress">⌘L</kbd>
+      </form>
+      <h2 id="marksHead" hidden data-t="bookmarks"></h2>
+      <div class="tiles" id="marks"></div>
+      <h2 id="topHead" hidden data-t="mostVisited"></h2>
+      <div class="tiles" id="top"></div>
+      <div id="none" hidden data-t="sitesAppear"></div>
+    </main>
+    <div class="keys">
+      <span><kbd>⌥S</kbd> <i data-t="spaces"></i></span><span><kbd>⌘T</kbd> <i data-t="newTabAria"></i></span><span><kbd
+        >⌘F</kbd> <i data-t="findInPage"></i></span><span><kbd>⌘⇧T</kbd> <i data-t="reopenTab"></i></span><span><kbd
+        >⌘,</kbd> <i data-t="settings"></i></span>
+    </div>
+    <script src="strings.js"></script>
+    <script src="newtab.js"></script>
+  </body>
+</html>

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<!-- The picture behind the icons in the install disk image, 680 × 440. Finder draws the two icons (at 180,200 and 500,200)
+     and their names itself; a name is white or black with the Mac's appearance, so each sits on a mid-tone strip that suits both. -->
+<style>
+  html, body {
+    margin: 0;
+    width: 680px;
+    height: 440px;
+    overflow: hidden;
+  }
+  body {
+    position: relative;
+    background: radial-gradient(120% 90% at 50% -20%, #2a2a2d, #141415 46%, #09090a 82%);
+    color: #fff;
+    font: 13px/1.3 -apple-system, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sky {
+    position: absolute;
+    left: 50%;
+    top: 352px;
+    width: 1900px;
+    height: 1900px;
+    margin-left: -950px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, transparent 97.6%, rgba(255, 255, 255, 0.13));
+    box-shadow: 0 -1.5px 0 rgba(255, 255, 255, 0.55), 0 -20px 60px -8px rgba(255, 255, 255, 0.14);
+  }
+  .sky::before, .sky::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+  }
+  .sky::after {
+    inset: -1.5px;
+    background: conic-gradient(
+      from -7deg,
+      transparent,
+      rgba(255, 255, 255, 0.5) 4deg,
+      #fff 7deg,
+      rgba(255, 255, 255, 0.5) 10deg,
+      transparent 14deg
+    );
+    -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 1.9px), #000 calc(100% - 1.2px));
+  }
+  .sky::before {
+    inset: -14px;
+    background: conic-gradient(from -6deg, transparent, rgba(255, 255, 255, 0.13) 6deg, transparent 12deg);
+    -webkit-mask: radial-gradient(
+      closest-side,
+      transparent calc(100% - 28px),
+      #000 calc(100% - 14px),
+      transparent 100%
+    );
+  }
+  .tile {
+    position: absolute;
+    top: 118px;
+    width: 176px;
+    height: 180px;
+    border-radius: 26px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.03));
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 24px 50px -24px rgba(0, 0, 0, 0.6);
+  }
+  .tile.a {
+    left: 92px;
+  }
+  .tile.b {
+    left: 412px;
+  }
+  .tile::after {
+    content: "";
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    bottom: 13px;
+    height: 22px;
+    border-radius: 11px;
+    background: #77777d;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+  /* Between them: a beam, with the dashes of the agent's mark at its start and an arrowhead at its end. */
+  svg {
+    position: absolute;
+    left: 276px;
+    top: 176px;
+    width: 128px;
+    height: 48px;
+    overflow: visible;
+  }
+  h1 {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 34px;
+    margin: 0;
+    text-align: center;
+    font-size: 21px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  h1 {
+    color: #8a8a90;
+  }
+  h1 em {
+    font-style: normal;
+    color: #fff;
+  }
+  .sub {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 64px;
+    text-align: center;
+    color: #86868c;
+    font: 600 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .how {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 322px;
+    text-align: center;
+    color: #d2d2d6;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .how span {
+    color: #86868c;
+    margin-left: 8px;
+  }
+</style>
+<div class="sky"></div>
+<h1>Daybreak <em>for you and your agents</em></h1>
+<div class="sub">Drag · Drop · Done</div>
+<div class="tile a"></div>
+<div class="tile b"></div>
+<svg viewBox="0 0 128 48">
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="14" y1="0" x2="106" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0" />
+      <stop offset=".55" stop-color="#cfcfd4" />
+      <stop offset="1" stop-color="#fff" />
+    </linearGradient>
+  </defs>
+  <g stroke="#d0d0d5" stroke-width="2" stroke-linecap="round" opacity=".55">
+    <path d="M10 12v-5" />
+    <path d="M10 36v5" />
+    <path d="M3 24H-2" />
+    <path d="M5.2 15.5 2 12.3" />
+    <path d="M5.2 32.5 2 35.7" />
+  </g>
+  <path d="M14 24h92" stroke="url(#g)" stroke-width="2.5" stroke-linecap="round" fill="none" />
+  <path
+    d="m98 14 12 10-12 10"
+    stroke="#fff"
+    stroke-width="2.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+  />
+</svg>
+<div class="how">Drag Daybreak into Applications<span>拖入“应用程序”即可安装</span></div>

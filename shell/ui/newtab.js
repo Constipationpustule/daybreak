@@ -1,0 +1,73 @@
+let data = {};
+try {
+  data = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}");
+} catch {}
+const LANG = I18N.pick(data.lang || navigator.language),
+  t = I18N.make(LANG),
+  LOCALE = LANG === "zh-CN" ? "zh-CN" : "en-US";
+document.documentElement.lang = LANG;
+I18N.apply(t, document);
+document.title = t("newTab");
+if (data.still) document.documentElement.classList.add("still");
+if (data.profile) {
+  const w = document.getElementById("who");
+  w.hidden = false;
+  const i = w.querySelector("i");
+  i.textContent = data.profile[0].toUpperCase();
+  i.style.background = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : "#5b7cfa";
+  w.querySelector("span").textContent = data.profile;
+}
+// The time of day, said plainly, and the date in small print.
+function clock() {
+  const d = new Date(), h = d.getHours();
+  const part = h < 5 ? "Night" : h < 12 ? "Morning" : h < 18 ? "Afternoon" : "Evening";
+  document.getElementById("hello").innerHTML = t("hello" + part); // our own words, never anything from a page
+  const day = d.toLocaleDateString(LOCALE, { weekday: "short" }),
+    date = d.toLocaleDateString(LOCALE, { month: "short", day: "numeric" }),
+    time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  document.getElementById("stamp").innerHTML = `${day} · ${date} · <b>${time}</b>`;
+}
+clock();
+setInterval(clock, 15000);
+function tiles(box, list) { // not a variable called `top`: that name is the window's own
+  const sites = document.getElementById(box);
+  for (const s of Array.isArray(list) ? list : []) {
+    if (!/^https?:\/\//.test(s.url)) continue;
+    const a = document.createElement("a");
+    a.href = s.url;
+    a.title = s.title || s.host;
+    const ico = document.createElement("div");
+    ico.className = "ico";
+    const letter = String(s.host || "?").replace(/^www\./, "")[0].toUpperCase();
+    if (/^https?:/.test(s.fav || "")) {
+      const im = new Image();
+      im.alt = "";
+      im.onerror = () => {
+        ico.textContent = letter;
+      };
+      im.src = s.fav;
+      ico.append(im);
+    } else ico.textContent = letter;
+    const name = document.createElement("span");
+    name.textContent = String(s.host || "").replace(/^www\./, "");
+    a.append(ico, name);
+    a.style.setProperty("--i", sites.children.length);
+    sites.append(a);
+  }
+  return sites.children.length;
+}
+const m = tiles("marks", data.marks), v = tiles("top", data.top);
+document.getElementById("marksHead").hidden = !m;
+document.getElementById("topHead").hidden = !v || !m;
+document.getElementById("none").hidden = m + v > 0;
+const search = /^https:\/\//.test(data.search || "") ? data.search : "https://www.bing.com/search?q=";
+document.querySelector("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = document.querySelector("input").value.trim();
+  if (!t) return;
+  location.href = /^[a-z][a-z0-9+.-]*:\/\//i.test(t)
+    ? t
+    : !/\s/.test(t) && /^[^/]+\.[a-z0-9-]{2,}(:\d+)?(\/|$)/i.test(t)
+    ? "https://" + t
+    : search + encodeURIComponent(t);
+});

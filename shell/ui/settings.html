@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Settings</title>
+    <link rel="stylesheet" href="settings.css">
+  </head>
+  <body>
+    <aside>
+      <h1 data-t="sTitle"></h1>
+      <label class="search"><svg viewBox="0 0 20 20">
+          <circle cx="9" cy="9" r="5" />
+          <path d="m13 13 3.5 3.5" />
+        </svg><input id="q" spellcheck="false" autocomplete="off" data-t-ph="sSearch" data-t-aria="sSearch"></label>
+      <nav id="nav"></nav>
+    </aside>
+    <main id="main">
+      <div id="content"></div>
+      <div id="none" hidden data-t="sNoResults"></div>
+    </main>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="strings.js"></script>
+    <script src="settings.js"></script>
+  </body>
+</html>

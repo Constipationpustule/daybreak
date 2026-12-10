@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs the test suites on the pinned Electron, fetched (and checksum-checked) first if it is not here yet.
+# Pictures from the interface checks go to the folder given as the first argument, or a temporary one.
+set -e
+cd "$(dirname "$0")/.."
+sh mac/fetch-electron.sh
+E="$PWD/browser/electron/Electron.app/Contents/MacOS/Electron"
+OUT="${1:-$(mktemp -d)}"
+DAYBREAK_ARGS=--headless=new ELECTRON_RUN_AS_NODE=1 "$E" --test test/control.test.mjs
+ELECTRON_RUN_AS_NODE=1 "$E" test/feature-look.mjs "$OUT"

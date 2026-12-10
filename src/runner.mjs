@@ -1,0 +1,169 @@
+// One process per agent script. It has no connection to the browser of its own; every command goes through core.mjs.
+import { pathToFileURL } from "node:url";
+import { Snapshotter } from "./snapshot.mjs";
+
+let spaces = new Map();
+let current;
+let n = 0;
+const calls = new Map();
+const gates = {};
+const on = (k) =>
+  new Promise((ok) => {
+    gates[k] = ok;
+  });
+const prepared = on("prepare"), started = on("start");
+process.on("disconnect", () => process.exit(1));
+const call = (method, ...args) =>
+  new Promise((ok) => {
+    calls.set(++n, ok);
+    process.send({ n, method, args });
+  });
+
+/** The snapshotter's own CDP channel. */
+const snapCdp = {
+  n: 0,
+  pending: new Map(),
+  listeners: new Set(),
+  send(method, params = {}, sessionId) {
+    const id = ++this.n;
+    return new Promise((ok, no) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        no(new Error(method + " timed out"));
+      }, 10000);
+      this.pending.set(id, (m) => {
+        clearTimeout(timer);
+        m.error || m.sendError
+          ? no(
+            Object.assign(new Error(m.error?.message || m.sendError[0]), m.sendError && { error_code: m.sendError[1] }),
+          )
+          : ok(m.result);
+      });
+      process.send({ ch: 2, m: { id, method, params, sessionId } });
+    });
+  },
+  receive(m) {
+    if (m.id !== undefined) {
+      const f = this.pending.get(m.id);
+      this.pending.delete(m.id);
+      f?.(m);
+    } else for (const l of this.listeners) l(m);
+  },
+};
+const shots = new Snapshotter(snapCdp);
+
+process.on("message", (m) => {
+  if (m.ch === 2) return snapCdp.receive(m.m);
+  if (m.ch === 1) {
+    return m.m.sendError
+      ? hostApi.onSendCDPMessageError?.(...m.m.sendError)
+      : hostApi.onCDPMessage?.(JSON.stringify(m.m));
+  }
+  if (m.spaces) spaces = new Map(m.spaces.map((s) => [s.id, s]));
+  else if (m.n) {
+    calls.get(m.n)?.(m.result);
+    calls.delete(m.n);
+  } else for (const k of Object.keys(gates)) if (m[k]) gates[k](m[k]);
+});
+
+const coded = (msg, code, T = Error) => Object.assign(new T(msg), { error_code: code });
+const bad = (m) => {
+  throw coded(m, "DAYBREAK_INVALID_ARGUMENT", TypeError);
+};
+const gate = () => {
+  if (current === undefined) return ["Task space not selected", "DAYBREAK_TASK_SPACE_NOT_SELECTED"];
+  const s = spaces.get(current);
+  if (!s) return [`Task space not found: ${current}`, "DAYBREAK_TASK_SPACE_NOT_FOUND"];
+  if (s.ownership === "user") return ["Task space is not assigned to the agent", "DAYBREAK_TASK_SPACE_INACTIVE"];
+  if (s.ownership !== "agent") return ["manual_takeover", "DAYBREAK_TASK_SPACE_USER_IN_CONTROL"];
+};
+const scoped = (method) => async (...a) =>
+  current === undefined
+    ? { error: "Task space not selected", error_code: "DAYBREAK_TASK_SPACE_NOT_SELECTED" }
+    : call(method, current, ...a);
+
+const hostApi = globalThis.daybreakHost = {
+  getBrowserVersion: async () => ({ currentVersion: "0.1.0", updateAvailable: false }),
+  useTaskSpace(id) {
+    if (typeof id !== "number") bad("useTaskSpace requires a numeric id");
+    if (id !== current) process.send({ space: id });
+    current = id;
+    return id;
+  },
+  listTaskSpaces: () => call("listTaskSpaces"),
+  listProfiles: () => call("listProfiles"),
+  createTaskSpace(name, profileId) {
+    if (typeof name !== "string" || !name) bad("createTaskSpace requires a name");
+    return call("createTaskSpace", current, name, profileId);
+  },
+  claimTaskSpace(id, name) {
+    if (typeof id !== "number") bad("claimTaskSpace requires a numeric id");
+    return call("claimTaskSpace", current, id, name);
+  },
+  closeTaskSpace: scoped("closeTaskSpace"),
+  completeTaskSpace: scoped("completeTaskSpace"),
+  handOffTaskSpace: scoped("handOffTaskSpace"),
+  takeOverTaskSpace: scoped("takeOverTaskSpace"),
+  setAgentTaskState: scoped("setAgentTaskState"),
+  listTabs: scoped("listTabs"),
+  createTab(url) {
+    if (typeof url !== "string") bad("createTab requires a url");
+    return scoped("createTab")(url);
+  },
+  animationHighlightMouseToPosition: async () => {
+    const g = gate();
+    return g ? { error: g[0], error_code: g[1] } : "ok";
+  },
+  async snapshot(options = {}) {
+    const g = gate();
+    if (g) throw coded(...g);
+    const { tabs, error, error_code } = await scoped("listTabs")();
+    if (error) throw coded(error, error_code);
+    const tab = tabs.find((t) => t.active);
+    if (!tab) throw coded("no tab", "DAYBREAK_WEB_CONTENTS_UNAVAILABLE");
+    if (options.maxResultLength === 1) return { content: "", refs: [] };
+    try {
+      return await shots.capture(tab.targetId, options);
+    } catch (e) {
+      throw coded(e.message, e.error_code || "DAYBREAK_SNAPSHOT_FAILED");
+    }
+  },
+  sendCDPMessage(text) {
+    if (typeof text !== "string") bad("sendCDPMessage requires a string");
+    const g = gate();
+    if (g) return void setImmediate(() => hostApi.onSendCDPMessageError?.(...g));
+    const m = JSON.parse(text);
+    const reply = (r) =>
+      setImmediate(() => hostApi.onCDPMessage?.(JSON.stringify({ id: m.id, sessionId: m.sessionId, ...r })));
+    const target = m.method === "Target.activateTarget" ? m.params.targetId : undefined;
+    if (target) {
+      return void call("activateTab", current, target).then((r) =>
+        reply(r?.error ? { error: { message: r.error } } : { result: {} })
+      );
+    }
+    // Pages are never raised, and upstream's "stop hiding console traffic" is already true in a stock browser.
+    if (m.method === "Page.bringToFront" || m.method === "hostAutomated.disable") return reply({ result: {} });
+    process.send({ ch: 1, m });
+  },
+  onCDPMessage: undefined,
+  onSendCDPMessageError: undefined,
+};
+
+const nativeConsole = console;
+const { sdkPath } = await prepared;
+const sdk = import(pathToFileURL(sdkPath).href);
+sdk.catch(() => {});
+const start = await started;
+try {
+  spaces = new Map(start.spaces.map((s) => [s.id, s]));
+  process.chdir(start.cwd);
+  await sdk;
+  await new (async () => {}).constructor(start.script)();
+} catch (e) {
+  process.exitCode = 1;
+  nativeConsole.error(e?.stack || String(e));
+}
+process.removeAllListeners("disconnect");
+process.disconnect();
+// A stray timer must not keep a finished script alive.
+setTimeout(() => process.exit(), 3000).unref();

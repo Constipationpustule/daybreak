@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Desks",
+  "version": "0.2.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzh0yhkjR+3VQSg+X17C2r5wDKJZPty1MvSGKMkpSx7lSTUygoO5vsEJFycQyjUHWGadECVEi7py8pzCkDxFyOjpiZ/DIvhhvMxtXab6OuBTwV3pSWOwrqRnea5jH26eZhKgP1L6BSBub1c9gRvda+Z8gQrC/geulyqZsQv+aGN2Du8DI5ktz5/UIhJYH1NjCFjTHt+tKOFLepnssKo0k+7yIOpTYMwmU+PdbLR6Diae7E/HLHTEDEBJuG5zXjb1+DiEEYaI60GmqPPFocZC8WoL1oQiTmKzMldVD9nburk1iNWEoBjqg8F9b2WozAYRxIoF9wdViKJdQa+gasiCg8QIDAQAB",
+  "permissions": ["tabs", "tabGroups", "debugger", "contextMenus", "scripting", "activeTab"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "sw.js" },
+  "action": { "default_title": "Desk" },
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["overlay.js"], "run_at": "document_end" }],
+  "commands": {
+    "toggle": {
+      "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "Command+Shift+Y" },
+      "description": "Take over this Desk, or hand it back to the agent"
+    }
+  }
+}

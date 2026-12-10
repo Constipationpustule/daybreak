@@ -1,0 +1,502 @@
+// Real browser, real interface. Run: node --test test/control.test.mjs
+// Tests the Electron build when one is installed (its window stays hidden), otherwise Chromium with the extension
+// (DAYBREAK_ARGS=--headless=new to show no window). DAYBREAK_ENGINE=chrome|electron picks one.
+import test, { after, before } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import http from "node:http";
+import { PassThrough } from "node:stream";
+const home = mkdtempSync(join(tmpdir(), "daybreak-test-"));
+process.env.DAYBREAK_HOME = home;
+const { PipeCdp } = await import("../src/cdp.mjs");
+const { createCore } = await import("../src/core.mjs");
+const { app, paths, browserBinary, electronBinary, engine, browserEnv } = await import("../src/paths.mjs");
+const ELECTRON = engine() === "electron";
+const SHELL = join(app, "shell");
+let chrome, cdp, core, site, base, userTab;
+const state = { spaces: new Map(), nextId: 1, infos: new Map(), openers: new Map(), runs: 0, startedAt: Date.now() };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Run an agent script the way the CLI does. */
+function agent(script) {
+  const c = new PassThrough();
+  let text = "";
+  let exit, conn;
+  const done = new Promise((ok) => {
+    conn = Object.assign(c, {});
+    conn.end = (d) => {
+      if (d) conn.onreply(d);
+      ok({ text, exit });
+    };
+    const write = conn.write.bind(conn);
+    conn.onreply = (d) => {
+      for (const l of String(d).split("\n").filter(Boolean)) {
+        const m = JSON.parse(l);
+        text += (m.out || "") + (m.err || "");
+        if (m.exit !== undefined) exit = m.exit;
+      }
+    };
+    core.connect(conn);
+    write(JSON.stringify({ script, cwd: app }) + "\n");
+    conn.write = (d) => {
+      conn.onreply(d);
+      return true;
+    };
+  });
+  return done;
+}
+const json = async (script) => {
+  const r = await agent(script);
+  const l = r.text.split("\n").find((l) => l.startsWith("@"));
+  assert.ok(l, "script failed: " + r.text);
+  return JSON.parse(l.slice(1));
+};
+const out =
+  "const out=(v)=>console.log('@'+JSON.stringify(v));const attempt=async(f)=>{try{return {ok:await f()}}catch(e){return {error:e.message}}};";
+const attachTo = async (find) => {
+  const t = (await cdp.send("Target.getTargets")).targetInfos.find(find);
+  return t && (await cdp.send("Target.attachToTarget", { targetId: t.targetId, flatten: true })).sessionId;
+};
+const evalIn = async (sid, expression) => {
+  const r = await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sid);
+  assert.ok(!r.exceptionDetails, r.exceptionDetails?.exception?.description);
+  return r.result.value;
+};
+/** Where the daemon's calls are answered: the extension's worker, or the Electron app's bridge page. Both offer `self.spaces`. */
+const control = () =>
+  attachTo((
+    t,
+  ) => (ELECTRON
+    ? t.type === "page" && t.url.endsWith("/shell/bridge.html")
+    : t.type === "service_worker" && t.url.endsWith("/sw.js"))
+  );
+async function user(type, match) { // what the user's own controls send
+  if (type === "ungroup" && ELECTRON) return;
+  const r = await evalIn(
+    await control(),
+    `(async()=>{const t=(await self.spaces.state()).find(t=>(t.url||'').includes(${
+      JSON.stringify(match)
+    }));if(!t)return 'no tab';if(${
+      JSON.stringify(type)
+    }==='ungroup')await chrome.tabs.ungroup(t.tabId);else self.agentHost(JSON.stringify({type:${
+      JSON.stringify(type)
+    },tabId:t.tabId,groupId:t.groupId}));return 'ok'})()`,
+  );
+  assert.equal(r, "ok");
+  await sleep(500);
+}
+const ui = () => attachTo((t) => t.type === "page" && t.url.includes("/shell/ui/shell.html"));
+const bar = () => attachTo((t) => t.type === "page" && t.url.includes("/shell/ui/bar.html"));
+before(async () => {
+  site = http.createServer((q, r) => {
+    if (q.url === "/login") r.setHeader("Set-Cookie", ["sid=SECRET123; HttpOnly; Path=/"]);
+    r.setHeader("content-type", "text/html");
+    r.end(
+      `<title>${q.url}</title><h1>${
+        /SECRET123/.test(q.headers.cookie || "") ? "logged in" : "logged out"
+      }</h1><a id=pop target=_blank href="/popup">pop</a>`,
+    );
+  });
+  await new Promise((ok) => site.listen(0, "127.0.0.1", ok));
+  base = `http://127.0.0.1:${site.address().port}`;
+  const stdio = ["ignore", "ignore", "ignore", "pipe", "pipe"];
+  chrome = ELECTRON
+    ? spawn(electronBinary(), [SHELL, "--remote-debugging-pipe"], {
+      env: browserEnv({ DAYBREAK_HIDDEN: "1", DAYBREAK_PROFILE: join(home, "electron-profile") }),
+      stdio,
+    })
+    : spawn(browserBinary(), [
+      `--user-data-dir=${paths.profile}`,
+      "--remote-debugging-pipe",
+      "--enable-unsafe-extension-debugging",
+      "--no-first-run",
+      "--password-store=basic",
+      "--use-mock-keychain",
+      ...(process.env.DAYBREAK_ARGS?.split(" ").filter(Boolean) || []),
+      base + "/login",
+    ], { stdio });
+  cdp = new PipeCdp(chrome.stdio[3], chrome.stdio[4]);
+  core = createCore({ cdp, state, log() {}, extDir: join(app, "ext"), shell: ELECTRON ? SHELL : null });
+  await core.ready;
+  await sleep(500);
+  if (ELECTRON) {
+    await evalIn(
+      await ui(),
+      `(document.querySelector('#url').value=${
+        JSON.stringify(base + "/login")
+      }, document.querySelector('#address').requestSubmit())`,
+    );
+    await sleep(800);
+  }
+  userTab = (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.url.includes("/login")).targetId;
+});
+after(async () => {
+  await core.dispose();
+  chrome.kill("SIGKILL");
+  site.close();
+  await sleep(300);
+  rmSync(home, { recursive: true, force: true });
+});
+
+test("the browser opens no network port", { skip: process.platform !== "linux" }, () => {
+  assert.doesNotMatch(execFileSync("ss", ["-ltnp"], { encoding: "utf8" }), new RegExp(`pid=${chrome.pid},`));
+});
+test("an agent uses the user's login but cannot see or reach the user's tabs", async () => {
+  const r = await json(`${out} const t=await taskSpace('iso'); const p=t.page('p1'); await p.goto('${base}/agent');
+    out({h1:await p.evaluate(()=>document.querySelector('h1').textContent), targets:(await t.cdp('Target.getTargets')).targetInfos.map(x=>x.url),
+      attach:await attempt(()=>t.cdp('Target.attachToTarget',{targetId:'${userTab}',flatten:true})), close:await attempt(()=>t.cdp('Target.closeTarget',{targetId:'${userTab}'})), info:await attempt(()=>t.cdp('Target.getTargetInfo',{targetId:'${userTab}'})), viaPage:await attempt(()=>p.cdp('Target.attachToTarget',{targetId:'${userTab}',flatten:true}))})`);
+  assert.equal(r.h1, "logged in");
+  assert.deepEqual(r.targets, [base + "/agent"]);
+  for (const k of ["attach", "close", "info", "viaPage"]) assert.match(r[k].error ?? "", /No target/, k);
+  assert.ok((await cdp.send("Target.getTargets")).targetInfos.some((t) => t.targetId === userTab));
+});
+test("an agent cannot read cookies, reach local files, or control the browser", async () => {
+  const r = await json(
+    `${out} const t=await taskSpace('deny'); const p=t.page('p1'); await p.goto('${base}/agent'); const res={};
+    for (const [m,a] of [['Network.getAllCookies',{}],['Network.getCookies',{}],['Storage.getCookies',{}],['Network.clearBrowserCookies',{}],['Page.navigate',{url:'file:///etc/passwd'}],['Page.navigate',{url:' \\tfi\\nle:///etc/passwd'}],['Page.navigate',{url:'chrome://settings'}],['Page.navigate',{url:'view-source:http://x'}],['Browser.close',{}],['Extensions.loadUnpacked',{path:'/tmp'}],['Fetch.enable',{}],['Target.createTarget',{url:'http://x'}],['Target.attachToBrowserTarget',{}],['Target.exposeDevToolsProtocol',{}],['Target.createBrowserContext',{}]]) { res['page '+m+JSON.stringify(a)]=await attempt(()=>p.cdp(m,a)); res['root '+m+JSON.stringify(a)]=await attempt(()=>t.cdp(m,a)); }
+    res.tab=await attempt(async()=>{ const x=await globalThis.daybreakHost.createTab('file:///etc/passwd'); if(x.error) throw new Error(x.error) }); out(res)`,
+  );
+  for (const [k, v] of Object.entries(r)) assert.ok(v.error, `${k} should be refused, got ${JSON.stringify(v)}`);
+});
+test("network events carry no HttpOnly cookies", async () => {
+  const r = await json(
+    `${out} const t=await taskSpace('net'); const p=t.page('p1'); await p.goto('${base}/a'); await p.cdp('Network.enable'); await p.goto('${base}/login'); await p.waitForTimeout(300); out(JSON.stringify(await p.events()).includes('SECRET123'))`,
+  );
+  assert.equal(r, false);
+});
+test("a takeover stops the agent at once, and only the user can give control back", async () => {
+  await json(`${out} const t=await taskSpace('own'); await t.page('p1').goto('${base}/own'); out(1)`);
+  const running = agent(
+    `const t=await taskSpace('own'); const p=t.page('p1'); for(let i=0;i<100;i++){ await p.evaluate(()=>{window.n=(window.n||0)+1}); await p.waitForTimeout(100) } console.log('finished')`,
+  );
+  await sleep(800);
+  await user("toggle", "/own");
+  const r = await running;
+  assert.notEqual(r.exit, 0);
+  assert.match(r.text, /Control of this task space is with the user/);
+  const back = await agent(
+    `await takeOverTaskSpace('own'); const t=await taskSpace('own'); console.log(await t.page('p1').title())`,
+  );
+  assert.match(back.text, /Control of this task space is with the user/);
+  const claim = await agent(`const t=await claimTaskSpace('own'); console.log('CLAIMED')`);
+  assert.doesNotMatch(claim.text, /CLAIMED/);
+  await user("toggle", "/own");
+  assert.equal(await json(`${out} const t=await taskSpace('own'); out(await t.page('p1').title())`), "/own");
+});
+test("nothing the user does while in control reaches a running script", async () => {
+  await json(`${out} const t=await taskSpace('quiet'); await t.page('p1').goto('${base}/quiet'); out(1)`);
+  const s = [...state.spaces.values()].find((s) => s.name === "quiet");
+  const targetId = [...s.tabs.keys()][0];
+  const running = agent(
+    `const t=await taskSpace('quiet'); const p=t.page('p1'); await p.cdp('Runtime.enable'); const seen=[]; process.on('message',(m)=>seen.push(JSON.stringify(m))); await new Promise(r=>setTimeout(r,2500)); console.log('@'+JSON.stringify([seen.join('').includes('USERSECRET'),seen.join('').includes('BEFORE')]))`,
+  );
+  await sleep(1000);
+  const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+  await cdp.send("Runtime.evaluate", { expression: "console.log('BEFORE')" }, sessionId);
+  await sleep(100); // the script does hear the page until then
+  await user("toggle", "/quiet");
+  await cdp.send("Runtime.evaluate", { expression: "console.log('USERSECRET')" }, sessionId);
+  const r = await running;
+  assert.match(r.text, /@\[false,true\]/);
+});
+test("stop kills the running script and tells the agent why", async () => {
+  await json(`${out} const t=await taskSpace('stopme'); await t.page('p1').goto('${base}/stopme'); out(1)`);
+  const running = agent(
+    `const t=await taskSpace('stopme'); await t.page('p1').title(); await new Promise(r=>setTimeout(r,20000)); console.log('finished')`,
+  );
+  await sleep(800);
+  await user("stop", "/stopme");
+  const r = await running;
+  assert.equal(r.exit, 1);
+  assert.match(r.text, /用户停止了任务「stopme」/);
+  assert.doesNotMatch(r.text, /finished/);
+});
+test("the user can hand one of their own tabs to an agent, and take it back", async () => {
+  await user("toggle", "/login");
+  const spaces = await json(`${out} out((await listTaskSpaces()).map(s=>s.name+':'+s.ownership))`);
+  assert.ok(spaces.includes("/login:agent"), spaces.join());
+  assert.equal(
+    await json(
+      `${out} const t=await taskSpace('/login'); const p=await t.adopt((await t.tabs())[0].page); out(await p.evaluate(()=>document.title))`,
+    ),
+    "/login",
+  );
+  await user("ungroup", "/login");
+  if (!ELECTRON) {
+    assert.ok(
+      !(await json(`${out} out((await listTaskSpaces()).map(s=>s.name))`)).includes("/login"),
+      "dragging the tab out of the group takes it back",
+    );
+  }
+});
+test("a popup joins the agent's task", async () => {
+  const r = await json(
+    `${out} const t=await taskSpace('pop'); const p=t.page('p1'); await p.goto('${base}/pop'); await p.click('loc=css:#pop'); await p.waitForTimeout(800); out((await t.tabs()).map(x=>x.url))`,
+  );
+  assert.deepEqual(r.sort(), [base + "/pop", base + "/popup"]);
+});
+
+// ---- the control bar in the page and the Desk panel ----
+const sw = async (expr) => {
+  const { targetInfos } = await cdp.send("Target.getTargets", { filter: [{ type: "service_worker" }] });
+  const { sessionId } = await cdp.send("Target.attachToTarget", {
+    targetId: targetInfos.find((t) => t.url.endsWith("/sw.js")).targetId,
+    flatten: true,
+  });
+  return (await cdp.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }, sessionId))
+    .result.value;
+};
+const attach = async (match) => {
+  const t = (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.type === "page" && t.url.includes(match));
+  return t && (await cdp.send("Target.attachToTarget", { targetId: t.targetId, flatten: true })).sessionId;
+};
+const ev = async (sid, expression) =>
+  (await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sid)).result.value;
+const owner = (name) => [...state.spaces.values()].find((s) => s.name === name)?.ownership;
+/** The bar's buttons live in a closed shadow root: scripts in the page cannot find them, the debugger can. */
+async function barButton(sid, act) {
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, sid);
+  let found;
+  (function walk(n) {
+    const a = n.attributes || [];
+    if (n.nodeName === "BUTTON" && a[a.indexOf("data-act") + 1] === act && a.includes("data-act")) found = n;
+    for (const c of [...(n.children || []), ...(n.shadowRoots || [])]) walk(c);
+  })(root);
+  if (!found) return null;
+  const { object } = await cdp.send("DOM.resolveNode", { nodeId: found.nodeId }, sid);
+  const [x, y] = (await cdp.send("Runtime.callFunctionOn", {
+    objectId: object.objectId,
+    functionDeclaration: "function(){const r=this.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}",
+    returnByValue: true,
+  }, sid)).result.value;
+  return x || y ? { x, y } : null;
+}
+test("the bar in an agent's page takes over on a real click, and a script in the page cannot press it", {
+  skip: ELECTRON,
+}, async () => {
+  await json(`${out} const t=await taskSpace('bar'); await t.page('p1').goto('${base}/bar'); out(1)`);
+  await sleep(400);
+  const sid = await attach("/bar");
+  const at = await barButton(sid, "toggle");
+  assert.ok(at, "the bar is shown");
+  assert.equal(
+    await ev(
+      sid,
+      `(()=>{const e=document.elementFromPoint(${at.x},${at.y}); for (const n of document.querySelectorAll('*')) { n.click(); n.dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true,clientX:${at.x},clientY:${at.y}})); } return [!!e.shadowRoot, e.hasAttribute('aria-hidden')]})()+''`,
+    ),
+    "false,true",
+  );
+  await sleep(400);
+  assert.equal(owner("bar"), "agent");
+  const shot = await json(
+    `${out} const t=await taskSpace('bar'); const s=await (await t.page('p1').snapshot()); out(JSON.stringify(s))`,
+  );
+  assert.doesNotMatch(shot, /Take over|Agent is in control/, "the agent does not read the bar as part of the page");
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await cdp.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 }, sid);
+  }
+  await sleep(500);
+  assert.equal(owner("bar"), "agentDelegatedToUser");
+  assert.match(
+    (await agent(`const t=await taskSpace('bar'); console.log(await t.page('p1').title())`)).text,
+    /Control of this task space is with the user/,
+  );
+  const stop = await barButton(sid, "stop");
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await cdp.send("Input.dispatchMouseEvent", { type, x: stop.x, y: stop.y, button: "left", clickCount: 1 }, sid);
+  }
+  await sleep(500);
+  assert.equal(owner("bar"), "user");
+  assert.equal(await barButton(sid, "toggle"), null, "a finished Desk shows no bar");
+});
+test("the Desk panel lists every Desk, and opens, adds and closes them", { skip: ELECTRON }, async () => {
+  await json(`${out} const t=await taskSpace('panel one'); await t.page('p1').goto('${base}/one'); out(1)`);
+  const open = async () => {
+    await sw(
+      `(async()=>{const t=(await chrome.tabs.query({})).find(t=>(t.url||'').includes('/login'));await togglePanel(t)})()`,
+    );
+    await sleep(900);
+    return attach("/spaces.html");
+  };
+  let sid = await open();
+  const names = await ev(sid, `[...document.querySelectorAll('.name')].map(n=>n.textContent).join('|')`);
+  assert.match(names, /^Desk\|/);
+  assert.match(names, /panel one/);
+  assert.equal(await ev(sid, `document.querySelector('#count').textContent`), `${names.split("|").length} space(s)`);
+  assert.ok(
+    (await ev(sid, `[...document.querySelectorAll('.card.agent .name')].map(n=>n.textContent).join('|')`)).split("|")
+      .includes("panel one"),
+  );
+  assert.equal(await ev(sid, `document.querySelector('.card.current .name').textContent`), "Desk");
+  await ev(
+    sid,
+    `[...document.querySelectorAll('.card')].find(c=>c.querySelector('.name')?.textContent==='panel one').click()`,
+  );
+  await sleep(700);
+  assert.equal(await attach("/spaces.html"), undefined, "choosing a Desk closes the panel");
+  assert.equal(
+    await sw(`(async()=>(await chrome.tabs.query({})).find(t=>(t.url||'').includes('/one')).active)()`),
+    true,
+  );
+  sid = await open();
+  await ev(sid, `document.querySelector('.card.add').click()`);
+  await sleep(1200);
+  const mine = [...state.spaces.values()].find((s) => /^Desk \d+$/.test(s.name));
+  assert.equal(mine?.ownership, "user");
+  assert.equal(mine.createdBy, "user");
+  sid = await open();
+  await ev(
+    sid,
+    `[...document.querySelectorAll('.card')].find(c=>c.querySelector('.name')?.textContent==='panel one').querySelector('.x').click()`,
+  );
+  await sleep(900);
+  assert.equal(owner("panel one"), undefined);
+  assert.equal(await sw(`(async()=>(await chrome.tabs.query({})).some(t=>(t.url||'').includes('/one')))()`), false);
+  assert.doesNotMatch(
+    await ev(sid, `[...document.querySelectorAll('.name')].map(n=>n.textContent).join('|')`),
+    /panel one/,
+  );
+});
+
+// ---- the Electron build: its own interface is pages too, and must be out of an agent's reach ----
+const names = (sid) => evalIn(sid, `[...document.querySelectorAll('.card .name')].map(n=>n.textContent).join('|')`);
+test("an agent cannot see or reach the browser's own pages", { skip: !ELECTRON }, async () => {
+  const own = (await cdp.send("Target.getTargets")).targetInfos.filter((t) =>
+    t.url.includes("/shell/") && !t.url.includes("/newtab.html")
+  );
+  assert.equal(own.length, 3, "tab strip, control bar and bridge");
+  const r = await json(
+    `${out} const t=await taskSpace('walls'); const p=t.page('p1'); await p.goto('${base}/walls'); const res={urls:(await t.cdp('Target.getTargets')).targetInfos.map(x=>x.url)};
+    for (const id of ${
+      JSON.stringify(own.map((t) => t.targetId))
+    }) for (const m of ['Target.attachToTarget','Target.getTargetInfo','Target.closeTarget']) { res[m+id]=await attempt(()=>t.cdp(m,{targetId:id,flatten:true})); res['page '+m+id]=await attempt(()=>p.cdp(m,{targetId:id,flatten:true})); }
+    res.nav=await attempt(()=>p.goto(${JSON.stringify("file://" + join(SHELL, "ui", "shell.html"))})); out(res)`,
+  );
+  assert.ok(r.urls.includes(base + "/walls") && r.urls.every((u) => u.startsWith(base)), r.urls.join());
+  delete r.urls;
+  for (const [k, v] of Object.entries(r)) assert.ok(v.error, `${k} should be refused, got ${JSON.stringify(v)}`);
+  assert.equal(
+    await evalIn(await attachTo((t) => t.url.includes("/walls")), "typeof window.browser + typeof window.bridge"),
+    "undefinedundefined",
+    "a website gets none of the interface's powers",
+  );
+});
+test("the control bar takes over, hands back and stops", { skip: !ELECTRON }, async () => {
+  await json(`${out} const t=await taskSpace('bar'); await t.page('p1').goto('${base}/bar'); out(1)`);
+  const s = [...state.spaces.values()].find((s) => s.name === "bar");
+  await evalIn(await control(), `self.agentHost(JSON.stringify({type:'reveal',spaceId:${s.id}}))`);
+  await sleep(500);
+  const b = await bar();
+  const press = async (id) => {
+    await evalIn(b, `document.querySelector('#${id}').click()`);
+    await sleep(500);
+  };
+  assert.equal(await evalIn(b, `document.querySelector('#who').textContent`), "Agent is in control");
+  assert.match(await evalIn(await ui(), "document.body.className"), /agent/);
+  await press("toggle");
+  assert.equal(s.ownership, "agentDelegatedToUser");
+  assert.equal(await evalIn(b, `document.querySelector('#toggle').textContent`), "Return to agent");
+  assert.match(
+    (await agent(`const t=await taskSpace('bar'); console.log(await t.page('p1').title())`)).text,
+    /Control of this task space is with the user/,
+  );
+  assert.doesNotMatch((await agent(`const t=await claimTaskSpace('bar'); console.log('CLAIMED')`)).text, /CLAIMED/);
+  await press("toggle");
+  assert.equal(s.ownership, "agent");
+  assert.equal(await json(`${out} const t=await taskSpace('bar'); out(await t.page('p1').title())`), "/bar");
+  await press("stop");
+  assert.equal(s.ownership, "user");
+  assert.equal(await evalIn(b, `document.querySelector('#bar').hidden`), true);
+});
+test("the Desk overview lists every Desk, and opens, adds and closes them", { skip: !ELECTRON }, async () => {
+  await json(`${out} const t=await taskSpace('panel one'); await t.page('p1').goto('${base}/one'); out(1)`);
+  const u = await ui();
+  const toggle = async () => {
+    await evalIn(u, `document.querySelector('#spaceBtn').click()`);
+    await sleep(900);
+  };
+  const card = (name) =>
+    `[...document.querySelectorAll('.card')].find(c=>c.querySelector('.name')?.textContent===${JSON.stringify(name)})`;
+  await toggle();
+  const list = await names(u);
+  assert.match(list, /^Desk\|/);
+  assert.match(list, /panel one/);
+  assert.equal(await evalIn(u, `document.querySelector('#count').textContent`), `${list.split("|").length} Desks`);
+  assert.equal(await evalIn(u, `${card("panel one")}.classList.contains('agent')`), true);
+  await evalIn(u, `${card("panel one")}.click()`);
+  await sleep(600);
+  assert.equal(await evalIn(u, `document.querySelector('#panel').hidden`), true, "choosing a Desk closes the overview");
+  assert.equal(await evalIn(u, `document.querySelector('#url').value`), base + "/one");
+  assert.equal(await evalIn(u, `document.querySelector('#chip').textContent`), "panel one");
+  await toggle();
+  await evalIn(u, `document.querySelector('.card.add').click()`);
+  await sleep(1200);
+  const mine = [...state.spaces.values()].find((s) => /^Desk \d+$/.test(s.name));
+  assert.equal(mine?.ownership, "user");
+  assert.equal(await evalIn(u, `document.querySelector('#chip').textContent`), mine.name);
+  await toggle();
+  await evalIn(u, `${card("panel one")}.querySelector('.close').click()`);
+  await sleep(1200);
+  assert.equal([...state.spaces.values()].some((s) => s.name === "panel one"), false);
+  assert.doesNotMatch(await names(u), /panel one/);
+  assert.equal(
+    (await cdp.send("Target.getTargets")).targetInfos.some((t) => t.url === base + "/one"),
+    false,
+    "its pages are closed",
+  );
+});
+test("an agent can photograph a page that is not on screen", { skip: !ELECTRON }, async () => {
+  const r = await json(
+    `${out} const t=await taskSpace('unseen'); const p=t.page('p1'); await p.goto('${base}/unseen'); const m=await p.cdp('Page.getLayoutMetrics'); const s=await p.cdp('Page.captureScreenshot',{format:'jpeg',quality:20}); out({w:m.cssVisualViewport.clientWidth,bytes:s.data.length})`,
+  );
+  assert.ok(r.w > 300, `viewport ${r.w}`);
+  assert.ok(r.bytes > 500);
+});
+test("each profile keeps its own logins, and Desks in one profile share them", { skip: !ELECTRON }, async () => {
+  const u = await ui();
+  await evalIn(u, `browser.send('addProfile','Work')`);
+  await sleep(400);
+  const seen =
+    `async (t) => { const p=t.page('p1'); await p.goto('${base}/who'); return p.evaluate(()=>document.querySelector('h1').textContent); }`;
+  const r = await json(`${out} const seen=${seen}; const ps=await profiles(); const work=ps.find(p=>p.name==='Work');
+    const a=await taskSpace('work a',{profileId:work.id}); const before=await seen(a); await (await a.newPage()).goto('${base}/login');
+    const b=await taskSpace('work b',{profileId:'work'}); const mine=await taskSpace('personal'); const bad=await attempt(()=>taskSpace('nowhere',{profileId:'nope'}));
+    out({names:ps.map(p=>p.name+(p.isDefault?'*':'')), before, shared:await seen(b), personal:await seen(mine), bad})`);
+  assert.deepEqual(r.names, ["Personal*", "Work"]);
+  assert.equal(r.before, "logged out", "a new profile starts signed out of everything");
+  assert.equal(r.shared, "logged in", "a second Desk in the profile is already signed in");
+  assert.equal(r.personal, "logged in", "the default profile still has the user's own login");
+  assert.ok(r.bad.error, "an unknown profile is refused");
+  await evalIn(u, `document.querySelector('#panel').hidden && document.querySelector('#spaceBtn').click()`);
+  await sleep(900);
+  // The card is the Desk's window in small (both its tabs show), its profile in grey beside the name.
+  const card = await evalIn(
+    u,
+    `(()=>{const c=[...document.querySelectorAll('.card')].find(c=>c.querySelector('.name')?.textContent==='work a'); return c.querySelector('.sub').textContent+'|'+c.querySelectorAll('.mtab').length})()`,
+  );
+  assert.equal(card, "Work|2");
+  assert.equal(
+    await evalIn(u, `[...document.querySelectorAll('#filters .seg span')].map(c=>c.textContent).join('|')`),
+    "All|Working|Needs you|Done",
+  );
+  assert.equal(await evalIn(u, `document.querySelector('#pfilter .label').textContent`), "All profiles");
+  await evalIn(u, `document.querySelector('#pfilter').click()`);
+  await sleep(200);
+  assert.deepEqual(await evalIn(u, `[...document.querySelectorAll('#pmenu .label')].map(e=>e.textContent)`), [
+    "All profiles",
+    "Personal",
+    "Work",
+  ]);
+  await evalIn(u, `[...document.querySelectorAll('#pmenu button')].find(b=>b.textContent.includes('Work')).click()`);
+  await sleep(300);
+  assert.equal(
+    await evalIn(u, `[...document.querySelectorAll('.card:not([hidden]) .name')].map(n=>n.textContent).join('|')`),
+    "work a|work b",
+    "the profile filter shows only that profile's Desks",
+  );
+  await evalIn(u, `document.querySelector('#panel').hidden || document.querySelector('#spaceBtn').click()`);
+  await sleep(400);
+});

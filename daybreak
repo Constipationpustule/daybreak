@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs the command line. No Node.js is needed: the app's own Electron can run as Node. Inside the app that is the one
+# runtime used; from a source folder, your Node if you have one, otherwise an Electron found nearby.
+D="$(cd "$(dirname "$0")" && pwd)"
+run_with() { E="$1"; shift; ELECTRON_RUN_AS_NODE=1 exec "$E" "$D/src/cli.mjs" "$@"; }
+[ -x "$D/../../MacOS/Electron" ] && run_with "$D/../../MacOS/Electron" "$@"
+command -v node >/dev/null 2>&1 && exec node "$D/src/cli.mjs" "$@"
+for E in "$DAYBREAK_ELECTRON" "$D/browser/electron/Electron.app/Contents/MacOS/Electron" "/Applications/Daybreak.app/Contents/MacOS/Electron"; do
+  [ -n "$E" ] && [ -x "$E" ] && run_with "$E" "$@"
+done
+# Nothing to run with yet: on a Mac, fetch Electron (checked against its published checksums) and carry on.
+if [ "$(uname)" = Darwin ] && [ "$1" = install ]; then sh "$D/mac/fetch-electron.sh" && run_with "$D/browser/electron/Electron.app/Contents/MacOS/Electron" "$@"; fi
+echo "daybreak: 没有找到 Node.js，也没有 Electron。先运行 ./daybreak install（在 Mac 上会自动下载 Electron）。" >&2; exit 1

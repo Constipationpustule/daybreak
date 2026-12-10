@@ -1,0 +1,3 @@
+# SHA-256, archive name, GitHub asset ID from the official Electron v43.2.0 release.
+ad4a0ae3c37ee05aa06c7e2ed0627608389790f0505a2b0d20319efbe33ffe28 electron-v43.2.0-darwin-arm64.zip 485006603
+1349ff423539cfe2b3edf1b14111e618db234d9ba761cbe97ea549edcb2e7a98 electron-v43.2.0-darwin-x64.zip 484995649

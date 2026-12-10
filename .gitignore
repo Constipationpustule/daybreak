@@ -1,0 +1,17 @@
+# Electron is fetched by `daybreak install` / mac/fetch-electron.sh, never committed.
+browser/
+
+# Built by mac/build.sh from the sources next to them.
+mac/launcher
+mac/nofocus.dylib
+mac/icon.png
+mac/AppIcon.icns
+mac/dmg-background.png
+mac/dmg-background@2x.png
+mac/dmg-background.tiff
+
+# Release outputs and local clutter.
+*.dmg
+*.xcarchive/
+.DS_Store
+node_modules/

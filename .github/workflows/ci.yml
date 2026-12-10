@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Format and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno task check
+
+  test:
+    name: Tests (macOS)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: browser/electron
+          key: electron-${{ runner.arch }}-${{ hashFiles('src/electron-distribution.txt') }}
+      - run: sh test/run.sh "$RUNNER_TEMP/pictures"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interface-pictures
+          path: ${{ runner.temp }}/pictures

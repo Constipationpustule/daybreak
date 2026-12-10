@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Daybreak</title>
+    <link rel="stylesheet" href="shell.css">
+  </head>
+  <body>
+    <div id="strip">
+      <div id="tabs" role="tablist"></div>
+      <button class="icon" id="newTab" data-t-title="newTabTip" data-t-aria="newTabAria">
+        <svg viewBox="0 0 20 20"><path d="M10 4.25v11.5M4.25 10h11.5" /></svg>
+      </button>
+      <span class="grow"></span>
+      <button id="chip" hidden></button>
+      <button id="spaceBtn" data-t-title="spacesTip" data-t-aria="spaces">
+        <svg viewBox="0 0 20 20">
+          <rect x="3.6" y="3.6" width="5.4" height="5.4" rx="1.7" />
+          <rect x="11" y="3.6" width="5.4" height="5.4" rx="1.7" />
+          <rect x="3.6" y="11" width="5.4" height="5.4" rx="1.7" />
+          <rect x="11" y="11" width="5.4" height="5.4" rx="1.7" />
+        </svg>
+        <b class="n wait" id="nWait" hidden></b><b class="n done" id="nDone" hidden></b>
+      </button>
+    </div>
+    <div id="toolbar">
+      <button class="icon" id="back" data-t-title="backTip" data-t-aria="back">
+        <svg viewBox="0 0 20 20"><path d="M15.75 10H4.5M9.25 5.25 4.5 10l4.75 4.75" /></svg>
+      </button>
+      <button class="icon" id="forward" data-t-title="forwardTip" data-t-aria="forward">
+        <svg viewBox="0 0 20 20"><path d="M4.25 10H15.5M10.75 5.25 15.5 10l-4.75 4.75" /></svg>
+      </button>
+      <button class="icon" id="reload" data-t-title="reloadTip" data-t-aria="reload">
+        <svg viewBox="0 0 20 20" class="re">
+          <path d="M15.9 10.6a6 6 0 1 1-1.65-4.85" />
+          <path d="M15 2.75V6.4h-3.65" />
+        </svg>
+        <svg viewBox="0 0 20 20" class="st"><path d="m5.5 5.5 9 9M14.5 5.5l-9 9" /></svg>
+      </button>
+      <form id="address">
+        <span class="site" aria-hidden="true">
+          <svg viewBox="0 0 20 20" class="lock">
+            <rect x="5" y="8.75" width="10" height="7.5" rx="2.25" />
+            <path d="M7.25 8.75V7a2.75 2.75 0 0 1 5.5 0v1.75" />
+          </svg>
+          <svg viewBox="0 0 20 20" class="find">
+            <circle cx="9" cy="9" r="4.75" />
+            <path d="m12.5 12.5 3.25 3.25" />
+          </svg>
+        </span>
+        <input id="url" spellcheck="false" autocomplete="off" data-t-ph="addressPh" data-t-aria="address">
+        <span id="pretty" aria-hidden="true"><b></b><span></span></span>
+        <button type="button" id="star" hidden data-t-aria="bookmarkAria">
+          <svg viewBox="0 0 20 20">
+            <path d="m10 3.4 2 4.2 4.6.6-3.4 3.2.9 4.6L10 13.8 5.9 16l.9-4.6-3.4-3.2 4.6-.6z" />
+          </svg>
+        </button>
+        <div id="omni" role="listbox" hidden></div>
+        <div id="ask" role="alertdialog" aria-live="assertive" hidden></div>
+      </form>
+      <div id="find" hidden>
+        <input id="findQ" spellcheck="false" autocomplete="off" data-t-ph="findPh" data-t-aria="findPh"><span
+          id="findN"
+          aria-live="polite"
+        ></span>
+        <button type="button" class="icon sm" id="findPrev" data-t-title="findPrev" data-t-aria="findPrev">
+          <svg viewBox="0 0 20 20"><path d="m5.5 12 4.5-4.5 4.5 4.5" /></svg>
+        </button>
+        <button type="button" class="icon sm" id="findNext" data-t-title="findNext" data-t-aria="findNext">
+          <svg viewBox="0 0 20 20"><path d="m5.5 8 4.5 4.5L14.5 8" /></svg>
+        </button>
+        <button type="button" class="icon sm" id="findX" data-t-title="findClose" data-t-aria="findClose">
+          <svg viewBox="0 0 20 20"><path d="m6 6 8 8M14 6l-8 8" /></svg>
+        </button>
+      </div>
+      <div class="dd" id="dlBox" hidden>
+        <button class="icon" id="dl" data-t-aria="downloads" aria-haspopup="menu">
+          <svg viewBox="0 0 20 20"><path d="M10 3.75v8M6.5 8.5 10 12l3.5-3.5M4.75 15.5h10.5" /></svg><i id="dlRing"></i>
+        </button>
+        <div class="menu" id="dlMenu" role="menu" hidden></div>
+      </div>
+      <button id="who" class="avatar" data-t-aria="menuTip"></button>
+      <i id="progress"></i>
+    </div>
+    <div id="frame"></div>
+
+    <div id="panel" hidden>
+      <div id="sticky">
+        <!-- The browser's own title bar, with the Desk button in the same place: press it again to go back. -->
+        <div id="top">
+          <h1 id="count"></h1><span class="grow"></span><button id="busy" hidden data-t-title="busyTip">
+            <span class="ci"></span><b></b>
+          </button>
+          <button id="boardBtn" data-t-title="boardBack" data-t-aria="boardBack">
+            <svg viewBox="0 0 20 20">
+              <rect x="3.6" y="3.6" width="5.4" height="5.4" rx="1.7" />
+              <rect x="11" y="3.6" width="5.4" height="5.4" rx="1.7" />
+              <rect x="3.6" y="11" width="5.4" height="5.4" rx="1.7" />
+              <rect x="11" y="11" width="5.4" height="5.4" rx="1.7" />
+            </svg>
+          </button>
+        </div>
+        <div id="row">
+          <nav id="filters" data-t-aria="filterShow"></nav>
+          <span class="grow"></span>
+          <button class="quiet" id="cleanUp" hidden data-t-title="cleanUpTip">
+            <svg viewBox="0 0 20 20">
+              <path d="M4 6h12M8 6V4.5h4V6M5.75 6l.7 9.5h7.1l.7-9.5M8.6 9v3.5M11.4 9v3.5" />
+            </svg><span data-t="cleanUp"></span>
+          </button>
+          <label id="search"><svg viewBox="0 0 20 20">
+              <circle cx="9" cy="9" r="4.75" />
+              <path d="m12.5 12.5 3.25 3.25" />
+            </svg><input
+              id="q"
+              spellcheck="false"
+              autocomplete="off"
+              data-t-ph="search"
+              data-t-aria="searchAria"
+            ><button id="clearQ" hidden data-t-aria="clearSearch">
+              <svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2 2 8" /></svg>
+            </button></label>
+          <div class="dd">
+            <button class="quiet" id="pfilter" aria-haspopup="menu">
+              <span class="faces"></span><span class="label"></span><svg viewBox="0 0 12 12" class="chev">
+                <path d="m3 4.5 3 3 3-3" />
+              </svg>
+            </button>
+            <div class="menu" id="pmenu" role="menu" hidden></div>
+          </div>
+          <div class="split">
+            <button class="pill primary" id="newSpace">
+              <svg viewBox="0 0 20 20"><path d="M10 4.25v11.5M4.25 10h11.5" /></svg><span data-t="newSpace"></span>
+            </button>
+            <button
+              class="pill primary caret"
+              id="pick"
+              data-t-title="chooseProfile"
+              data-t-aria="chooseProfile"
+              aria-haspopup="menu"
+            >
+              <svg viewBox="0 0 12 12"><path d="m3 4.5 3 3 3-3" /></svg>
+            </button>
+            <div class="menu" id="pickMenu" role="menu" hidden></div>
+          </div>
+        </div>
+      </div>
+      <section id="attention" data-t-aria="needsYouAria" hidden><ul></ul></section>
+      <main id="grid"></main>
+      <div id="empty" hidden><b data-t="nothingHere"></b><span data-t="tryAnother"></span></div>
+      <div id="hint" hidden></div>
+    </div>
+
+    <div id="sheet" hidden>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+        <h2 id="sheetTitle" data-t="profiles"></h2>
+        <p class="note" data-t="profilesNote"></p>
+        <ul id="plist"></ul>
+        <form id="padd">
+          <input id="pname" maxlength="40" data-t-ph="newProfilePh" data-t-aria="newProfilePh"><button
+            class="pill primary"
+            data-t="add"
+          >
+          </button>
+        </form>
+        <p id="notice" role="status"></p>
+        <div class="end"><button class="pill ghost" id="sheetDone" data-t="doneBtn"></button></div>
+      </div>
+    </div>
+    <script src="strings.js"></script>
+    <script src="shell.js"></script>
+  </body>
+</html>
