@@ -1,8 +1,8 @@
-# Daybreak
+<p align="center"><img src="docs/banner.png" alt="Daybreak：天亮之前，都办好了。" width="100%"></p>
 
-给 AI Agent 用的 macOS 浏览器。Agent 用你的登录状态在后台办网页上的事，你照常用电脑，随时可以接手。
+给 AI Agent 用的 macOS 浏览器。Agent 用你的登录状态在后台办网页上的事，你照常用电脑，随时可以接手。免费开源（MIT），不用注册，不收集数据，没有自己的服务器。
 
-免费开源（MIT），不用注册，不收集数据，没有自己的服务器。
+<img src="docs/overview.png" alt="工作台总览：几个 Agent 各自在自己的工作台里干活，一个在等你处理" width="100%">
 
 ## 能做什么
 
@@ -13,6 +13,17 @@
 - **分开账号**：用 Profile 把个人、工作等不同的登录分开。
 - **也是日常浏览器**：标签、书签、历史、下载、页内查找、网站权限，中英文界面，浅色和深色。
 - **适用任何 Agent**：只要能运行命令就行。安装时会把使用说明写成通用技能，常见的编程 Agent 会自动用上。
+
+<table>
+  <tr>
+    <td><img src="docs/agent-working.png" alt="Agent 正在比价，页面四周亮起蓝边，底部是控制条"></td>
+    <td><img src="docs/needs-you.png" alt="遇到登录，Agent 把页面交给你，控制条变成黄色"></td>
+  </tr>
+  <tr>
+    <td align="center">Agent 在后台比价，你随时可以接管</td>
+    <td align="center">遇到登录，Agent 把页面交给你</td>
+  </tr>
+</table>
 
 ## 安装
 
