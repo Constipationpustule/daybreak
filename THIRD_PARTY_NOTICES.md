@@ -2,9 +2,9 @@
 
 Daybreak includes or is built from the following third-party software. Each is used under its own licence, reproduced or linked below.
 
-## Browser automation SDK, by CitroLabs: MIT
+## ego lite browser automation SDK, by CitroLabs: MIT
 
-- `vendor/browser-sdk/index.js` is a single-file build of CitroLabs' MIT-licensed browser automation SDK. Agent scripts call it to drive pages (`src/runner.mjs` provides the bindings it talks to). It is modified: every name that pointed at its original host application or at the SDK's original name now names Daybreak or "the host", including comments, messages, help text, command names, error-code prefixes (now `DAYBREAK_`), environment variables, the host interface (`globalThis.daybreakHost`), names it injects into pages, temporary file names and its state folder (`~/.daybreak/sdk-state`). Its functions and behaviour are otherwise unchanged.
+- `vendor/browser-sdk/index.js` is a single-file build of the MIT-licensed browser automation SDK from CitroLabs' [ego lite](https://github.com/citrolabs/ego-lite) (`package/ego-browser/`, commit `1d6c2e6`). Agent scripts call it to drive pages (`src/runner.mjs` provides the bindings it talks to). It is modified: every name that pointed at its original host application or at the SDK's original name now names Daybreak or "the host", including comments, messages, help text, command names, error-code prefixes (now `DAYBREAK_`), environment variables, the host interface (`globalThis.daybreakHost`), names it injects into pages, temporary file names and its state folder (`~/.daybreak/sdk-state`). Its functions and behaviour are otherwise unchanged.
 - `guide.md` (the agent skill's guide) is adapted from that project's MIT-licensed guide.
 
 Its licence, also in `vendor/browser-sdk/LICENSE`:

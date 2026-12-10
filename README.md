@@ -116,4 +116,4 @@ sh mac/build.sh --check                                   # 查看签名和公�
 
 ## 许可
 
-[MIT](LICENSE)。网页操作 SDK 和 Agent 使用说明改编自 CitroLabs 的 MIT 开源代码，应用基于 Electron。完整的第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。Daybreak 是独立项目，和这些第三方没有隶属或合作关系。
+[MIT](LICENSE)。Daybreak 参考 [ego lite](https://github.com/citrolabs/ego-lite) 改编而来：网页操作 SDK 和 Agent 使用说明基于 CitroLabs 以 MIT 许可开源的 ego lite 代码，浏览器本身（界面、后台和权限控制）是 Daybreak 自己写的，基于 Electron。完整的第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。Daybreak 是独立项目，和这些第三方没有隶属或合作关系。
