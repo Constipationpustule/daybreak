@@ -880,17 +880,6 @@ body:not(.loading) #progress::after {
 #attention header b {
   font-weight: 600;
 }
-.sign {
-  width: 16px;
-  height: 16px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--amber);
-  color: #fff;
-  font: 800 10px/1 inherit;
-  font-style: normal;
-}
 #attention ul {
   list-style: none;
   margin: 0;

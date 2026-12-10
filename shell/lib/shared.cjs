@@ -54,7 +54,6 @@ const spaces = new Map([[HOME, {
 const ui = { push() {}, pushSoon() {}, shows: () => false, sessionMade() {}, notice() {} };
 
 module.exports = {
-  SHELL,
   UI,
   NEWTAB,
   WELCOME,

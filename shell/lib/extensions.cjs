@@ -154,7 +154,6 @@ const extensionsInfo = () =>
   }));
 
 module.exports = {
-  extensions: list,
   loadExtensions,
   attach,
   addExtension,
