@@ -85,7 +85,7 @@ app.setName("Daybreak");
 if (HIDDEN && app.dock) app.dock.hide();
 if (process.env.DAYBREAK_PROFILE) app.setPath("userData", process.env.DAYBREAK_PROFILE);
 
-let win, shell, bar, bridge, quitting = false;
+let win, shell, bar, cursor, bridge, quitting = false;
 let nextSpace = 1, current = HOME, panelOpen = false, panelData = { spaces: [], hint: "" }, panelTimer, order = [];
 /** `overlay`: our own page is drawn over the web page for a moment (address suggestions, the downloads list). */
 let overlay = false, raised = false, pushTimer;
@@ -429,6 +429,7 @@ function layout() {
       if (on) {
         win.contentView.addChildView(t.view);
         win.contentView.addChildView(bar);
+        win.contentView.addChildView(cursor);
       } else win.contentView.addChildView(t.view, 0);
     }
     t.view.setVisible(on || working || !!t.keep);
@@ -448,6 +449,68 @@ function layout() {
     for (const t of tabs.values()) t.layer = null;
     return layout();
   }
+  placeCursor();
+}
+
+// ---- the agent's pointer, over the page it is working in ---------------------------------
+// A small see-through view of its own (ui/cursor.html), never part of the page, so it is in no screenshot an agent
+// takes. It glides from point to point on a slight arc; the page it shows leans the arrow into the move.
+const CURSOR = { w: 250, h: 80, tipX: 20, tipY: 18 };
+let cursorAt = null, cursorGlide = null, cursorKey = null;
+function cursorTarget() {
+  const s = spaces.get(current), t = activeTab();
+  if (panelOpen || !s?.cursor || s.look?.state !== "agent" || !t || t.full || t.wc.isDestroyed()) return null;
+  const b = t.view.getBounds(), z = t.wc.getZoomFactor();
+  const x = Math.min(b.x + b.width, Math.max(b.x, b.x + s.cursor.x * z));
+  const y = Math.min(b.y + b.height, Math.max(b.y, b.y + s.cursor.y * z));
+  return { x, y };
+}
+/** `glide` when the agent has just moved: travel there. Otherwise only follow the window (or hide). */
+function placeCursor(glide) {
+  if (!cursor || cursor.webContents.isDestroyed()) return;
+  const to = cursorTarget();
+  const put = (p) =>
+    cursor.setBounds({
+      x: Math.round(p.x - CURSOR.tipX),
+      y: Math.round(p.y - CURSOR.tipY),
+      width: CURSOR.w,
+      height: CURSOR.h,
+    });
+  if (!to) {
+    clearInterval(cursorGlide);
+    cursorGlide = null;
+    cursorAt = null;
+    return void cursor.setVisible(false);
+  }
+  if (cursorKey !== current || !cursorAt) {
+    cursorKey = current;
+    cursor.webContents.send("cursor", {
+      label: spaces.get(current).cursorLabel || "",
+      moving: false,
+      still: prefs.still,
+    });
+  }
+  if (cursorGlide && !glide) return;
+  const from = cursorAt;
+  const far = from ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
+  clearInterval(cursorGlide);
+  cursorGlide = null;
+  if (!glide || !from || far < 2 || prefs.still) {
+    cursorAt = to;
+    put(to);
+    return void cursor.setVisible(true);
+  }
+  const ms = Math.min(720, 280 + far * 0.55), lift = Math.min(36, far * 0.12), start = Date.now();
+  cursor.webContents.send("cursor", { moving: true });
+  cursorGlide = setInterval(() => {
+    const k = Math.min(1, (Date.now() - start) / ms), e = 1 - (1 - k) ** 4;
+    cursorAt = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e - Math.sin(Math.PI * e) * lift };
+    put(cursorAt);
+    if (k < 1) return;
+    clearInterval(cursorGlide);
+    cursorGlide = null;
+    cursor.webContents.send("cursor", { moving: false });
+  }, 16);
 }
 function barBounds(w, h) {
   const free = Math.max(0, w - BAR.w), low = h - BAR.h - 2 - FRAME, high = Math.min(low, TOP + 6);
@@ -723,6 +786,22 @@ const api = {
   async veil() {
     return true;
   }, // the control bar is not part of the page here
+  /** The agent's pointer in Desk `groupId`: moved to { x, y } (page pixels), pressed, or doing `label`. */
+  async cursor(groupId, m) {
+    const s = spaces.get(groupId);
+    if (!s || !m || typeof m !== "object") return false;
+    const here = groupId === current && !!cursorAt;
+    if (Number.isFinite(m.x) && Number.isFinite(m.y)) {
+      s.cursor = { x: m.x, y: m.y };
+      if (groupId === current) placeCursor(true);
+    }
+    if (typeof m.label === "string") {
+      s.cursorLabel = m.label.slice(0, 80);
+      if (here) cursor.webContents.send("cursor", { label: s.cursorLabel });
+    }
+    if (m.press && here) cursor.webContents.send("cursor", { press: true });
+    return true;
+  },
   async panel(data) {
     // Pictures come only when they change; keep the ones already here.
     const had = new Map((panelData.spaces || []).map((x) => [x.id, x.thumb]));
@@ -1599,12 +1678,17 @@ function openWindow() {
     new WebContentsView({ webPreferences: { preload: PRELOAD, sandbox: true, contextIsolation: true } });
   shell = ours();
   bar = ours();
+  cursor = ours();
+  cursor.setBackgroundColor("#00000000");
+  cursor.setVisible(false);
+  cursor.webContents.loadFile(path.join(UI, "cursor.html"));
   bar.setBackgroundColor("#00000000");
   shell.setBackgroundColor("#00000000");
   bar.setVisible(false);
   win.contentView.addChildView(shell);
   win.contentView.addChildView(bar);
-  for (const v of [shell, bar]) v.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.contentView.addChildView(cursor);
+  for (const v of [shell, bar, cursor]) v.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   loadOurs();
   win.on("resize", layout);
   // Closing the window keeps every Desk alive; agents go on working with nothing on screen.

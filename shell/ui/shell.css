@@ -515,12 +515,26 @@ body:not(.loading) #progress::after {
   overflow: hidden;
   background: var(--bg);
 }
-/* The page sits 4px inside this; while an agent works, the light running round its edge is one turning layer. */
+/* The page sits 4px inside this. The edge is only ever a ring (masked to the 4px the page leaves), so a page that has
+   not drawn yet shows the plain background, never a slab of colour. */
+@property --turn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
 #frame::before {
   content: "";
   position: absolute;
-
+  inset: 0;
+  padding: 4px;
+  border-radius: inherit;
   opacity: 0;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: opacity 0.4s;
 }
 @keyframes spin {
   to {
@@ -1555,21 +1569,6 @@ body:not(.loading) #progress::after {
   --edge: color-mix(in srgb, var(--blue) 86%, var(--bg));
   --edge-you: color-mix(in srgb, var(--amber) 78%, var(--bg));
 }
-/* The edge round an agent's page: one flat blue that slowly dims and returns. */
-#frame::before {
-  transition: opacity 0.4s;
-}
-@keyframes edge {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.6;
-  }
-}
-body.user #frame, body.wait #frame {
-  background: var(--edge-you);
-}
 body.agent #chip::before {
   animation: none;
 }
@@ -1992,15 +1991,6 @@ body.over {
 body.over #frame {
   background: none;
 }
-body.over #frame::before {
-  display: none;
-}
-body.over.agent #frame {
-  box-shadow: inset 0 0 0 4px var(--edge);
-}
-body.over.user #frame, body.over.wait #frame {
-  box-shadow: inset 0 0 0 4px var(--edge-you);
-}
 /* Dragging a tab along the strip. */
 #tabs.sorting .tab {
   transition: transform 0.18s var(--out), background 0.15s;
@@ -2017,26 +2007,46 @@ body.over.user #frame, body.over.wait #frame {
   --beam: #8db6ff;
   --expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
-/* The edge round an agent's page: steady blue, with one beam of light travelling round it. */
-#frame::before {
-  inset: auto;
-  left: 50%;
-  top: 50%;
-  width: 160vmax;
-  height: 160vmax;
-  margin: -80vmax 0 0 -80vmax;
-  background: conic-gradient(
-    from 0deg,
-    var(--edge) 0deg,
-    var(--edge) 262deg,
-    var(--beam) 322deg,
-    #fff 342deg,
-    var(--edge) 360deg
-  );
-}
+/* The edge round an agent's page: light that flows. Two soft highlights of different hues travel round the ring,
+   speeding up and easing off on every lap, and the whole ring breathes a little. */
 body.agent #frame::before {
   opacity: 1;
-  animation: spin 5.5s linear infinite;
+  background:
+    conic-gradient(
+      from var(--turn),
+      transparent 0deg,
+      color-mix(in srgb, #7fd6ff 85%, transparent) 38deg,
+      #fff 52deg,
+      color-mix(in srgb, #7fd6ff 70%, transparent) 70deg,
+      transparent 120deg,
+      transparent 190deg,
+      color-mix(in srgb, #a98bff 80%, transparent) 232deg,
+      color-mix(in srgb, #e3dcff 90%, transparent) 248deg,
+      transparent 300deg
+    ),
+    linear-gradient(135deg, var(--edge), color-mix(in srgb, var(--edge) 70%, #6d5dfc));
+  animation: flow 3.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite, glowing 2.4s ease-in-out infinite alternate;
+}
+/* Handed over or taken: the ring turns warm and holds still, so it reads as "your turn" at a glance. */
+body.user #frame::before, body.wait #frame::before {
+  opacity: 1;
+  background: var(--edge-you);
+}
+body.wait #frame::before {
+  animation: glowing 1.2s ease-in-out infinite alternate;
+}
+@keyframes flow {
+  to {
+    --turn: 360deg;
+  }
+}
+@keyframes glowing {
+  from {
+    filter: brightness(1) saturate(1);
+  }
+  to {
+    filter: brightness(1.18) saturate(1.25);
+  }
 }
 /* Loading: a beam, not a block. A field in focus gets a fine blue ring. */
 #progress::after {

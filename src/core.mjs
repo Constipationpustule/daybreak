@@ -320,7 +320,14 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       const g = guard(s);
       if (g) return g;
       s.status = String(text).slice(0, 200);
+      if (shell) call("cursor", s.groupId, { label: s.status }).catch(() => {});
       return `${id} state updated.`;
+    },
+    /** The agent's pointer moved or pressed: the Electron build draws it over the page. */
+    async cursor(id, m) {
+      const s = spaces.get(id);
+      if (shell && s?.ownership === "agent" && s.groupId != null) call("cursor", s.groupId, m).catch(() => {});
+      return "ok";
     },
     async listTabs(id) {
       await sync();
@@ -708,9 +715,11 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       }
       let result;
       try {
-        result = Object.hasOwn(api, m.method)
-          ? await serial(() => api[m.method](...m.args))
-          : err("unknown call", "DAYBREAK_INVALID_ARGUMENT");
+        result = !Object.hasOwn(api, m.method)
+          ? err("unknown call", "DAYBREAK_INVALID_ARGUMENT")
+          : m.method === "cursor" // display only: never queued behind real work
+          ? await api.cursor(...m.args)
+          : await serial(() => api[m.method](...m.args));
       } catch (e) {
         result = err(e.message, "DAYBREAK_OPERATION_FAILED");
       }

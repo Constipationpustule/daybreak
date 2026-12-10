@@ -4,7 +4,8 @@ contextBridge.exposeInMainWorld("browser", {
   send: (name, arg) => ipcRenderer.send("ui", name, arg),
   on: (channel, fn) => {
     if (
-      ["state", "focusAddress", "openProfiles", "notice", "panelLeaving", "suggest", "found", "find"].includes(channel)
+      ["state", "focusAddress", "openProfiles", "notice", "panelLeaving", "suggest", "found", "find", "cursor"]
+        .includes(channel)
     ) ipcRenderer.on(channel, (_, data) => fn(data));
   },
 });

@@ -110,9 +110,12 @@ const hostApi = globalThis.daybreakHost = {
     if (typeof url !== "string") bad("createTab requires a url");
     return scoped("createTab")(url);
   },
-  animationHighlightMouseToPosition: async () => {
+  /** Where the agent's pointer is, so the browser can draw it gliding there. Display only: never waited for. */
+  animationHighlightMouseToPosition: async (x, y) => {
     const g = gate();
-    return g ? { error: g[0], error_code: g[1] } : "ok";
+    if (g) return { error: g[0], error_code: g[1] };
+    if (Number.isFinite(x) && Number.isFinite(y)) call("cursor", current, { x, y }).catch(() => {});
+    return "ok";
   },
   async snapshot(options = {}) {
     const g = gate();
@@ -143,6 +146,9 @@ const hostApi = globalThis.daybreakHost = {
     }
     // Pages are never raised, and upstream's "stop hiding console traffic" is already true in a stock browser.
     if (m.method === "Page.bringToFront" || m.method === "hostAutomated.disable") return reply({ result: {} });
+    if (m.method === "Input.dispatchMouseEvent" && m.params?.type === "mousePressed") {
+      call("cursor", current, { press: true }).catch(() => {});
+    }
     process.send({ ch: 1, m });
   },
   onCDPMessage: undefined,

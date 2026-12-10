@@ -1,0 +1,110 @@
+/* The agent's pointer, drawn over its page in a view of its own (so it is never in a screenshot of the page). The
+   main process glides the view; this page only draws the arrow, what the agent is doing, and a ripple on each click. */
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font: 600 11.5px/1 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+/* The arrow's tip is at (20, 18) in this view: main.cjs places the view by it. */
+#me {
+  position: absolute;
+  left: 20px;
+  top: 18px;
+  animation: arrive 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+#arrow {
+  position: absolute;
+  left: -4.4px;
+  top: -2.75px;
+  width: 26.4px;
+  height: 26.4px;
+  overflow: visible;
+  transform-origin: 4.4px 2.75px;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  filter: drop-shadow(0 2px 3px rgba(20, 30, 90, 0.35)) drop-shadow(0 0 6px rgba(109, 140, 255, 0.55));
+}
+#arrow path {
+  fill: url(#fill);
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+/* Gliding: the arrow leans into the move and straightens when it lands. */
+.moving #arrow {
+  transform: rotate(-9deg) scale(0.94);
+}
+.down #arrow {
+  transform: scale(0.78);
+  transition-duration: 0.09s;
+}
+#label {
+  position: absolute;
+  left: 14px;
+  top: 22px;
+  max-width: 190px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #fff;
+  background: linear-gradient(135deg, #4d8dff, #6d5dfc);
+  box-shadow: 0 4px 14px rgba(60, 70, 200, 0.35), inset 0 0 0 0.5px rgba(255, 255, 255, 0.35);
+  transform-origin: 0 0;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s;
+}
+.moving #label {
+  transform: translate(-2px, -2px) scale(0.96);
+  opacity: 0.85;
+}
+#label.swap {
+  animation: swap 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* A click: two rings spread from the tip. */
+.ring {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #6d8cff;
+  opacity: 0;
+  pointer-events: none;
+}
+.click .ring {
+  animation: ripple 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.click .ring + .ring {
+  animation-delay: 0.1s;
+}
+@keyframes ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+}
+.still * {
+  animation: none !important;
+  transition: none !important;
+}
