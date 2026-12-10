@@ -123,7 +123,21 @@ export async function install(argv = []) {
   }
   const dev = argv.includes("--dev");
   banner(say("Daybreak · 把网页上的事交给 Agent · 安装", "Daybreak · hand web tasks to your agents · install"));
-  if (process.platform === "darwin") {
+  // Run from inside a downloaded app: the app is already built, so only the command and the skill are added.
+  const packed = existsSync(join(app, "..", "..", "MacOS", "Electron"));
+  if (packed && app.startsWith("/Volumes/")) {
+    throw new Error(
+      say(
+        "先把 Daybreak 拖进「应用程序」文件夹，再从那里运行",
+        "Drag Daybreak into Applications first, then run this from there",
+      ),
+    );
+  }
+  if (packed) {
+    for (const name of ["Electron", say("应用", "App")]) {
+      new Step(name).skip(say("已经在下载的应用里", "already in the downloaded app"));
+    }
+  } else if (process.platform === "darwin") {
     await stepped("Electron", electron);
     await stepped(say("应用", "App"), (s) => build(s, dev));
     if (!dev) home = join(APP, "Contents", "Resources", "daybreak");
@@ -137,7 +151,7 @@ export async function install(argv = []) {
   await stepped(say("Agent 技能", "Agent skill"), skill);
   // The browser opens on a welcome page the next time it starts, which is in a moment.
   writeFileSync(join(paths.root, "welcome.json"), "{}", { mode: 0o600 });
-  return { app: process.platform === "darwin" ? APP : null, dev };
+  return { app: packed ? join(app, "..", "..", "..") : process.platform === "darwin" ? APP : null, dev };
 }
 const sha256 = (file) =>
   new Promise((ok, fail) => {

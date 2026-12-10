@@ -29,7 +29,29 @@
 
 ## 安装
 
-需要 macOS，不需要 Node.js。在项目目录里运行：
+需要 macOS。
+
+### 下载安装包
+
+1. 在 [Releases](https://github.com/Constipationpustule/daybreak/releases/latest) 下载 `Daybreak-<版本>.dmg`，打开后把 Daybreak 拖进「应用程序」。
+2. 第一次打开：安装包**没有经过 Apple 签名和公证**（那需要付费的 Apple 开发者账号），所以直接双击会提示“未打开 Daybreak”。点“完成”，然后打开 系统设置 → 隐私与安全性，在页面下方找到 Daybreak，点“仍要打开”并确认。之后就能正常打开了。
+   不想点设置的话，也可以在终端运行：
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Daybreak.app
+   ```
+
+3. 让 Agent 能用上它：在终端运行一次下面这条命令，它会把 `daybreak` 命令装到 `~/.local/bin`，把使用说明装成 Agent 技能。
+
+   ```sh
+   /Applications/Daybreak.app/Contents/Resources/daybreak/daybreak install
+   ```
+
+代码全部开源，不放心安装包的话可以从源码安装，效果一样。
+
+### 从源码安装
+
+不需要 Node.js。在项目目录里运行：
 
 ```sh
 ./daybreak install
