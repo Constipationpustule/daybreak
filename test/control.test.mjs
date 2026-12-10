@@ -211,7 +211,7 @@ test("stop kills the running script and tells the agent why", async () => {
   await user("stop", "/stopme");
   const r = await running;
   assert.equal(r.exit, 1);
-  assert.match(r.text, /用户停止了任务「stopme」/);
+  assert.match(r.text, /用户停止了任务「stopme」|The user stopped the task "stopme"/); // in the language of the machine
   assert.doesNotMatch(r.text, /finished/);
 });
 test("the user can hand one of their own tabs to an agent, and take it back", async () => {

@@ -34,8 +34,8 @@
     }
   },
   "tasks": {
-    "check": "deno fmt --check && deno lint && sh -n daybreak mac/build.sh mac/fetch-electron.sh test/run.sh",
-    "fmt": "deno fmt && deno lint --fix",
+    "check": "deno fmt --config deno.json --check && deno lint --config deno.json && sh -n daybreak mac/build.sh mac/fetch-electron.sh test/run.sh",
+    "fmt": "deno fmt --config deno.json && deno lint --config deno.json --fix",
     "test": "sh test/run.sh"
   }
 }
