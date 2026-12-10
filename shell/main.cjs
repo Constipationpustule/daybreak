@@ -1616,6 +1616,7 @@ function settingsState() {
       spaces: usedBy(p.id),
     })),
     imports: chrome.found(),
+    importsBlocked: chrome.blocked(),
     extensions: extensionsInfo(),
     perms: [...perms].map(([key, value]) => {
       const [profile, origin, permission] = key.split(" ");
@@ -1764,6 +1765,14 @@ const RUN = {
       noKey: got.noKey,
       profile: p.id,
     };
+  },
+  /** Where macOS gives an app Full Disk Access, which reading a protected browser's data needs. */
+  openDiskAccess() {
+    userAsked();
+    desktop.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles");
+  },
+  newDesk(id) {
+    act.newSpace(String(id));
   },
   async loadExtension() {
     userAsked();

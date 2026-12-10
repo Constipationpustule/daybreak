@@ -132,84 +132,140 @@ const face = (p, button) => {
 };
 // ---- what is kept between renders
 const clear = { history: true, cookies: false, cache: true, profile: null, sure: 0 };
-/** Per profile found in another browser: where it goes, what comes, and whether it is on its way. */
-const imports = {};
-const importOf = (id) =>
-  imports[id] ||= {
-    into: "new",
-    what: { cookies: true, bookmarks: true, history: true, extensions: true },
-    busy: false,
-  };
-/** Moving in from another browser: one row per profile found, each with where it goes and what comes along. */
+/** The import form, kept between renders: which profile comes from where, into which of ours, with what. */
+const imp = {
+  from: "",
+  into: "new",
+  what: { cookies: true, bookmarks: true, history: true, extensions: true },
+  busy: false,
+  done: null,
+};
+const WHAT = [
+  ["cookies", "iCookies", "iCookiesNote"],
+  ["bookmarks", "iBookmarks", "iBookmarksNote"],
+  ["history", "iHistory", "iHistoryNote"],
+  ["extensions", "iExtensions", "iExtensionsNote"],
+];
+/** Moving in from another browser, read as one sentence: from this profile, into that one, bringing these. */
 function importCard() {
   const head = h(
     "div",
     { class: "head", "data-find": (t("sImport") + " " + t("sImportNote") + " chrome edge brave arc").toLowerCase() },
     h("div", { class: "lbl" }, h("b", { text: t("sImport") }), h("small", { text: t("sImportNote") })),
   );
-  if (!S.imports.length) return [head, h("div", { class: "empty", text: t("sImportNone") })];
-  return [
-    head,
+  const locked = S.importsBlocked.length > 0 &&
     h(
       "div",
-      { class: "list" },
-      S.imports.map((p) => {
-        const st = importOf(p.id);
-        const what = ["cookies", "bookmarks", "history", "extensions"];
-        const go = btn(st.busy ? t("sImporting") : t("sImportBtn"), async () => {
-          if (st.busy || !what.some((k) => st.what[k])) return;
-          st.busy = true;
-          render();
-          const r = await run("importBrowser", { id: p.id, into: st.into, what: st.what });
-          st.busy = false;
-          if (r) {
-            st.into = r.profile;
-            toast(r.noKey ? t("sImportNoKey") : t("sImported", r), !!r.noKey);
-          }
-          render();
-        }, "primary");
-        if (st.busy) go.setAttribute("disabled", "");
-        return h(
+      { class: "ilocked" },
+      h(
+        "div",
+        {},
+        h("b", { text: t("sImportLocked", S.importsBlocked.join(S.lang === "zh-CN" ? "、" : ", ")) }),
+        h("small", { text: t("sImportLockedNote") }),
+      ),
+      btn(t("sImportGrant"), () => run("openDiskAccess")),
+    );
+  if (!S.imports.length) return [head, locked || h("div", { class: "empty", text: t("sImportNone") })];
+  if (!S.imports.some((p) => p.id === imp.from)) imp.from = S.imports[0].id;
+  const src = S.imports.find((p) => p.id === imp.from);
+  if (imp.into !== "new" && !S.profiles.some((p) => p.id === imp.into)) imp.into = "new";
+  const into = imp.into === "new" ? src.name : S.profiles.find((p) => p.id === imp.into).name;
+  const pick = (label, ...ctl) => h("div", { class: "irow" }, h("span", { class: "ilbl", text: label }), ...ctl);
+  const go = btn(imp.busy ? t("sImporting") : t("sImportBtn"), async () => {
+    if (imp.busy || !WHAT.some(([k]) => imp.what[k])) return;
+    imp.busy = true;
+    imp.done = null;
+    render();
+    const r = await run("importBrowser", { id: imp.from, into: imp.into, what: imp.what });
+    imp.busy = false;
+    if (r) {
+      imp.into = r.profile;
+      imp.done = r;
+    }
+    render();
+  }, "primary");
+  if (imp.busy || !WHAT.some(([k]) => imp.what[k])) go.setAttribute("disabled", "");
+  const done = imp.done;
+  return [
+    head,
+    locked,
+    h(
+      "div",
+      {
+        class: "importer",
+        "data-find": S.imports.map((p) => [p.browser, p.name, p.email].join(" ")).join(" ").toLowerCase(),
+      },
+      pick(
+        t("sImportFrom"),
+        select(
+          imp.from,
+          S.imports.map((p) => [p.id, `${p.browser} · ${p.name}${p.email ? "  (" + p.email + ")" : ""}`]),
+          (v) => {
+            imp.from = v;
+            imp.done = null;
+            render();
+          },
+          t("sImportFrom"),
+        ),
+      ),
+      pick(
+        t("sImportInto"),
+        select(
+          imp.into,
+          [["new", t("sImportNew", src.name)], ...S.profiles.map((x) => [x.id, x.name])],
+          (v) => {
+            imp.into = v;
+            imp.done = null;
+            render();
+          },
+          t("sImportInto"),
+        ),
+      ),
+      pick(
+        t("sImportWhat"),
+        h(
           "div",
-          { class: "item import", "data-find": [p.browser, p.name, p.email].join(" ").toLowerCase() },
-          face({ name: p.browser, color: BROWSER_COLOR[p.browser] || "#888" }),
-          h(
-            "div",
-            { class: "what" },
-            h("b", { text: p.browser + " · " + p.name }),
-            p.email && h("small", { text: p.email }),
+          { class: "igrid" },
+          WHAT.map(([k, l, n]) =>
             h(
-              "div",
-              { class: "pick" },
-              what.map((k) =>
-                h(
-                  "button",
-                  {
-                    class: "chipcheck" + (st.what[k] ? " on" : ""),
-                    role: "checkbox",
-                    "aria-checked": String(!!st.what[k]),
-                    onclick: () => {
-                      st.what[k] = !st.what[k];
-                      render();
-                    },
-                  },
-                  t("i" + k[0].toUpperCase() + k.slice(1)),
-                )
-              ),
-            ),
+              "button",
+              {
+                class: "check" + (imp.what[k] ? " on" : ""),
+                role: "checkbox",
+                "aria-checked": String(!!imp.what[k]),
+                onclick: () => {
+                  imp.what[k] = !imp.what[k];
+                  render();
+                },
+              },
+              h("i"),
+              h("span", {}, h("b", { text: t(l) }), h("small", { text: t(n) })),
+            )
           ),
-          select(
-            st.into,
-            [["new", t("sImportNew", p.name)], ...S.profiles.map((x) => [x.id, x.name])],
-            (v) => {
-              st.into = v;
-              render();
-            },
-            t("sImportInto"),
-          ),
-          go,
-        );
-      }),
+        ),
+      ),
+      h(
+        "div",
+        { class: "ifoot" },
+        h(
+          "span",
+          { class: "route" },
+          face({ name: src.browser, color: BROWSER_COLOR[src.browser] || "#888" }),
+          h("span", { text: src.browser + " · " + src.name }),
+          h("i", { class: "arrow", text: "→" }),
+          face({ name: into, color: imp.into === "new" ? "#8a8f98" : S.profiles.find((p) => p.id === imp.into).color }),
+          h("span", { text: "Daybreak · " + into }),
+        ),
+        go,
+      ),
+      done &&
+        h(
+          "div",
+          { class: "idone" + (done.noKey ? " warn" : "") },
+          h("b", { text: t("sImportDone", into) }),
+          h("small", { text: t("sImported", done) + (done.noKey ? " " + t("sImportNoKey") : "") }),
+          btn(t("sImportOpen", into), () => run("newDesk", done.profile)),
+        ),
     ),
   ];
 }

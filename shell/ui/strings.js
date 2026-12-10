@@ -351,7 +351,19 @@
     // ---- importing from another browser
     sImport: "Import from another browser",
     sImportNote:
-      "Bring a profile over from Chrome, Edge, Brave, Arc or Chromium: its logins, bookmarks, history and extensions. To read the logins, macOS asks once to let Daybreak use that browser's key.",
+      "Bring a profile over from Chrome, Edge, Brave, Arc or Chromium. It is only read; that browser is not changed.",
+    sImportFrom: "From",
+    sImportLocked: (names) => `macOS is keeping ${names} from Daybreak`,
+    sImportLockedNote:
+      "Its data is protected. Turn on Daybreak under Full Disk Access, then come back to Settings; macOS may ask to reopen Daybreak.",
+    sImportGrant: "Open System Settings",
+    sImportWhat: "Bring",
+    iCookiesNote: "Stay signed in. macOS asks once for the browser's key",
+    iBookmarksNote: "On the new tab page and in address suggestions",
+    iHistoryNote: "For address suggestions and most visited sites",
+    iExtensionsNote: "A copy of each, on in every profile",
+    sImportDone: (n) => `Moved into “${n}”`,
+    sImportOpen: (n) => `Open a Desk in ${n}`,
     sImportNone: "No other browser was found on this Mac.",
     sImportInto: "Into",
     sImportNew: (n) => `A new profile, “${n}”`,
@@ -697,8 +709,19 @@
       "这是隐私工作台，在这里做的事都不会留下：不记历史，登录和 Cookie 在最后一个隐私工作台关掉时清空。扩展不会在这里运行。",
     // ---- 从其他浏览器导入
     sImport: "从其他浏览器导入",
-    sImportNote:
-      "把 Chrome、Edge、Brave、Arc 或 Chromium 里的 Profile 搬过来：登录状态、书签、历史和扩展。导入登录时，macOS 会请你允许 Daybreak 使用一次那个浏览器的钥匙串。",
+    sImportNote: "把 Chrome、Edge、Brave、Arc 或 Chromium 里的一个 Profile 搬过来。只读取，不会改动原来的浏览器。",
+    sImportFrom: "从",
+    sImportLocked: (names) => `macOS 不让 Daybreak 读取 ${names} 的数据`,
+    sImportLockedNote:
+      "它的数据受系统保护。在「完全磁盘访问权限」里打开 Daybreak，再回到这里；macOS 可能会要求重新打开 Daybreak。",
+    sImportGrant: "打开系统设置",
+    sImportWhat: "带上",
+    iCookiesNote: "导完不用重新登录，macOS 会请你授权一次钥匙串",
+    iBookmarksNote: "出现在新标签页和地址栏建议里",
+    iHistoryNote: "用于地址栏建议和常去的网站",
+    iExtensionsNote: "复制一份过来，在所有 Profile 里生效",
+    sImportDone: (n) => `已导入到「${n}」`,
+    sImportOpen: (n) => `在「${n}」里新建工作台`,
     sImportNone: "这台 Mac 上没找到其他浏览器。",
     sImportInto: "导入到",
     sImportNew: (n) => `新建 Profile「${n}」`,

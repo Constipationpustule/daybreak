@@ -810,46 +810,6 @@ html.still * {
 }
 
 /* ---- moving in from another browser, and extensions ---- */
-.item.import {
-  align-items: flex-start;
-  padding-top: 12px;
-  padding-bottom: 12px;
-}
-.item.import .avatar {
-  margin-top: 2px;
-}
-.item.import .sel, .item.import .btn {
-  flex: none;
-}
-.pick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.chipcheck {
-  all: unset;
-  cursor: default;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 560;
-  color: var(--mut);
-  box-shadow: inset 0 0 0 1px var(--line-2);
-  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
-}
-.chipcheck:hover {
-  background: var(--card-2);
-}
-.chipcheck.on {
-  background: var(--on);
-  color: var(--on-fg);
-  box-shadow: none;
-}
-.chipcheck:focus-visible {
-  outline: 2px solid var(--agent);
-  outline-offset: 2px;
-}
 .eicon {
   flex: none;
   width: 28px;
@@ -862,4 +822,122 @@ html.still * {
 }
 .item .what small.bad {
   color: var(--red);
+}
+/* The import form reads as a sentence: from, into, bring; then where it goes, and the button. */
+.importer {
+  display: grid;
+  gap: 14px;
+  padding: 14px 18px 18px;
+  border-top: 1px solid var(--line);
+}
+.irow {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: start;
+  gap: 12px;
+}
+.ilbl {
+  padding-top: 7px;
+  color: var(--faint);
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.irow .sel {
+  max-width: 420px;
+}
+.igrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 8px;
+  margin-left: -8px;
+}
+.ifoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.route {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--mut);
+  font-size: 12.5px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+.route span:not(.avatar) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.route .arrow {
+  color: var(--faint);
+  font-style: normal;
+}
+.idone {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #2f9e5a 10%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #2f9e5a 28%, transparent);
+  animation: idone 0.4s var(--expo);
+}
+.idone.warn {
+  background: color-mix(in srgb, #e08a00 10%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #e08a00 30%, transparent);
+}
+.idone b {
+  font-weight: 600;
+}
+.idone small {
+  grid-column: 1;
+  color: var(--mut);
+  font-size: 12px;
+}
+.idone .btn {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+@keyframes idone {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.irow .sel {
+  width: min(420px, 100%);
+}
+.irow .sel select {
+  width: 100%;
+}
+.ilocked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 18px 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #e08a00 9%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #e08a00 28%, transparent);
+}
+.ilocked b {
+  display: block;
+  font-weight: 600;
+}
+.ilocked small {
+  display: block;
+  margin-top: 3px;
+  color: var(--mut);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ilocked .btn {
+  flex: none;
 }

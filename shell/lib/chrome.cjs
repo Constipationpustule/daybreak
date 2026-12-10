@@ -49,6 +49,20 @@ function found() {
   }
   return out;
 }
+/** Browsers whose data is here but that macOS will not let us read (their data is protected): until the user gives
+ *  Daybreak Full Disk Access, their profiles cannot be listed. */
+function blocked() {
+  return BROWSERS.filter((b) => {
+    const file = path.join(SUPPORT(), b.dir, "Local State");
+    try {
+      fs.accessSync(file, fs.constants.R_OK);
+      fs.closeSync(fs.openSync(file, "r"));
+      return false;
+    } catch (e) {
+      return e.code === "EPERM" || e.code === "EACCES";
+    }
+  }).map((b) => b.name);
+}
 /** The browser and folder of a profile from found(), or null. */
 function locate(id) {
   const [name, dir] = String(id).split("/");
@@ -204,4 +218,4 @@ async function read(id, what) {
   return out;
 }
 
-module.exports = { found, read };
+module.exports = { found, blocked, read };
