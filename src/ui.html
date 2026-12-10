@@ -474,7 +474,7 @@
           : "";
         if (on) {
           $("#uiDir").textContent = s.engine === "electron" ? "shell/ui/" : "ext/";
-          $("#mainNote").textContent = s.engine === "electron" ? "（包括 shell/main.cjs）" : "";
+          $("#mainNote").textContent = s.engine === "electron" ? "（包括 shell/main.cjs 和 shell/lib/）" : "";
         }
         $("#reloads").innerHTML = on && s.reloads.length
           ? s.reloads.map((r) =>

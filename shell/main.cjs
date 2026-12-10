@@ -8,9 +8,7 @@ const {
   WebContentsView,
   ipcMain,
   Menu,
-  session,
   clipboard,
-  nativeImage,
   nativeTheme,
   dialog,
   shell: desktop,
@@ -19,59 +17,75 @@ const I18N = require("./ui/strings.js");
 const os = require("node:os");
 const path = require("node:path");
 const fs = require("node:fs");
-const crypto = require("node:crypto");
 
-const UI = path.join(__dirname, "ui");
+const {
+  UI,
+  NEWTAB,
+  WELCOME,
+  HISTORY,
+  ERRORPAGE,
+  SETTINGS,
+  internal,
+  enc,
+  HIDDEN,
+  readJson,
+  writeJson,
+  HOME,
+  tabs,
+  spaces,
+  ui,
+} = require("./lib/shared.cjs");
+const { ENGINES, prefs, PREF_OK, loadPrefs, lang, T, systemLang, resolveLang, downloadDir, tilde, userAsked } = require(
+  "./lib/prefs.cjs",
+);
+const {
+  PALETTE,
+  profiles,
+  profileOf,
+  findProfile,
+  usedBy,
+  loadProfiles,
+  sessionOf,
+  perms,
+  savePerms,
+  answer,
+  dismiss,
+  question,
+  downloads,
+  downloadItems,
+  addProfile,
+  renameProfile,
+  colorProfile,
+  removeProfile,
+} = require("./lib/profiles.cjs");
+const {
+  bookmarks,
+  loadPlaces,
+  visited,
+  forget,
+  markKey,
+  toggleBookmark,
+  suggest,
+  toUrl,
+  searchUrl,
+  newTabUrl,
+  historyUrl,
+  command,
+} = require("./lib/places.cjs");
+const { findIcon, forgetIcons } = require("./lib/icons.cjs");
+
 const PRELOAD = path.join(__dirname, "preload.cjs");
-// As the browser itself writes them (a space in the path becomes %20), so a page's address can be compared with these.
-const fileUrl = (name) => require("node:url").pathToFileURL(path.join(UI, name)).href;
-const NEWTAB = fileUrl("newtab.html"),
-  WELCOME = fileUrl("welcome.html"),
-  HISTORY = fileUrl("history.html"),
-  ERRORPAGE = fileUrl("error.html"),
-  SETTINGS = fileUrl("settings.html");
 const SETTINGS_PRELOAD = path.join(__dirname, "settings-preload.cjs");
-const internal = (u) =>
-  u.startsWith(WELCOME) || u.startsWith(HISTORY) || u.startsWith(ERRORPAGE) || u.startsWith(SETTINGS);
-const enc = (v) => encodeURIComponent(JSON.stringify(v));
-const HIDDEN = !!process.env.DAYBREAK_HIDDEN; // tests: never put a window on screen
-const TOP = 84, FRAME = 4, BAR = { w: 580, h: 76 }, HOME = 0;
+const TOP = 84, FRAME = 4, BAR = { w: 580, h: 76 };
 // An agent's page sits inside an even edge, its corners following the window's own (rounder since macOS 26).
-const PAGE_RADIUS = process.platform === "darwin" && Number(require("node:os").release().split(".")[0]) >= 25 ? 12 : 6;
+const PAGE_RADIUS = process.platform === "darwin" && Number(os.release().split(".")[0]) >= 25 ? 12 : 6;
 
 app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|daybreak|Daybreak)\/\S+/g, ""); // sites refuse logins from embedded browsers
 app.setName("Daybreak");
 if (HIDDEN && app.dock) app.dock.hide();
 if (process.env.DAYBREAK_PROFILE) app.setPath("userData", process.env.DAYBREAK_PROFILE);
-const dataFile = (name) => path.join(app.getPath("userData"), name);
-const readJson = (name) => {
-  try {
-    return JSON.parse(fs.readFileSync(dataFile(name), "utf8"));
-  } catch {
-    return undefined;
-  }
-};
-const writeJson = (name, value) => {
-  try {
-    fs.writeFileSync(dataFile(name), JSON.stringify(value), { mode: 0o600 });
-  } catch {}
-};
 
 let win, shell, bar, bridge, quitting = false;
-/** id -> { id, view, wc, space, targetId, title, url, fav, loading, layer } */
-const tabs = new Map();
-/** key -> { key, name, profile, tabIds, active, look: null | { id, state, name, by }, thumb, pinned, muted } — key 0 is the user's own Desk. */
-const spaces = new Map([[HOME, {
-  key: HOME,
-  name: "Desk",
-  profile: "Default",
-  tabIds: [],
-  active: null,
-  look: null,
-  thumb: null,
-  pinned: true,
-  muted: false,
-}]]);
 let nextSpace = 1, current = HOME, panelOpen = false, panelData = { spaces: [], hint: "" }, panelTimer, order = [];
 /** `overlay`: our own page is drawn over the web page for a moment (address suggestions, the downloads list). */
 let overlay = false, raised = false, pushTimer;
@@ -85,196 +99,10 @@ const pushSoon = () => {
     }, 160);
   }
 };
-// ---- preferences (Settings), kept in ui.json with the bar's place and the search engine ----------------------
-const IDLE_CHOICES = [0, 10, 30, 60, 120];
-const prefs = {
-  lang: "system",
-  theme: "system",
-  startup: "restore",
-  downloadDir: "",
-  askDownload: false,
-  muteAgents: true,
-  idleMinutes: 30,
-  still: false,
-};
-const PREF_OK = {
-  lang: (v) => ["system", ...Object.keys(I18N.LANGS)].includes(v),
-  theme: (v) => ["system", "light", "dark"].includes(v),
-  startup: (v) => ["restore", "newtab"].includes(v),
-  downloadDir: (v) => typeof v === "string" && (!v || path.isAbsolute(v)),
-  askDownload: (v) => typeof v === "boolean",
-  muteAgents: (v) => typeof v === "boolean",
-  idleMinutes: (v) => IDLE_CHOICES.includes(v),
-  still: (v) => typeof v === "boolean",
-};
-/** The language we speak: what Settings says, or the system's. Tests (a hidden window) speak English unless told otherwise. */
-let LANG = "en", T = I18N.make("en");
-const systemLang = () => {
-  try {
-    return app.getPreferredSystemLanguages()[0] || app.getLocale();
-  } catch {
-    return "en";
-  }
-};
-function resolveLang() {
-  LANG = I18N.pick(process.env.DAYBREAK_LANG || (prefs.lang !== "system" ? prefs.lang : HIDDEN ? "en" : systemLang()));
-  T = I18N.make(LANG);
-}
-const downloadDir = () =>
-  process.env.DAYBREAK_DOWNLOADS ||
-  (prefs.downloadDir && fs.existsSync(prefs.downloadDir) ? prefs.downloadDir : app.getPath("downloads"));
-const tilde = (p) => (p.startsWith(os.homedir()) ? "~" + p.slice(os.homedir().length) : p);
-/** Lets the focus guard open a system panel: only ever right after the user asked for one. */
-const userAsked = () => {
-  try {
-    if (process.env.DAYBREAK_SHOW_FILE) fs.writeFileSync(process.env.DAYBREAK_SHOW_FILE, String(Date.now()));
-  } catch {}
-};
-
-// ---- profiles: each is one set of logins, shared by every Desk that uses it ------------
-const PALETTE = ["#5b7cfa", "#e5484d", "#12a594", "#f76b15", "#8e4ec6", "#d6409f", "#3e9b4f", "#978365"];
-let profiles = [{ id: "Default", name: "Personal", color: PALETTE[0] }];
-const sessions = new Map();
-const profileOf = (id) => profiles.find((p) => p.id === id) || profiles[0];
-const findProfile = (
-  want,
-) => (want == null
-  ? profiles[0]
-  : profiles.find((p) => p.id === want) || profiles.find((p) => p.name.toLowerCase() === String(want).toLowerCase()));
-const saveProfiles = () => writeJson("profiles.json", profiles);
-function sessionOf(id) {
-  const p = profileOf(id);
-  let s = sessions.get(p.id);
-  if (!s) {
-    s = p.id === "Default" ? session.defaultSession : session.fromPartition("persist:profile-" + p.id);
-    sessions.set(p.id, s);
-    // Nothing may open a system panel over the user's work, and a page gets no device access just by asking.
-    s.on("will-download", (_, item, from) => {
-      const dir = downloadDir();
-      const { name, ext } = path.parse(item.getFilename());
-      let file = path.join(dir, name + ext);
-      for (let i = 1; fs.existsSync(file); i++) file = path.join(dir, `${name} (${i})${ext}`);
-      // The user's own download may ask where to go (Settings); an agent's never opens a panel.
-      const tab = tabs.get(from?.id);
-      const sp = tab && spaces.get(tab.space);
-      const mine = !!sp && !sp.muted && !sp.look;
-      if (prefs.askDownload && mine && !HIDDEN) {
-        userAsked();
-        item.setSaveDialogOptions({ defaultPath: file });
-      } else item.setSavePath(file);
-      const d = {
-        id: ++downloadSeq,
-        name: path.basename(file),
-        file,
-        got: 0,
-        total: item.getTotalBytes(),
-        state: "going",
-      };
-      downloads.unshift(d);
-      downloads.length = Math.min(downloads.length, 8);
-      downloadItems.set(d.id, item);
-      item.on("updated", () => {
-        d.got = item.getReceivedBytes();
-        d.total = item.getTotalBytes();
-        const to = item.getSavePath();
-        if (to && to !== d.file) {
-          d.file = to;
-          d.name = path.basename(to);
-        }
-        pushSoon();
-      });
-      item.once("done", (_, state) => {
-        d.state = state === "completed" ? "done" : state === "cancelled" ? "cancelled" : "failed";
-        d.got = item.getReceivedBytes();
-        downloadItems.delete(d.id);
-        push();
-      });
-      push();
-    });
-    s.setPermissionRequestHandler(permit);
-    s.setPermissionCheckHandler((_, permission, origin) => {
-      if (ALLOWED.has(permission)) return true;
-      let o = "";
-      try {
-        o = new URL(origin).origin;
-      } catch {}
-      return ASKED.has(permission) && perms.get(`${p.id} ${o} ${permission}`) === "allow";
-    });
-  }
-  return s;
-}
-// ---- what a site may use ---------------------------------------------------------------
-// Harmless things are simply allowed. Camera, microphone, location and notifications are asked for, once per site and
-// profile, and only on a page the user is looking at in a Desk of their own: an agent's page never gets them.
-const ALLOWED = new Set(["fullscreen", "pointerLock", "clipboard-sanitized-write"]),
-  ASKED = new Set(["media", "geolocation", "notifications"]);
-const perms = new Map();
-let asking = null, askSeq = 0;
-function permit(wc, permission, done, details = {}) {
-  if (ALLOWED.has(permission)) return done(true);
-  if (!ASKED.has(permission)) return done(false);
-  const t = tabs.get(wc?.id);
-  const sp = t && spaces.get(t.space);
-  let origin = "";
-  try {
-    origin = new URL(details.requestingUrl || wc.getURL()).origin;
-  } catch {}
-  if (!t || !sp || sp.muted || sp.look || !/^https:|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin)) {
-    return done(false);
-  }
-  const key = `${sp.profile} ${origin} ${permission}`;
-  const had = perms.get(key);
-  if (had) return done(had === "allow");
-  if (t.space !== current || sp.active !== t.id || panelOpen || asking) return done(false);
-  const kinds = details.mediaTypes || [];
-  const what = permission === "media"
-    ? (kinds.includes("video") ? (kinds.includes("audio") ? "camera_mic" : "camera") : "mic")
-    : permission === "geolocation"
-    ? "location"
-    : "notifications";
-  const id = ++askSeq;
-  asking = { id, key, origin, what, done, timer: setTimeout(() => answer(id, null), 30000) };
-  push();
-}
-/** `yes` true or false is remembered for the site; null (dismissed, or the user moved on) is a no for this once. */
-function answer(id, yes) {
-  const a = asking;
-  if (!a || a.id !== id) return;
-  asking = null;
-  clearTimeout(a.timer);
-  if (yes !== null) {
-    perms.set(a.key, yes ? "allow" : "block");
-    if (!HIDDEN) writeJson("perms.json", [...perms]);
-  }
-  a.done(yes === true);
-  push();
-}
-/** What has been downloaded since the browser started, newest first, for the list in the toolbar. */
-const downloads = [];
-const downloadItems = new Map();
-let downloadSeq = 0;
-const usedBy = (id) => [...spaces.values()].filter((s) => s.profile === id).length;
-function addProfile(name) {
-  const base = String(name || "").trim().slice(0, 40) || "Profile";
-  let n = base;
-  for (let i = 2; profiles.some((p) => p.name.toLowerCase() === n.toLowerCase()); i++) n = `${base} ${i}`;
-  const p = { id: crypto.randomBytes(5).toString("hex"), name: n, color: PALETTE[profiles.length % PALETTE.length] };
-  profiles.push(p);
-  saveProfiles();
-  push();
-  return p;
-}
-async function removeProfile(id) {
-  const p = profiles.find((x) => x.id === id);
-  if (!p || p.id === "Default") throw new Error(T("cannotDelete"));
-  if (usedBy(id)) throw new Error(T("closeSpacesFirst"));
-  await sessionOf(id).clearStorageData().catch(() => {});
-  sessions.delete(id);
-  profiles = profiles.filter((x) => x.id !== id);
-  saveProfiles();
-  push();
-  return true;
-}
+ui.push = () => push();
+ui.pushSoon = pushSoon;
+ui.shows = (t) => !panelOpen && t.space === current && spaces.get(current)?.active === t.id;
+const saveUi = () => writeJson("ui.json", { barPos, ...prefs });
 
 // ---- talking to the daemon -----------------------------------------------------
 let changedTimer;
@@ -290,7 +118,7 @@ const changed = () => {
 // ---- the user's own tabs come back after a restart ---------------------------------
 let saveTimer;
 const skillInstalled = () => fs.existsSync(path.join(os.homedir(), ".agents", "skills", "daybreak", "SKILL.md"));
-const welcomeUrl = () => WELCOME + "#" + enc({ skillInstalled: skillInstalled(), lang: LANG, still: prefs.still });
+const welcomeUrl = () => WELCOME + "#" + enc({ skillInstalled: skillInstalled(), lang: lang(), still: prefs.still });
 function remember() {
   if (HIDDEN || quitting) return;
   clearTimeout(saveTimer);
@@ -340,241 +168,19 @@ async function restore() {
   if (first) await addTab(HOME, first);
 }
 
-// ---- the sites the user goes to most, for the new tab page -----------------------------
-let visits = {};
-let visitTimer;
-function visited(t) {
-  const s = spaces.get(t.space);
-  if (!s || s.muted || !/^https?:/.test(t.url)) return; // only the user's own browsing counts
-  let u;
-  try {
-    u = new URL(t.url);
-  } catch {
-    return;
-  }
-  const key = s.profile + " " + u.host;
-  const v = (visits[key] ||= { profile: s.profile, host: u.host, n: 0 });
-  v.n++;
-  v.url = u.origin + "/";
-  v.title = t.title || u.host;
-  v.fav = t.favUrl || v.fav || "";
-  v.at = Date.now();
-  const hk = s.profile + " " + t.url;
-  const h = history.get(hk) || { profile: s.profile, url: t.url, n: 0 };
-  h.n++;
-  h.title = t.title || h.title || "";
-  h.fav = t.favUrl || h.fav || "";
-  h.at = Date.now();
-  history.delete(hk);
-  history.set(hk, h);
-  if (history.size > 3000) history.delete(history.keys().next().value);
-  clearTimeout(visitTimer);
-  visitTimer = setTimeout(() => {
-    if (!HIDDEN) {
-      writeJson("visits.json", visits);
-      writeJson("history.json", [...history.values()]);
-    }
-  }, 2000);
-}
-// ---- the address field's suggestions: open tabs first, then pages the user has been to -------------
-/** Pages the user has opened, per profile, oldest first. Agents' pages are never added. */
-const history = new Map();
-const bare = (u) => String(u).replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
-function suggest(text) {
-  const typed = String(text || "").trim();
-  const q = bare(typed).toLowerCase();
-  const s = spaces.get(current);
-  if (!q || !s) return { q: text, items: [], complete: "" };
-  const items = [];
-  const seen = new Set();
-  const hit = (u, title) => bare(u).toLowerCase().includes(q) || (title || "").toLowerCase().includes(q);
-  for (const sp of spaces.values()) {
-    if (sp.profile !== s.profile || (sp.look && sp.look.state === "agent")) continue; // an agent's page is not a place to jump into
-    for (const id of sp.tabIds) {
-      const t = tabs.get(id);
-      if (!t || t.id === s.active || !/^https?:/.test(t.url) || seen.has(t.url) || !hit(t.url, t.title)) continue;
-      seen.add(t.url);
-      if (items.length < 2) {
-        items.push({
-          kind: "tab",
-          key: sp.key,
-          id: t.id,
-          url: t.url,
-          title: t.title,
-          fav: t.fav,
-          where: sp.key === current ? "" : sp.look?.name || sp.name,
-        });
-      }
-    }
-  }
-  const scored = [];
-  for (const h of [...[...bookmarks.values()].map((b) => ({ ...b, n: 12, mark: true })), ...history.values()]) {
-    if (h.profile !== s.profile || seen.has(h.url)) continue;
-    if (h.mark) seen.add(h.url);
-    const b = bare(h.url).toLowerCase();
-    const rank = b.startsWith(q) ? 3 : b.includes("." + q) || b.includes("/" + q) ? 2 : hit(h.url, h.title) ? 1 : 0;
-    if (!rank) continue;
-    scored.push([
-      rank * 1000 + Math.min(h.n, 40) * 5 - Math.min(300, (Date.now() - h.at) / 864e5) - b.length / 40,
-      h,
-      rank,
-    ]);
-  }
-  scored.sort((a, b) => b[0] - a[0]);
-  for (const [, h] of scored.slice(0, 6 - items.length)) {
-    items.push({ kind: "history", url: h.url, title: h.title, fav: iconData.get(h.fav) || "", mark: !!h.mark });
-  }
-  // What the field can finish for the user as they type: the best page that starts with it.
-  const top = scored[0];
-  const full = top && top[2] === 3 && !/\s/.test(typed) ? bare(top[1].url) : "";
-  const site = full.split("/")[0];
-  const complete = site.toLowerCase().startsWith(q) ? site : full;
-  return { q: text, items, complete };
-}
-function newTabUrl(profile) {
-  const p = profileOf(profile);
-  const top = Object.values(visits).filter((v) => v.profile === p.id).sort((a, b) => b.n - a.n || b.at - a.at).slice(
-    0,
-    12,
-  ).map(({ url, title, host, fav }) => ({ url, title, host, fav }));
-  const site = (u) => {
-    try {
-      return new URL(u).host;
-    } catch {
-      return "";
-    }
-  };
-  const marks = [...bookmarks.values()].filter((b) => b.profile === p.id).slice(-12).reverse().map((
-    { url, title, fav },
-  ) => ({ url, title, host: site(url), fav }));
-  return NEWTAB + "#" +
-    enc({ profile: p.name, color: p.color, top, marks, search: ENGINES[engine], lang: LANG, still: prefs.still });
-}
-// ---- bookmarks, history as a page, and which search engine -------------------------------------------
-const bookmarks = new Map();
-const ENGINES = {
-  Bing: "https://www.bing.com/search?q=",
-  Google: "https://www.google.com/search?q=",
-  DuckDuckGo: "https://duckduckgo.com/?q=",
-  Baidu: "https://www.baidu.com/s?wd=",
-};
-let engine = "Bing";
-const saveUi = () => {
-  if (!HIDDEN) writeJson("ui.json", { barPos, engine, ...prefs });
-};
-const markKey = (t) => {
-  const s = t && spaces.get(t.space);
-  return s && /^https?:/.test(t.url || "") ? s.profile + " " + t.url : null;
-};
-const historyUrl = (profile) =>
-  HISTORY + "#" +
-  enc({
-    lang: LANG,
-    still: prefs.still,
-    items: [...history.values()].filter((h) => h.profile === profile).slice(-500).reverse().map((
-      { url, title, at },
-    ) => ({ url, title, at })),
-  });
-/** The history page has no powers of its own: it asks by changing the part of its address after "#!", and is then shown again. */
-function command(t, u) {
-  const i = u.indexOf("#!");
-  if (i < 0 || !u.startsWith(HISTORY)) return false;
-  const s = spaces.get(t.space);
-  if (!s || s.look || s.muted) return true;
-  let c = "";
-  try {
-    c = decodeURIComponent(u.slice(i + 2));
-  } catch {}
-  if (c === "clear") { for (const [k, h] of history) if (h.profile === s.profile) history.delete(k); }
-  else if (c.startsWith("del=")) history.delete(s.profile + " " + c.slice(4));
-  if (!HIDDEN) writeJson("history.json", [...history.values()]);
-  t.wc.loadURL(historyUrl(s.profile)).catch(() => {});
-  return true;
-}
-
-// ---- site icons --------------------------------------------------------------------
-// Fetched here, with the tab's own logins, and handed to the interface as small pictures: a site that refuses
-// requests from elsewhere, or only answers when signed in, still gets its icon.
-const icons = new Map();
-const iconData = new Map();
-async function fetchIcon(ses, u) {
-  if (u.startsWith("data:image/")) return u.length < 60000 ? u : null;
-  try {
-    const r = await ses.fetch(u, { signal: AbortSignal.timeout(6000) });
-    if (!r.ok) return null;
-    const type = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    if (/html|json|text\/plain/.test(type)) return null;
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (!buf.length || buf.length > 400000) return null;
-    const img = nativeImage.createFromBuffer(buf);
-    if (!img.isEmpty()) {
-      return "data:image/png;base64," +
-        (Math.max(img.getSize().width, img.getSize().height) > 64 ? img.resize({ width: 64, quality: "best" }) : img)
-          .toPNG().toString("base64");
-    }
-    if (buf.length > 60000) return null;
-    const head = buf.subarray(0, 300).toString("latin1");
-    const mime = /^image\//.test(type)
-      ? type
-      : /<svg|<\?xml/i.test(head)
-      ? "image/svg+xml"
-      : buf[0] === 0 && buf[1] === 0 && buf[2] === 1
-      ? "image/x-icon"
-      : null;
-    return mime ? `data:${mime};base64,${buf.toString("base64")}` : null;
-  } catch {
-    return null;
-  }
-}
+/** The tab's icon, fetched with its own logins; dropped if the tab has gone to another site meanwhile. */
 async function loadIcon(t, urls) {
   const page = t.url;
-  let origin;
-  try {
-    origin = new URL(page).origin;
-  } catch {
-    return;
-  }
-  if (!/^https?:/.test(origin)) return;
-  const ses = sessionOf(spaces.get(t.space)?.profile);
-  for (const u of [...urls.filter((x) => /^(https?:|data:image\/)/.test(x)), origin + "/favicon.ico"]) {
-    let d = icons.get(u);
-    if (d === undefined) {
-      d = fetchIcon(ses, u);
-      if (icons.size > 500) {
-        const old = icons.keys().next().value;
-        icons.delete(old);
-        iconData.delete(old);
-      }
-      icons.set(u, d);
-      d.then((v) => {
-        if (v && icons.has(u)) iconData.set(u, v);
-      });
-    }
-    d = await d;
-    if (!d) continue;
-    if (tabs.has(t.id) && t.url.startsWith(origin)) {
-      t.fav = d;
-      t.favUrl = /^https?:/.test(u) ? u : "";
-      push();
-    }
-    return;
-  }
+  const icon = await findIcon(sessionOf(spaces.get(t.space)?.profile), page, urls);
+  if (!icon || !tabs.has(t.id) || !t.url.startsWith(new URL(page).origin)) return;
+  t.fav = icon.data;
+  t.favUrl = icon.url;
+  push();
 }
 
 // ---- tabs ----------------------------------------------------------------------
 const isNewTab = (u) => u.startsWith(NEWTAB) || u === "about:blank";
 const shownUrl = (u) => (isNewTab(u) || internal(u) ? "" : u);
-function toUrl(text, profile) {
-  const t = String(text).trim();
-  if (!t) return newTabUrl(profile);
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^(about|data|file|view-source):/i.test(t)) return t;
-  if (
-    !/\s/.test(t) &&
-    (/^localhost(:\d+)?(\/|$)/.test(t) || /^[^/]+\.[a-z0-9-]{2,}(:\d+)?(\/|$)/i.test(t) ||
-      /^\d+\.\d+\.\d+\.\d+/.test(t))
-  ) return (/^(localhost|\d)/.test(t) ? "http://" : "https://") + t;
-  return ENGINES[engine] + encodeURIComponent(t);
-}
 async function targetOf(wc) {
   try {
     wc.debugger.attach("1.3");
@@ -662,7 +268,7 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
     const sp = spaces.get(t.space);
     if (!main || code === -3 || !sp || sp.muted || sp.look || !/^https?:/.test(link || "")) return;
     t.failed = { url: link, code, desc };
-    wc.loadURL(ERRORPAGE + "#" + enc({ ...t.failed, lang: LANG })).catch(() => {});
+    wc.loadURL(ERRORPAGE + "#" + enc({ ...t.failed, lang: lang() })).catch(() => {});
   });
   wc.on("audio-state-changed", () => push());
   // A video (or anything else) going full screen takes the whole window, and gives it back after.
@@ -939,12 +545,12 @@ function pushNow() {
     profiles: profiles.map((p) => ({ ...p, isDefault: p.id === "Default", spaces: usedBy(p.id) })),
     palette: PALETTE,
     radius: PAGE_RADIUS,
-    lang: LANG,
+    lang: lang(),
     still: prefs.still,
     canStar: !!markKey(t),
     starred: !!markKey(t) && bookmarks.has(markKey(t)),
-    engine,
-    ask: asking && { id: asking.id, origin: asking.origin, what: asking.what },
+    engine: prefs.engine,
+    ask: question(),
     over: overlay && raised && !!win && win.contentView.children.at(-1) === shell,
     downloads: downloads.map(({ id, name, got, total, state }) => ({ id, name, got, total, state })),
     panel: panelOpen ? { cards: cards(), hint: panelData.hint || "" } : null,
@@ -991,7 +597,7 @@ async function setPanel(on, instant) {
   panelOpen = on;
   overlay = false;
   clearInterval(panelTimer);
-  if (asking) answer(asking.id, null);
+  dismiss();
   if (on) {
     host({ type: "panel" });
     panelTimer = setInterval(() => host({ type: "panel" }), 2500);
@@ -1018,9 +624,7 @@ async function switchTo(key) {
 /** Only ever on the user's request: the focus guard lets the app come forward while this file is fresh. */
 function showWindow() {
   if (HIDDEN || !win) return;
-  try {
-    if (process.env.DAYBREAK_SHOW_FILE) fs.writeFileSync(process.env.DAYBREAK_SHOW_FILE, String(Date.now()));
-  } catch {}
+  userAsked();
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -1164,7 +768,7 @@ const act = {
     const was = activeTab();
     if (was && was !== t) {
       was.wc.stopFindInPage("clearSelection");
-      if (asking) answer(asking.id, null);
+      dismiss();
     }
     spaces.get(current).active = id;
     layout();
@@ -1253,18 +857,7 @@ const act = {
     push();
   },
   bookmark() {
-    const t = activeTab();
-    const k = markKey(t);
-    if (!k) return;
-    if (bookmarks.has(k)) bookmarks.delete(k);
-    else {bookmarks.set(k, {
-        profile: spaces.get(t.space).profile,
-        url: t.url,
-        title: t.title || t.url,
-        fav: t.favUrl || "",
-        at: Date.now(),
-      });}
-    if (!HIDDEN) writeJson("bookmarks.json", [...bookmarks.values()]);
+    toggleBookmark(activeTab());
     push();
   },
   history() {
@@ -1280,7 +873,7 @@ const act = {
   },
   // ---- the address field
   suggest(text) {
-    shell.webContents.send("suggest", suggest(text));
+    shell.webContents.send("suggest", suggest(text, current));
   },
   overlay(on) {
     on = !!on && !panelOpen;
@@ -1461,21 +1054,10 @@ const act = {
     addProfile(name);
   },
   renameProfile(arg) {
-    const p = profiles.find((x) => x.id === arg?.id);
-    const n = String(arg?.name || "").trim().slice(0, 40);
-    if (p && n) {
-      p.name = n;
-      saveProfiles();
-      push();
-    }
+    renameProfile(arg);
   },
   colorProfile(arg) {
-    const p = profiles.find((x) => x.id === arg?.id);
-    if (p && PALETTE.includes(arg.color)) {
-      p.color = arg.color;
-      saveProfiles();
-      push();
-    }
+    colorProfile(arg);
   },
   deleteProfile(id) {
     removeProfile(id).catch((e) => {
@@ -1558,8 +1140,8 @@ function pageMenu(t, p) {
   const picked = (p.selectionText || "").trim();
   if (picked && !p.isEditable) {
     items.push({
-      label: T("mSearchFor", engine, picked.length > 28 ? picked.slice(0, 28) + "…" : picked),
-      click: () => addTab(away, ENGINES[engine] + encodeURIComponent(picked)),
+      label: T("mSearchFor", prefs.engine, picked.length > 28 ? picked.slice(0, 28) + "…" : picked),
+      click: () => addTab(away, searchUrl(picked)),
     });
   }
   if (p.isEditable) {
@@ -1726,9 +1308,9 @@ function menu() {
           submenu: Object.keys(ENGINES).map((name) => ({
             label: name,
             type: "radio",
-            checked: name === engine,
+            checked: name === prefs.engine,
             click: () => {
-              engine = name;
+              prefs.engine = name;
               saveUi();
               push();
             },
@@ -1805,15 +1387,15 @@ function menu() {
 
 /** Our own pages (tab strip and control bar) are told the language in their address, and loaded again when it changes. */
 function loadOurs() {
-  shell.webContents.loadFile(path.join(UI, "shell.html"), { query: { lang: LANG } });
-  bar.webContents.loadFile(path.join(UI, "bar.html"), { query: { lang: LANG } });
+  shell.webContents.loadFile(path.join(UI, "shell.html"), { query: { lang: lang() } });
+  bar.webContents.loadFile(path.join(UI, "bar.html"), { query: { lang: lang() } });
 }
 /** Say everything again in another language: menus, our own pages, and the browser's own pages open in tabs. */
 function applyLang() {
-  const was = LANG;
+  const was = lang();
   resolveLang();
   menu();
-  if (was === LANG) return;
+  if (was === lang()) return;
   loadOurs();
   for (const t of tabs.values()) {
     if (t.wc.isDestroyed()) continue;
@@ -1828,7 +1410,7 @@ function applyLang() {
       try {
         data = JSON.parse(decodeURIComponent(hash)) || {};
       } catch {}
-      t.wc.loadURL(base + "#" + enc({ ...data, lang: LANG, still: prefs.still })).catch(() => {});
+      t.wc.loadURL(base + "#" + enc({ ...data, lang: lang(), still: prefs.still })).catch(() => {});
     }
   }
 }
@@ -1837,10 +1419,10 @@ function settingsState() {
   const cmd = path.join(os.homedir(), ".local", "bin", "daybreak");
   const lname = I18N.NAMES[I18N.pick(systemLang())];
   return {
-    lang: LANG,
+    lang: lang(),
     prefs: { ...prefs },
     systemLangName: lname,
-    engine,
+    engine: prefs.engine,
     engines: Object.keys(ENGINES),
     barMoved: barPos.x !== 0.5 || barPos.up !== 0,
     downloadDir: downloadDir(),
@@ -1880,8 +1462,7 @@ const SETTERS = {
     nativeTheme.themeSource = v;
   },
   engine: (v) => {
-    if (!Object.hasOwn(ENGINES, v)) throw new Error("unknown search engine");
-    engine = v;
+    prefs.engine = v;
     menu();
   },
   startup: (v) => {
@@ -1930,34 +1511,28 @@ const RUN = {
     if (!p) throw new Error("no such profile");
     const ses = sessionOf(p.id);
     if (arg.history) {
-      for (const [k, h] of history) if (h.profile === p.id) history.delete(k);
-      for (const k of Object.keys(visits)) if (visits[k].profile === p.id) delete visits[k];
+      forget(p.id);
       for (let i = closed.length - 1; i >= 0; i--) if (closed[i].profile === p.id) closed.splice(i, 1);
-      if (!HIDDEN) {
-        writeJson("history.json", [...history.values()]);
-        writeJson("visits.json", visits);
-      }
     }
     if (arg.cookies) await ses.clearStorageData();
     if (arg.cache) {
       await ses.clearCache();
-      icons.clear();
-      iconData.clear();
+      forgetIcons();
     }
     return { ok: true };
   },
   setPerm(arg) {
     if (!perms.has(arg?.key) || !["allow", "block"].includes(arg.value)) return;
     perms.set(arg.key, arg.value);
-    if (!HIDDEN) writeJson("perms.json", [...perms]);
+    savePerms();
   },
   forgetPerm(key) {
     perms.delete(key);
-    if (!HIDDEN) writeJson("perms.json", [...perms]);
+    savePerms();
   },
   forgetAllPerms() {
     perms.clear();
-    if (!HIDDEN) writeJson("perms.json", []);
+    savePerms();
   },
   addProfile(name) {
     if (typeof name === "string" && name.trim()) addProfile(name);
@@ -2053,37 +1628,13 @@ app.on("activate", () => {
 });
 app.on("window-all-closed", () => {});
 app.whenReady().then(async () => {
-  const saved = readJson("profiles.json");
-  if (
-    Array.isArray(saved) && saved[0]?.id === "Default" &&
-    saved.every((p) => p && typeof p.id === "string" && /^[A-Za-z0-9]+$/.test(p.id) && typeof p.name === "string")
-  ) profiles = saved;
-  if (!HIDDEN) visits = readJson("visits.json") || {};
-  if (!HIDDEN) {
-    for (
-      const h of readJson("history.json") || []
-    ) if (h && typeof h.url === "string" && typeof h.profile === "string") history.set(h.profile + " " + h.url, h);
+  const saved = loadPrefs();
+  if (saved?.barPos && Number.isFinite(saved.barPos.x) && Number.isFinite(saved.barPos.up)) {
+    barPos = { x: saved.barPos.x, up: saved.barPos.up };
   }
-  const ui = readJson("ui.json");
-  if (!HIDDEN && ui?.barPos && Number.isFinite(ui.barPos.x) && Number.isFinite(ui.barPos.up)) {
-    barPos = { x: ui.barPos.x, up: ui.barPos.up };
-  }
-  if (!HIDDEN && ui && Object.hasOwn(ENGINES, ui.engine)) engine = ui.engine;
-  if (!HIDDEN && ui) {
-    for (const k of Object.keys(prefs)) if (Object.hasOwn(ui, k) && PREF_OK[k](ui[k])) prefs[k] = ui[k];
-  }
-  resolveLang();
   nativeTheme.themeSource = prefs.theme;
-  // The first profile is named in the browser's language until the user names it (its name is kept from then on).
-  if (!Array.isArray(saved)) profiles[0].name = T("defaultProfile");
-  if (!HIDDEN) {
-    for (const b of readJson("bookmarks.json") || []) {
-      if (b && typeof b.url === "string" && typeof b.profile === "string") bookmarks.set(b.profile + " " + b.url, b);
-    }
-    for (const e of readJson("perms.json") || []) {
-      if (Array.isArray(e) && typeof e[0] === "string" && (e[1] === "allow" || e[1] === "block")) perms.set(e[0], e[1]);
-    }
-  }
+  loadProfiles();
+  loadPlaces();
   menu();
   openWindow();
   bridge = new BrowserWindow({
