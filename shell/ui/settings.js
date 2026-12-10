@@ -170,7 +170,12 @@ function importCard() {
   const src = S.imports.find((p) => p.id === imp.from);
   if (imp.into !== "new" && !S.profiles.some((p) => p.id === imp.into)) imp.into = "new";
   const into = imp.into === "new" ? src.name : S.profiles.find((p) => p.id === imp.into).name;
-  const pick = (label, ...ctl) => h("div", { class: "irow" }, h("span", { class: "ilbl", text: label }), ...ctl);
+  /** A row like every other in Settings, with a wider menu. */
+  const pick = (label, note, ctl) => {
+    const r = row(label, note, ctl);
+    r.classList.add("ipick");
+    return r;
+  };
   const go = btn(imp.busy ? t("sImporting") : t("sImportBtn"), async () => {
     if (imp.busy || !WHAT.some(([k]) => imp.what[k])) return;
     imp.busy = true;
@@ -189,83 +194,79 @@ function importCard() {
   return [
     head,
     locked,
-    h(
-      "div",
-      {
-        class: "importer",
-        "data-find": S.imports.map((p) => [p.browser, p.name, p.email].join(" ")).join(" ").toLowerCase(),
-      },
-      pick(
+    pick(
+      t("sImportFrom"),
+      t("sImportFromNote", S.imports.length),
+      select(
+        imp.from,
+        S.imports.map((p) => [p.id, `${p.browser} · ${p.name}${p.email ? "  (" + p.email + ")" : ""}`]),
+        (v) => {
+          imp.from = v;
+          imp.done = null;
+          render();
+        },
         t("sImportFrom"),
-        select(
-          imp.from,
-          S.imports.map((p) => [p.id, `${p.browser} · ${p.name}${p.email ? "  (" + p.email + ")" : ""}`]),
-          (v) => {
-            imp.from = v;
-            imp.done = null;
-            render();
-          },
-          t("sImportFrom"),
-        ),
       ),
-      pick(
+    ),
+    pick(
+      t("sImportInto"),
+      t("sImportIntoNote"),
+      select(
+        imp.into,
+        [["new", t("sImportNew", src.name)], ...S.profiles.map((x) => [x.id, x.name])],
+        (v) => {
+          imp.into = v;
+          imp.done = null;
+          render();
+        },
         t("sImportInto"),
-        select(
-          imp.into,
-          [["new", t("sImportNew", src.name)], ...S.profiles.map((x) => [x.id, x.name])],
-          (v) => {
-            imp.into = v;
-            imp.done = null;
-            render();
-          },
-          t("sImportInto"),
-        ),
       ),
-      pick(
-        t("sImportWhat"),
-        h(
-          "div",
-          { class: "igrid" },
-          WHAT.map(([k, l, n]) =>
-            h(
-              "button",
-              {
-                class: "check" + (imp.what[k] ? " on" : ""),
-                role: "checkbox",
-                "aria-checked": String(!!imp.what[k]),
-                onclick: () => {
-                  imp.what[k] = !imp.what[k];
-                  render();
-                },
-              },
-              h("i"),
-              h("span", {}, h("b", { text: t(l) }), h("small", { text: t(n) })),
-            )
-          ),
-        ),
-      ),
+    ),
+    stack(
+      t("sImportWhat"),
+      "",
       h(
         "div",
-        { class: "ifoot" },
-        h(
-          "span",
-          { class: "route" },
-          face({ name: src.browser, color: BROWSER_COLOR[src.browser] || "#888" }),
-          h("span", { text: src.browser + " · " + src.name }),
-          h("i", { class: "arrow", text: "→" }),
-          face({ name: into, color: imp.into === "new" ? "#8a8f98" : S.profiles.find((p) => p.id === imp.into).color }),
-          h("span", { text: "Daybreak · " + into }),
+        { class: "igrid" },
+        WHAT.map(([k, l, n]) =>
+          h(
+            "button",
+            {
+              class: "check" + (imp.what[k] ? " on" : ""),
+              role: "checkbox",
+              "aria-checked": String(!!imp.what[k]),
+              onclick: () => {
+                imp.what[k] = !imp.what[k];
+                render();
+              },
+            },
+            h("i"),
+            h("span", {}, h("b", { text: t(l) }), h("small", { text: t(n) })),
+          )
         ),
-        go,
       ),
-      done &&
-        h(
-          "div",
-          { class: "idone" + (done.noKey ? " warn" : "") },
-          h("b", { text: t("sImportDone", into) }),
-          h("small", { text: t("sImported", done) + (done.noKey ? " " + t("sImportNoKey") : "") }),
-          btn(t("sImportOpen", into), () => run("newDesk", done.profile)),
-        ),
+    ),
+    done &&
+    h(
+      "div",
+      { class: "idone" + (done.noKey ? " warn" : "") },
+      h("b", { text: t("sImportDone", into) }),
+      h("small", { text: t("sImported", done) + (done.noKey ? " " + t("sImportNoKey") : "") }),
+      btn(t("sImportOpen", into), () => run("newDesk", done.profile)),
+    ),
+    h(
+      "div",
+      { class: "ifoot" },
+      h(
+        "span",
+        { class: "route" },
+        face({ name: src.browser, color: BROWSER_COLOR[src.browser] || "#888" }),
+        h("span", { text: src.browser + " · " + src.name }),
+        h("i", { class: "arrow", text: "→" }),
+        face({ name: into, color: imp.into === "new" ? "#8a8f98" : S.profiles.find((p) => p.id === imp.into).color }),
+        h("span", { text: "Daybreak · " + into }),
+      ),
+      go,
     ),
   ];
 }
@@ -273,12 +274,7 @@ const BROWSER_COLOR = { Chrome: "#1a73e8", Edge: "#0c8484", Brave: "#fb542b", Ar
 /** The extensions that are here, each with a switch, its options and a way to remove it. */
 function extensionCard() {
   return [
-    h(
-      "div",
-      { class: "head", "data-find": (t("sExtensions") + " " + t("sExtNote")).toLowerCase() },
-      h("div", { class: "lbl" }, h("small", { text: t("sExtNote") })),
-      btn(t("sExtLoad"), () => run("loadExtension")),
-    ),
+    row(t("sExtAdd"), t("sExtNote"), btn(t("sExtLoad"), () => run("loadExtension"))),
     S.extensions.length
       ? h(
         "div",

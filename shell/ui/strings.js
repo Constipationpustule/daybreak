@@ -353,12 +353,14 @@
     sImportNote:
       "Bring a profile over from Chrome, Edge, Brave, Arc or Chromium. It is only read; that browser is not changed.",
     sImportFrom: "From",
+    sImportFromNote: (n) => `${n} found on this Mac`,
+    sImportIntoNote: "A new profile, or one you already have",
     sImportLocked: (names) => `macOS is keeping ${names} from Daybreak`,
     sImportLockedNote:
       "Its data is protected. Turn on Daybreak under Full Disk Access, then come back to Settings; macOS may ask to reopen Daybreak.",
     sImportGrant: "Open System Settings",
-    sImportWhat: "Bring",
-    iCookiesNote: "Stay signed in. macOS asks once for the browser's key",
+    sImportWhat: "What to bring",
+    iCookiesNote: "Stay signed in; macOS asks once",
     iBookmarksNote: "On the new tab page and in address suggestions",
     iHistoryNote: "For address suggestions and most visited sites",
     iExtensionsNote: "A copy of each, on in every profile",
@@ -379,10 +381,11 @@
     sImportBusy: "Quit that browser first if the import finds nothing: it may be holding its files.",
     // ---- extensions
     sExtensions: "Extensions",
+    sExtAdd: "Add an extension",
     sExtNote:
-      "Extensions run in the pages of every profile, your Desks and agents' alike, but never in private Desks. Extensions that work on pages work well; some toolbar pop-ups may be incomplete.",
+      "From an unpacked folder. Extensions run in every profile's pages, yours and agents' alike, never in private Desks; some toolbar pop-ups may be incomplete.",
     sExtNone: "No extensions yet. Load one from a folder, or import them from Chrome above.",
-    sExtLoad: "Load unpacked…",
+    sExtLoad: "Choose a folder…",
     sExtRemove: "Remove",
     sExtOptions: "Options",
     sExtOn: "On",
@@ -710,13 +713,15 @@
     // ---- 从其他浏览器导入
     sImport: "从其他浏览器导入",
     sImportNote: "把 Chrome、Edge、Brave、Arc 或 Chromium 里的一个 Profile 搬过来。只读取，不会改动原来的浏览器。",
-    sImportFrom: "从",
+    sImportFrom: "来源",
+    sImportFromNote: (n) => `这台 Mac 上找到 ${n} 个`,
+    sImportIntoNote: "新建一个，或者合并进已有的 Profile",
     sImportLocked: (names) => `macOS 不让 Daybreak 读取 ${names} 的数据`,
     sImportLockedNote:
       "它的数据受系统保护。在「完全磁盘访问权限」里打开 Daybreak，再回到这里；macOS 可能会要求重新打开 Daybreak。",
     sImportGrant: "打开系统设置",
-    sImportWhat: "带上",
-    iCookiesNote: "导完不用重新登录，macOS 会请你授权一次钥匙串",
+    sImportWhat: "带上哪些",
+    iCookiesNote: "不用重新登录，需授权一次钥匙串",
     iBookmarksNote: "出现在新标签页和地址栏建议里",
     iHistoryNote: "用于地址栏建议和常去的网站",
     iExtensionsNote: "复制一份过来，在所有 Profile 里生效",
@@ -737,10 +742,11 @@
     sImportBusy: "如果什么都没导进来，先退出那个浏览器再试：它可能占着文件。",
     // ---- 扩展
     sExtensions: "扩展",
+    sExtAdd: "添加扩展",
     sExtNote:
-      "扩展在每个 Profile 的网页里运行，你的工作台和 Agent 的都一样，但不会在隐私工作台里运行。作用于网页的扩展都能正常用，个别工具栏弹窗可能不完整。",
+      "从已解压的文件夹加载。扩展在所有 Profile 的网页里运行，你的和 Agent 的都一样，隐私工作台除外；个别工具栏弹窗可能不完整。",
     sExtNone: "还没有扩展。可以从文件夹加载，或者在上面从 Chrome 导入。",
-    sExtLoad: "加载已解压的扩展…",
+    sExtLoad: "选择文件夹…",
     sExtRemove: "移除",
     sExtOptions: "选项",
     sExtOn: "开启",
