@@ -306,18 +306,34 @@ await check("Settings refuse a value that is not one of the choices", async () =
   assert.match(await ev(st, `settings.set('theme','neon').then(()=>'took it', e=>'refused')`), /refused/);
   assert.match(await ev(st, `settings.set('nonsense',1).then(()=>'took it', e=>'refused')`), /refused/);
 });
+/** Asks until `fn` gives something truthy (a page that is reloading only answers once it is back), or gives up. */
+const until = async (fn, ms = 15000) => {
+  for (const end = Date.now() + ms;; await sleep(150)) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch (e) {
+      if (Date.now() > end) throw e;
+    }
+    if (Date.now() > end) throw new Error("gave up waiting");
+  }
+};
+/** The settings page, once it shows its title in the given words (it reloads itself when the language changes). */
+const settingsIn = (title) =>
+  until(async () => {
+    const s = await session("/ui/settings.html");
+    return (await ev(s, `document.querySelector('aside h1')?.textContent`)) === title && s;
+  });
 await check("in Chinese, the browser says everything in Chinese; and back in English", async () => {
-  await ev(st, `settings.set('lang','zh-CN')`);
-  await sleep(1600);
-  assert.equal(await ev(ui, `document.querySelector('#url').placeholder`), "搜索或输入网址");
+  // Not awaited: the settings page reloads itself in the new language before the call could answer.
+  await ev(st, `void settings.set('lang','zh-CN')`);
+  await until(async () => (await ev(ui, `document.querySelector('#url').placeholder`)) === "搜索或输入网址");
   assert.equal(await ev(ui, `document.querySelector('#spaceBtn').title`), "工作台总览 (⌥S)");
-  st = await session("/ui/settings.html");
-  assert.equal(await ev(st, `document.querySelector('aside h1').textContent`), "设置");
+  st = await settingsIn("设置");
   await shot(st, "f10-settings-zh.png");
-  await ev(st, `settings.set('lang','en')`);
-  await sleep(1600);
-  assert.equal(await ev(ui, `document.querySelector('#url').placeholder`), "Search or enter address");
-  st = await session("/ui/settings.html");
+  await ev(st, `void settings.set('lang','en')`);
+  await until(async () => (await ev(ui, `document.querySelector('#url').placeholder`)) === "Search or enter address");
+  st = await settingsIn("Settings");
 });
 await check("clearing browsing history in Settings empties the history page", async () => {
   await ev(st, `settings.run('clearData', { profile: 'Default', history: true })`);
