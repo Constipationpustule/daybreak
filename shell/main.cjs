@@ -119,6 +119,7 @@ ui.pushSoon = pushSoon;
 ui.shows = (t) => !panelOpen && t.space === current && spaces.get(current)?.active === t.id;
 const extensionsReady = new Map();
 ui.sessionMade = (p, ses) => extensionsReady.set(p.id, attach(p, ses));
+ui.notice = (text) => shell && !shell.webContents.isDestroyed() && shell.webContents.send("notice", text);
 const saveUi = () => writeJson("ui.json", { barPos, ...prefs });
 
 // ---- talking to the daemon -----------------------------------------------------

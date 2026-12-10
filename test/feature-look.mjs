@@ -88,6 +88,7 @@ fakeChrome(HOST);
 const { state, agent, session, ev, shot, ui, bar, close } = await launch({
   out: OUT,
   env: { DAYBREAK_DOWNLOADS: DOWN, DAYBREAK_IMPORT_ROOT: CHROME, DAYBREAK_IMPORT_KEY: "test-key" },
+  args: ["--use-fake-device-for-media-stream"], // a camera that is not this Mac's
 });
 let passed = 0;
 const check = async (name, fn) => {
@@ -249,6 +250,20 @@ await check("a site that wants to send notifications has to ask, and Block is re
   await sleep(300);
   assert.equal(await ev(pg, `Notification.permission`), "denied");
   assert.equal(await ev(ui, `state.ask`), null);
+});
+await check("a site that wants the camera is let ask, the user is asked, and the answer counts", async () => {
+  await go(base + "/camera");
+  const pg = await session(base + "/camera");
+  const camera =
+    `navigator.mediaDevices.getUserMedia({video:true}).then(s=>'stream '+s.getVideoTracks().length, e=>e.name)`;
+  // Undecided must not read as blocked, or sites give up without asking.
+  assert.equal(await ev(pg, `navigator.permissions.query({name:'camera'}).then(s=>s.state)`), "granted");
+  ev(pg, camera).catch(() => {}); // the camera starting cuts this one call short; its answer is read again below
+  await sleep(900);
+  assert.match(await ev(ui, `document.querySelector('#ask').textContent`), /camera/);
+  await ev(ui, `document.querySelector('#ask .primary').click()`);
+  await sleep(500);
+  assert.equal(await ev(pg, camera), "stream 1");
 });
 await check("a page that cannot be reached is explained, with its address still in the field", async () => {
   await go("http://127.0.0.1:1/nowhere");

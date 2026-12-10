@@ -352,6 +352,10 @@
     sImport: "Import from another browser",
     sImportNote:
       "Bring a profile over from Chrome, Edge, Brave, Arc or Chromium. It is only read; that browser is not changed.",
+    systemMediaOff: (kind) =>
+      `macOS has not let Daybreak use the ${
+        kind === "camera" ? "camera" : "microphone"
+      }. Turn Daybreak on in System Settings → Privacy & Security.`,
     sImportFrom: "From",
     sImportFromNote: (n) => `${n} found on this Mac`,
     sImportIntoNote: "A new profile, or one you already have",
@@ -378,7 +382,6 @@
     sImported: (r) =>
       `Imported ${r.cookies} cookies, ${r.bookmarks} bookmarks, ${r.history} pages of history and ${r.extensions} extensions.`,
     sImportNoKey: "macOS did not give Daybreak the browser's key, so its logins were not imported.",
-    sImportBusy: "Quit that browser first if the import finds nothing: it may be holding its files.",
     // ---- extensions
     sExtensions: "Extensions",
     sExtAdd: "Add an extension",
@@ -392,7 +395,6 @@
     sExtFailed: (n, why) => `${n} could not be loaded: ${why}`,
     extTip: "Extensions",
     extManage: "Manage extensions…",
-    extNoPopup: (n) => `${n} has no pop-up`,
   };
   const zh = {
     newTab: "新标签页",
@@ -713,6 +715,10 @@
     // ---- 从其他浏览器导入
     sImport: "从其他浏览器导入",
     sImportNote: "把 Chrome、Edge、Brave、Arc 或 Chromium 里的一个 Profile 搬过来。只读取，不会改动原来的浏览器。",
+    systemMediaOff: (kind) =>
+      `macOS 没有允许 Daybreak 使用${
+        kind === "camera" ? "摄像头" : "麦克风"
+      }，在 系统设置 → 隐私与安全性 里打开 Daybreak。`,
     sImportFrom: "来源",
     sImportFromNote: (n) => `这台 Mac 上找到 ${n} 个`,
     sImportIntoNote: "新建一个，或者合并进已有的 Profile",
@@ -739,7 +745,6 @@
     sImported: (r) =>
       `已导入 ${r.cookies} 个 Cookie、${r.bookmarks} 个书签、${r.history} 条历史和 ${r.extensions} 个扩展。`,
     sImportNoKey: "macOS 没有给 Daybreak 这个浏览器的钥匙串授权，所以没有导入登录状态。",
-    sImportBusy: "如果什么都没导进来，先退出那个浏览器再试：它可能占着文件。",
     // ---- 扩展
     sExtensions: "扩展",
     sExtAdd: "添加扩展",
@@ -753,7 +758,6 @@
     sExtFailed: (n, why) => `${n} 加载失败：${why}`,
     extTip: "扩展",
     extManage: "管理扩展…",
-    extNoPopup: (n) => `${n} 没有弹出窗口`,
   };
   const LANGS = { en, "zh-CN": zh };
   const NAMES = { en: "English", "zh-CN": "简体中文" };

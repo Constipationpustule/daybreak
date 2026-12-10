@@ -332,13 +332,22 @@ browser.on("suggest", (r) => {
 });
 
 // ---- a site asks to use the camera, the microphone, your location, or to send notifications ---------------
+/** Something the browser has to tell the user (macOS refusing the camera, say), shown where a site's question would be. */
+let noticeText = "", noticeTimer;
 function renderAsk(a) {
   const box = $("#ask");
-  const sig = a ? String(a.id) : "";
+  const sig = a ? String(a.id) : noticeText ? "notice " + noticeText : "";
   if ((box.dataset.sig || "") === sig) return;
   box.dataset.sig = sig;
-  box.hidden = !a;
-  if (a) {
+  box.hidden = !a && !noticeText;
+  if (!a && noticeText) {
+    const ok = el("button", "pill primary");
+    ok.textContent = t("doneBtn");
+    ok.addEventListener("click", () => clearNotice());
+    const row = el("div", "row");
+    row.append(ok);
+    box.replaceChildren(Object.assign(el("p"), { textContent: noticeText }), row);
+  } else if (a) {
     const say = el("p", "", `<b></b> <span></span>`);
     say.querySelector("b").textContent = host(a.origin) || a.origin;
     say.querySelector("span").textContent = t("askLine", a.what);
@@ -1379,7 +1388,16 @@ browser.on("panelLeaving", () => {
   profileMenu(false);
   $("#panel").classList.add("leaving");
 });
+const clearNotice = () => {
+  clearTimeout(noticeTimer);
+  noticeText = "";
+  renderAsk(state?.panel ? null : state?.ask);
+};
 browser.on("notice", (text) => {
-  $("#notice").textContent = text;
+  if (!$("#sheet").hidden) return void ($("#notice").textContent = text);
+  noticeText = text;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(clearNotice, 10000);
+  renderAsk(state?.panel ? null : state?.ask);
 });
 send("ready");

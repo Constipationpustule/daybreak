@@ -14,14 +14,18 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export { app };
 
 /** Launches the browser and returns what the scripts drive it with. Pictures go to `out`. */
-export async function launch({ out, env = {}, log = () => {} }) {
+export async function launch({ out, env = {}, args = [], log = () => {} }) {
   mkdirSync(out, { recursive: true });
   const shell = join(app, "shell");
   const state = { spaces: new Map(), nextId: 1, infos: new Map(), openers: new Map(), runs: 0, startedAt: Date.now() };
-  const child = spawn(electronBinary(), [shell, "--remote-debugging-pipe", "--disable-renderer-backgrounding"], {
-    env: browserEnv({ DAYBREAK_HIDDEN: "1", DAYBREAK_PROFILE: join(paths.root, "electron-profile"), ...env }),
-    stdio: ["ignore", "inherit", "inherit", "pipe", "pipe"],
-  });
+  const child = spawn(
+    electronBinary(),
+    [shell, "--remote-debugging-pipe", "--disable-renderer-backgrounding", ...args],
+    {
+      env: browserEnv({ DAYBREAK_HIDDEN: "1", DAYBREAK_PROFILE: join(paths.root, "electron-profile"), ...env }),
+      stdio: ["ignore", "inherit", "inherit", "pipe", "pipe"],
+    },
+  );
   const cdp = new PipeCdp(child.stdio[3], child.stdio[4]);
   const core = createCore({ cdp, state, log, extDir: join(app, "ext"), shell });
   await core.ready;

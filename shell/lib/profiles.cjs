@@ -1,5 +1,5 @@
 // Profiles (each one set of logins, shared by every Desk that uses it), what a site may use, and downloads.
-const { session } = require("electron");
+const { session, systemPreferences, shell: desktop } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
@@ -73,13 +73,18 @@ function sessionOf(id) {
   // Nothing may open a system panel over the user's work, and a page gets no device access just by asking.
   s.on("will-download", (_, item, from) => download(item, tabs.get(from?.id)));
   s.setPermissionRequestHandler(permit);
-  s.setPermissionCheckHandler((_, permission, origin) => {
+  // A site asks "may I?" before it asks for real. Undecided, a camera, microphone or location on a page of the user's
+  // own answers yes here, so the site goes on to ask for real (and the user is asked then); a plain no would read as
+  // "blocked" and most sites would give up without asking.
+  s.setPermissionCheckHandler((wc, permission, origin) => {
     if (ALLOWED.has(permission)) return true;
+    if (!ASKED.has(permission)) return false;
     let o = "";
     try {
       o = new URL(origin).origin;
     } catch {}
-    return ASKED.has(permission) && perms.get(`${p.id} ${o} ${permission}`) === "allow";
+    const had = perms.get(`${p.id} ${o} ${permission}`);
+    return had ? had === "allow" : permission !== "notifications" && !!ownTab(wc);
   });
   return s;
 }
@@ -119,28 +124,56 @@ function download(item, tab) {
   ui.push();
 }
 
+/** The tab and Desk of a page the user is browsing themself (not an agent's), or null. */
+function ownTab(wc) {
+  const t = tabs.get(wc?.id);
+  const sp = t && spaces.get(t.space);
+  return t && sp && !sp.muted && !sp.look ? { t, sp } : null;
+}
+/** What macOS itself must allow Daybreak for each kind of request. */
+const SYSTEM = { camera: ["camera"], mic: ["microphone"], camera_mic: ["camera", "microphone"] };
+/** A site may use the camera or microphone only if macOS lets Daybreak: asked here the first time; if it was turned
+ *  off, the user is told so and shown where to turn it on. */
+async function systemAllows(what) {
+  if (process.platform !== "darwin" || HIDDEN) return true;
+  for (const kind of SYSTEM[what] || []) {
+    let state = systemPreferences.getMediaAccessStatus(kind);
+    if (state === "not-determined") {
+      userAsked();
+      state = (await systemPreferences.askForMediaAccess(kind)) ? "granted" : "denied";
+    }
+    if (state !== "granted") {
+      ui.notice(T("systemMediaOff", kind));
+      userAsked();
+      desktop.openExternal(
+        `x-apple.systempreferences:com.apple.preference.security?Privacy_${
+          kind === "camera" ? "Camera" : "Microphone"
+        }`,
+      );
+      return false;
+    }
+  }
+  return true;
+}
 function permit(wc, permission, done, details = {}) {
   if (ALLOWED.has(permission)) return done(true);
   if (!ASKED.has(permission)) return done(false);
-  const t = tabs.get(wc?.id);
-  const sp = t && spaces.get(t.space);
+  const { t, sp } = ownTab(wc) || {};
   let origin = "";
   try {
     origin = new URL(details.requestingUrl || wc.getURL()).origin;
   } catch {}
-  if (!t || !sp || sp.muted || sp.look || !/^https:|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin)) {
-    return done(false);
-  }
-  const key = `${sp.profile} ${origin} ${permission}`;
-  const had = perms.get(key);
-  if (had) return done(had === "allow");
-  if (!ui.shows(t) || asking) return done(false);
+  if (!t || !/^https:|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin)) return done(false);
   const kinds = details.mediaTypes || [];
   const what = permission === "media"
     ? (kinds.includes("video") ? (kinds.includes("audio") ? "camera_mic" : "camera") : "mic")
     : permission === "geolocation"
     ? "location"
     : "notifications";
+  const key = `${sp.profile} ${origin} ${permission}`;
+  const had = perms.get(key);
+  if (had) return had === "allow" ? systemAllows(what).then(done) : done(false);
+  if (!ui.shows(t) || asking) return done(false);
   const id = ++askSeq;
   asking = { id, key, origin, what, done, timer: setTimeout(() => answer(id, null), 30000) };
   ui.push();
@@ -155,7 +188,8 @@ function answer(id, yes) {
     perms.set(a.key, yes ? "allow" : "block");
     savePerms();
   }
-  a.done(yes === true);
+  if (yes) systemAllows(a.what).then(a.done);
+  else a.done(false);
   ui.push();
 }
 /** Whatever a site is asking right now goes unanswered (a no, for this once). */
