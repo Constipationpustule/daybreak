@@ -49,6 +49,8 @@ const chrome = kind === "electron"
     `--user-data-dir=${paths.profile}`,
     "--remote-debugging-pipe",
     "--enable-unsafe-extension-debugging",
+    // Without this the debugging pipe marks every page as driven by automation, the user's own browsing included.
+    "--disable-blink-features=AutomationControlled",
     "--no-first-run",
     "--no-default-browser-check",
     "--hide-crash-restore-bubble",

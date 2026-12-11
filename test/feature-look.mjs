@@ -71,6 +71,10 @@ const site = http.createServer((q, r) => {
     r.writeHead(200, { "content-type": "text/html", "set-cookie": "seen=1; Max-Age=3600; Path=/" });
     return r.end("<title>set</title>");
   }
+  if (q.url === "/accept-language") {
+    r.writeHead(200, { "content-type": "text/plain" });
+    return r.end(q.headers["accept-language"] || "");
+  }
   if (q.url.startsWith("/cookie")) {
     r.writeHead(200, { "content-type": "text/html" });
     return r.end("<title>cookie</title><script>document.title = document.cookie || 'none'</script>");
@@ -488,6 +492,23 @@ await check("the control bar moves where it is dragged, and goes back on a doubl
   await ev(bar, `document.querySelector('#grip').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
   await sleep(300);
   assert.equal(await ev(bar, `document.querySelector('#bar').dataset.moved`), "");
+});
+await check("no page is marked as driven by automation, and the language header says what the page reads", async () => {
+  await agent(`const t=await taskSpace('honest'); await t.page('p1').goto('${base}/agent-honest');`);
+  await ev(ui, `browser.send('openSpace', 0)`);
+  await sleep(600);
+  await ev(ui, `browser.send('newTab')`);
+  await sleep(500);
+  await go(base + "/mine-honest");
+  for (const path of ["/agent-honest", "/mine-honest"]) { // an agent's page, and one of the user's own
+    const pg = await session(base + path);
+    assert.equal(await ev(pg, `navigator.webdriver`), false, path);
+    const header = await ev(pg, `fetch('/accept-language').then(r => r.text())`);
+    assert.equal(
+      header.split(",").map((l) => l.split(";")[0]).join(","),
+      (await ev(pg, `navigator.languages`)).join(","),
+    );
+  }
 });
 console.log(`${passed} checks passed; pictures in ${OUT}`);
 await close();

@@ -96,6 +96,12 @@ const TOP = 84, FRAME = 4, BAR = { w: 580, h: 76 };
 const PAGE_RADIUS = process.platform === "darwin" && Number(os.release().split(".")[0]) >= 25 ? 12 : 6;
 
 app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|daybreak|Daybreak)\/\S+/g, ""); // sites refuse logins from embedded browsers
+// The daemon's debugging pipe would otherwise mark every page as driven by automation (navigator.webdriver), the
+// user's own browsing included, and many sites turn such a browser away.
+app.commandLine.appendSwitch("disable-blink-features", "AutomationControlled");
+/** The languages a page reads (navigator.languages: the browser's locale, then the Mac's preferred ones), so the
+ *  header every request carries says the same. */
+const acceptLanguages = () => [...new Set([app.getLocale(), ...app.getPreferredSystemLanguages()])].join(",");
 app.setName("Daybreak");
 if (HIDDEN && app.dock) app.dock.hide();
 if (process.env.DAYBREAK_PROFILE) app.setPath("userData", process.env.DAYBREAK_PROFILE);
@@ -118,7 +124,10 @@ ui.push = () => push();
 ui.pushSoon = pushSoon;
 ui.shows = (t) => !panelOpen && t.space === current && spaces.get(current)?.active === t.id;
 const extensionsReady = new Map();
-ui.sessionMade = (p, ses) => extensionsReady.set(p.id, attach(p, ses));
+ui.sessionMade = (p, ses) => {
+  ses.setUserAgent(app.userAgentFallback, acceptLanguages()); // the same languages in the header as in the page
+  extensionsReady.set(p.id, attach(p, ses));
+};
 ui.notice = (text) => shell && !shell.webContents.isDestroyed() && shell.webContents.send("notice", text);
 const saveUi = () => writeJson("ui.json", { barPos, ...prefs });
 
