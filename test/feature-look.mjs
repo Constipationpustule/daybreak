@@ -271,20 +271,18 @@ await check("a site that wants the camera is let ask, the user is asked, and the
 });
 await check("a page that cannot be reached is explained, with its address still in the field", async () => {
   await go("http://127.0.0.1:1/nowhere");
-  await sleep(900);
-  assert.equal(await active(), "Can’t reach this page");
+  await until(async () => (await active()) === "Can’t reach this page");
   assert.equal(await ev(ui, `document.querySelector('#url').value`), "http://127.0.0.1:1/nowhere");
   await shot(await session("/ui/error.html"), "f8-error.png");
   await go(base + "/back-again");
-  assert.equal(await active(), "back-again");
+  await until(async () => (await active()) === "back-again");
 });
 let st; // the settings page
 await check("Settings open in a tab of their own, and only that tab can change them", async () => {
   await ev(ui, `browser.send('settings')`);
-  await sleep(1200);
-  assert.equal(await active(), "Settings");
+  await until(async () => (await active()) === "Settings");
   assert.equal(await ev(ui, `document.querySelector('#url').value`), "", "its own address is not shown");
-  st = await session("/ui/settings.html");
+  st = await until(() => session("/ui/settings.html"));
   assert.equal(await ev(st, `typeof window.settings.set`), "function");
   assert.equal(
     await ev(st, `[...document.querySelectorAll('section h2')].map(h=>h.textContent).join('|')`),
