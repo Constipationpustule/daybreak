@@ -19,13 +19,16 @@ const enc = (v) => encodeURIComponent(JSON.stringify(v));
 const HIDDEN = !!process.env.DAYBREAK_HIDDEN; // tests: never put a window on screen
 
 const dataFile = (name) => path.join(app.getPath("userData"), name);
-const readJson = (name) => {
+/** A JSON file anywhere (an editor's byte-order mark allowed), or undefined if it is missing or not JSON. */
+const readJsonFile = (file) => {
   try {
-    return JSON.parse(fs.readFileSync(dataFile(name), "utf8"));
+    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   } catch {
     return undefined;
   }
 };
+/** One of the browser's own data files. */
+const readJson = (name) => readJsonFile(dataFile(name));
 /** Saves one of the browser's data files. A hidden (test) browser keeps nothing. */
 const writeJson = (name, value) => {
   if (HIDDEN) return;
@@ -63,6 +66,7 @@ module.exports = {
   internal,
   enc,
   HIDDEN,
+  readJsonFile,
   readJson,
   writeJson,
   HOME,

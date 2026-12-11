@@ -4,7 +4,7 @@
 const { app, nativeImage } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HIDDEN, readJson, writeJson, ui } = require("./shared.cjs");
+const { HIDDEN, readJson, readJsonFile, writeJson, ui } = require("./shared.cjs");
 
 /** { id, dir, from: "folder" | "copy", enabled, name, version, description, icon, popup, options } */
 const list = [];
@@ -20,22 +20,15 @@ function say(dir, manifest, text) {
   const m = /^__MSG_(\w+)__$/.exec(String(text || ""));
   if (!m) return String(text || "");
   for (const lang of [app.getLocale().replace("-", "_"), app.getLocale().split("-")[0], manifest.default_locale]) {
-    const msgs = lang && readFile(path.join(dir, "_locales", lang, "messages.json"));
+    const msgs = lang && readJsonFile(path.join(dir, "_locales", lang, "messages.json"));
     const hit = msgs && Object.entries(msgs).find(([k]) => k.toLowerCase() === m[1].toLowerCase());
     if (hit) return String(hit[1]?.message || "");
   }
   return m[1];
 }
-function readFile(file) {
-  try {
-    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));
-  } catch {
-    return null;
-  }
-}
 /** What the list shows about an extension, read from its manifest. Throws if the folder holds no extension. */
 function describe(dir) {
-  const m = readFile(path.join(dir, "manifest.json"));
+  const m = readJsonFile(path.join(dir, "manifest.json"));
   if (!m || typeof m !== "object") throw new Error("no manifest.json in that folder");
   if (m.theme) throw new Error("themes are not supported");
   const action = m.action || m.browser_action || m.page_action || {};

@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
+const { readJsonFile } = require("./shared.cjs");
 
 /** Where the browsers keep their data; tests point this at a folder of their own. */
 const SUPPORT = () => process.env.DAYBREAK_IMPORT_ROOT || path.join(os.homedir(), "Library", "Application Support");
@@ -17,13 +18,6 @@ const BROWSERS = [
   { name: "Arc", dir: "Arc/User Data", key: "Arc Safe Storage" },
   { name: "Chromium", dir: "Chromium", key: "Chromium Safe Storage" },
 ];
-const readJson = (file) => {
-  try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
-    return null;
-  }
-};
 /** Chromium counts time in microseconds since 1601 (too large for a plain number, so read as a BigInt). */
 const big = (stmt) => (stmt.setReadBigInts(true), stmt);
 const fromChrome = (t) => {
@@ -36,7 +30,7 @@ function found() {
   const out = [];
   for (const b of BROWSERS) {
     const root = path.join(SUPPORT(), b.dir);
-    const info = readJson(path.join(root, "Local State"))?.profile?.info_cache;
+    const info = readJsonFile(path.join(root, "Local State"))?.profile?.info_cache;
     for (const [dir, p] of Object.entries(info || {})) {
       if (!/^[\w -]+$/.test(dir) || !fs.existsSync(path.join(root, dir))) continue;
       out.push({
@@ -99,7 +93,7 @@ function bookmarksOf(folder) {
     }
     for (const c of Array.isArray(n?.children) ? n.children : []) walk(c);
   };
-  for (const r of Object.values(readJson(path.join(folder, "Bookmarks"))?.roots || {})) walk(r);
+  for (const r of Object.values(readJsonFile(path.join(folder, "Bookmarks"))?.roots || {})) walk(r);
   return out;
 }
 function historyOf(folder) {
@@ -180,8 +174,8 @@ function extensionsOf(folder) {
   const root = path.join(folder, "Extensions");
   if (!fs.existsSync(root)) return [];
   const settings = {
-    ...readJson(path.join(folder, "Preferences"))?.extensions?.settings,
-    ...readJson(path.join(folder, "Secure Preferences"))?.extensions?.settings,
+    ...readJsonFile(path.join(folder, "Preferences"))?.extensions?.settings,
+    ...readJsonFile(path.join(folder, "Secure Preferences"))?.extensions?.settings,
   };
   const out = [];
   for (const id of fs.readdirSync(root)) {

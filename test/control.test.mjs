@@ -14,11 +14,11 @@ process.env.DAYBREAK_HOME = home;
 const { PipeCdp } = await import("../src/cdp.mjs");
 const { createCore } = await import("../src/core.mjs");
 const { app, paths, browserBinary, electronBinary, engine, browserEnv } = await import("../src/paths.mjs");
+const { sleep, until } = await import("./harness.mjs");
 const ELECTRON = engine() === "electron";
 const SHELL = join(app, "shell");
 let chrome, cdp, core, site, base, userTab;
 const state = { spaces: new Map(), nextId: 1, infos: new Map(), openers: new Map(), runs: 0, startedAt: Date.now() };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Run an agent script the way the CLI does. */
 function agent(script) {
@@ -90,11 +90,7 @@ async function user(type, match) { // what the user's own controls send
 }
 const ui = () => attachTo((t) => t.type === "page" && t.url.includes("/shell/ui/shell.html"));
 /** Waits for our own page to have drawn `selector`: a slow machine takes longer to start the browser. */
-async function drawn(sid, selector) {
-  for (let i = 0; i < 150 && !(await evalIn(sid, `!!document.querySelector(${JSON.stringify(selector)})`)); i++) {
-    await sleep(100);
-  }
-}
+const drawn = (sid, selector) => until(() => evalIn(sid, `!!document.querySelector(${JSON.stringify(selector)})`));
 const bar = () => attachTo((t) => t.type === "page" && t.url.includes("/shell/ui/bar.html"));
 before(async () => {
   site = http.createServer((q, r) => {

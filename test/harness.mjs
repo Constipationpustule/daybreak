@@ -11,6 +11,18 @@ const { createCore } = await import("../src/core.mjs");
 const { app, paths, electronBinary, browserEnv } = await import("../src/paths.mjs");
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Asks until `fn` gives something truthy (a page that is reloading only answers once it is back), or gives up. */
+export const until = async (fn, ms = 15000) => {
+  for (const end = Date.now() + ms;; await sleep(150)) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch (e) {
+      if (Date.now() > end) throw e;
+    }
+    if (Date.now() > end) throw new Error("gave up waiting");
+  }
+};
 export { app };
 
 /** Launches the browser and returns what the scripts drive it with. Pictures go to `out`. */
@@ -64,10 +76,7 @@ export async function launch({ out, env = {}, args = [], log = () => {} }) {
   };
   // Our own pages, once they have drawn themselves (a slow machine takes longer to start the browser).
   let ui;
-  for (let i = 0; i < 150 && !(ui && (await ev(ui, "!!document.querySelector('#url')"))); i++) {
-    await sleep(100);
-    ui ??= await session("/ui/shell.html");
-  }
+  await until(async () => (ui ??= await session("/ui/shell.html")) && ev(ui, "!!document.querySelector('#url')"));
   const bar = await session("/ui/bar.html");
   const close = async () => {
     await core.dispose();

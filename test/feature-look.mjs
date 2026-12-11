@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
 import assert from "node:assert/strict";
-const { launch, sleep } = await import("./harness.mjs");
+const { launch, sleep, until } = await import("./harness.mjs");
 const OUT = process.argv[2] || mkdtempSync(join(tmpdir(), "daybreak-feature-"));
 const DOWN = mkdtempSync(join(tmpdir(), "daybreak-down-"));
 // A Chrome of our own making, as it keeps its files: one profile with a login cookie, a bookmark, some history, and an
@@ -325,18 +325,6 @@ await check("Settings refuse a value that is not one of the choices", async () =
   assert.match(await ev(st, `settings.set('theme','neon').then(()=>'took it', e=>'refused')`), /refused/);
   assert.match(await ev(st, `settings.set('nonsense',1).then(()=>'took it', e=>'refused')`), /refused/);
 });
-/** Asks until `fn` gives something truthy (a page that is reloading only answers once it is back), or gives up. */
-const until = async (fn, ms = 15000) => {
-  for (const end = Date.now() + ms;; await sleep(150)) {
-    try {
-      const v = await fn();
-      if (v) return v;
-    } catch (e) {
-      if (Date.now() > end) throw e;
-    }
-    if (Date.now() > end) throw new Error("gave up waiting");
-  }
-};
 /** The settings page, once it shows its title in the given words (it reloads itself when the language changes). */
 const settingsIn = (title) =>
   until(async () => {
