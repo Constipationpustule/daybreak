@@ -361,7 +361,8 @@
     sImportIntoNote: "A new profile, or one you already have",
     sImportLocked: (names) => `macOS is keeping ${names} from Daybreak`,
     sImportLockedNote:
-      "Its data is protected. Turn on Daybreak under Full Disk Access, then come back to Settings; macOS may ask to reopen Daybreak.",
+      "Its data is protected. Turn on Daybreak under Full Disk Access, then reopen Daybreak for it to apply (agents' tasks under way are stopped).",
+    sImportReopen: "Reopen Daybreak",
     sImportGrant: "Open System Settings",
     sImportWhat: "What to bring",
     iCookiesNote: "Stay signed in; macOS asks once",
@@ -724,7 +725,8 @@
     sImportIntoNote: "新建一个，或者合并进已有的 Profile",
     sImportLocked: (names) => `macOS 不让 Daybreak 读取 ${names} 的数据`,
     sImportLockedNote:
-      "它的数据受系统保护。在「完全磁盘访问权限」里打开 Daybreak，再回到这里；macOS 可能会要求重新打开 Daybreak。",
+      "它的数据受系统保护。在「完全磁盘访问权限」里打开 Daybreak，再重新打开 Daybreak 才会生效（正在进行的 Agent 任务会中断）。",
+    sImportReopen: "重新打开 Daybreak",
     sImportGrant: "打开系统设置",
     sImportWhat: "带上哪些",
     iCookiesNote: "不用重新登录，需授权一次钥匙串",

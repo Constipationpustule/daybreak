@@ -47,11 +47,13 @@ fi
 [ -d "$SRC" ] || { echo "put Electron.app in browser/electron/ first"; exit 1; }
 # Electron's licence and Chromium's (with its third-party components) must travel with the app.
 for f in LICENSE LICENSES.chromium.html; do [ -f "$(dirname "$SRC")/$f" ] || { echo "browser/electron/$f is missing: run sh mac/fetch-electron.sh again" >&2; exit 1; }; done
-# The focus guard and the launcher need the Xcode command line tools; without them the browser works without the guard,
-# with a shell script as its launcher (which cannot be notarized).
+# The focus guard, the launcher and the starter that makes the browser answer for itself to macOS's privacy questions
+# need the Xcode command line tools; without them the browser works without the guard, with a shell script as its
+# launcher (which cannot be notarized), and asks for camera access on behalf of whatever started it.
 TOOLS=""; if xcode-select -p >/dev/null 2>&1; then TOOLS=1
   xcrun clang -arch "$(uname -m)" -mmacosx-version-min=12.0 -fobjc-arc -O2 -Wall -dynamiclib -framework AppKit nofocus.m -o nofocus.dylib
   xcrun clang -arch "$(uname -m)" -mmacosx-version-min=12.0 -O2 -Wall launcher.c -o launcher
+  xcrun clang -arch "$(uname -m)" -mmacosx-version-min=12.0 -O2 -Wall disclaim.c -o disclaim
 else echo "no Xcode command line tools (xcode-select --install): building without the focus guard" >&2; fi
 [ -z "$SIGN" ] || [ -n "$TOOLS" ] || { echo "signing for other Macs needs the Xcode command line tools" >&2; exit 1; }
 if [ ! -f AppIcon.icns ] || [ icon.svg -nt AppIcon.icns ]; then # drawn from icon.svg by Electron itself
@@ -84,7 +86,7 @@ L="$APP/Contents/MacOS/Daybreak"
 if [ -z "$DEV" ]; then
   RES="$APP/Contents/Resources/daybreak"; mkdir -p "$RES/mac"
   for d in src shell vendor ext; do cp -R "$ROOT/$d" "$RES/$d"; done; cp "$ROOT/daybreak" "$ROOT/guide.md" "$RES/"
-  [ -f nofocus.dylib ] && cp nofocus.dylib "$RES/mac/"
+  for f in nofocus.dylib disclaim; do [ -f "$f" ] && cp "$f" "$RES/mac/"; done
   cp icon.svg "$RES/mac/" # the welcome page shows it (../../mac/icon.svg from shell/ui)
   cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$RES/"
 else

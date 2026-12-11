@@ -163,7 +163,12 @@ function importCard() {
         h("b", { text: t("sImportLocked", S.importsBlocked.join(S.lang === "zh-CN" ? "、" : ", ")) }),
         h("small", { text: t("sImportLockedNote") }),
       ),
-      btn(t("sImportGrant"), () => run("openDiskAccess")),
+      h(
+        "div",
+        { class: "ctl" },
+        btn(t("sImportGrant"), () => run("openDiskAccess")),
+        btn(t("sImportReopen"), () => run("relaunch")),
+      ),
     );
   if (!S.imports.length) return [head, locked || h("div", { class: "empty", text: t("sImportNone") })];
   if (!S.imports.some((p) => p.id === imp.from)) imp.from = S.imports[0].id;

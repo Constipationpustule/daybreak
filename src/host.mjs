@@ -10,6 +10,7 @@ const dev = process.argv.includes("--dev");
 const EXT = join(app, "ext");
 const SHELL = join(app, "shell");
 const NOFOCUS = join(app, "mac", "nofocus.dylib");
+const DISCLAIM = join(app, "mac", "disclaim");
 const log = (...a) => console.log(new Date().toTimeString().slice(0, 8), ...a);
 mkdirSync(join(paths.profile, "Default"), { recursive: true, mode: 0o700 });
 
@@ -27,12 +28,17 @@ if (!existsSync(prefs)) {
 
 const t0 = performance.now();
 const kind = engine();
-const guard = existsSync(NOFOCUS) && process.platform === "darwin" && { DYLD_INSERT_LIBRARIES: NOFOCUS };
+// On the Mac the browser is started responsible for itself (mac/disclaim.c), so macOS asks about the camera or another
+// app's data for Daybreak, whoever started it; the starter hands the focus guard on to the browser.
+const disclaim = process.platform === "darwin" && existsSync(DISCLAIM);
+const guard = existsSync(NOFOCUS) && process.platform === "darwin" &&
+  (disclaim ? { DAYBREAK_INSERT: NOFOCUS } : { DYLD_INSERT_LIBRARIES: NOFOCUS });
+const start = (bin, args, options) => disclaim ? spawn(DISCLAIM, [bin, ...args], options) : spawn(bin, args, options);
 const extra = process.env.DAYBREAK_ARGS?.split(" ").filter(Boolean) || [];
 const stdio = ["ignore", "ignore", process.env.DEBUG ? "inherit" : "ignore", "pipe", "pipe"];
 const chrome = kind === "electron"
   // Our own shell: every tab, and the tab strip around them, is ours to draw.
-  ? spawn(electronBinary(), [
+  ? start(electronBinary(), [
     SHELL,
     "--remote-debugging-pipe",
     ...extra,
@@ -45,7 +51,7 @@ const chrome = kind === "electron"
     }),
     stdio,
   })
-  : spawn(browserBinary(), [
+  : start(browserBinary(), [
     `--user-data-dir=${paths.profile}`,
     "--remote-debugging-pipe",
     "--enable-unsafe-extension-debugging",

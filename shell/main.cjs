@@ -18,6 +18,7 @@ const I18N = require("./ui/strings.js");
 const os = require("node:os");
 const path = require("node:path");
 const fs = require("node:fs");
+const { spawn } = require("node:child_process");
 
 const {
   UI,
@@ -1775,6 +1776,15 @@ const RUN = {
       noKey: got.noKey,
       profile: p.id,
     };
+  },
+  /** Quit and open again, which Full Disk Access needs before it applies. Opened the way Finder opens apps, so the new
+   *  copy answers to macOS for itself whoever started this one. */
+  relaunch() {
+    const bundle = path.resolve(app.getPath("exe"), "..", "..", "..");
+    if (!bundle.endsWith(".app")) return;
+    userAsked();
+    spawn("/bin/sh", ["-c", 'sleep 1.5; open -a "$0"', bundle], { detached: true, stdio: "ignore" }).unref();
+    app.quit();
   },
   /** Where macOS gives an app Full Disk Access, which reading a protected browser's data needs. */
   openDiskAccess() {
