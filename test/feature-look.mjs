@@ -59,7 +59,12 @@ function fakeChrome(host) {
   writeFileSync(join(ext, "mark.js"), "document.documentElement.dataset.marked = 'yes';");
   writeFileSync(join(ext, "popup.html"), "<p style='width:200px'>Page Marker</p>");
 }
+let pendingPreview;
 const site = http.createServer((q, r) => {
+  if (q.url === "/delayed-preview") {
+    pendingPreview = r;
+    return;
+  }
   if (q.url === "/file.bin") {
     r.writeHead(200, {
       "content-type": "application/octet-stream",
@@ -516,7 +521,10 @@ await check("no page is marked as driven by automation, and the language header 
   }
 });
 // Use the smallest supported window with enough tabs to overflow it.
-const waitForUi = (expression) => until(() => ev(ui, expression), 5000);
+const waitForUi = (expression) =>
+  until(() => ev(ui, expression), 5000).catch((error) => {
+    throw new Error(`Could not verify ${expression} (${error.message})`);
+  });
 await cdp.send(
   "Emulation.setDeviceMetricsOverride",
   { width: 640, height: 440, deviceScaleFactor: 1, mobile: false },
@@ -574,18 +582,33 @@ await check("both profile menus fit when a long name makes the toolbar wrap", as
   await ev(ui, `document.querySelector('#boardBtn').click()`);
   await waitForUi("!state.panel");
 });
+await check("a page that finishes loading under the overview fills in its preview", async () => {
+  await ev(ui, `browser.send('navigate', '${base}/delayed-preview')`);
+  const response = await until(() => pendingPreview, 5000);
+  try {
+    await ev(ui, `document.querySelector('#spaceBtn').click()`);
+    await waitForUi("!!state.panel");
+  } finally {
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end("<title>Ready</title><body bgcolor=blue>");
+  }
+  await waitForUi(`(() => {
+    const image = document.querySelector('.current .shot:not([hidden])');
+    if (!image?.naturalWidth) return false;
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.drawImage(image, 0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return b > 220 && r + g + b < 300;
+  })()`);
+  await ev(ui, `document.querySelector('#boardBtn').click()`);
+  await waitForUi("!state.panel");
+});
 await check("choosing a Desk during the opening animation works on the first click", async () => {
   // Let the hidden test window run the same animations as the visible app.
   await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, ui);
   await cdp.send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
   }, ui);
-  // A cold tab can take longer to capture than the opening transition. Warm its preview first.
-  await ev(ui, `document.querySelector('#spaceBtn').click()`);
-  await waitForUi(`state.panel && document.querySelector('.current .shot:not([hidden])')?.naturalWidth > 0`);
-  await ev(ui, `document.querySelector('#boardBtn').click()`);
-  await waitForUi("!state.panel");
-
   // Click in the same renderer turn as the entrance, without polling for a short-lived animation over CDP.
   const key = await ev(
     ui,

@@ -279,6 +279,8 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
     touch();
     if (!t.fav) loadIcon(t, []);
     visited(t);
+    // The overview may have opened before this tab had a frame to capture.
+    if (panelOpen && activeTab() === t) snap();
   });
   wc.on("found-in-page", (_, r) => {
     if (shell && !shell.webContents.isDestroyed() && activeTab() === t) {
@@ -669,27 +671,35 @@ function pushNow() {
     bar.webContents.send("state", { look: s.look, moved: barPos.x !== 0.5 || barPos.up !== 0, still: prefs.still });
   }
 }
-/** A picture of the page on screen, for its card. Nothing waits for it: the page stays drawn (under our own
- *  interface) until the picture is taken, and the card shows it when it arrives. */
-function snap() {
+/** Keep the page drawn under the overview until its preview is ready. A new renderer may not have
+ *  submitted a frame yet, so retry briefly without extending the overview's opening deadline. */
+async function snap() {
   const t = activeTab();
-  if (!t || panelOpen || t.keep) return;
-  const { space, url } = t;
+  if (!t?.url || t.keep || t.wc.isDestroyed()) return;
+  const s = spaces.get(t.space);
+  const stillSelected = () => s.active === t.id && !t.wc.isDestroyed();
   t.keep = true;
-  return t.wc.capturePage().then((img) => {
-    const s = spaces.get(space);
-    if (img.isEmpty() || !s || s.active !== t.id || t.url !== url) return;
-    s.thumb = {
-      tabId: t.id,
-      url,
-      data: "data:image/jpeg;base64," + img.resize({ width: 760, quality: "good" }).toJPEG(74).toString("base64"),
-    };
-  })
-    .catch(() => {}).finally(() => {
-      t.keep = false;
-      layout();
-      if (panelOpen) push();
-    });
+  try {
+    if (panelOpen) t.view.setVisible(true);
+    for (const delay of [0, 80, 200]) {
+      if (delay) await pause(delay);
+      if (!stillSelected()) return;
+      const url = t.url;
+      const img = await t.wc.capturePage().catch(() => null);
+      if (!stillSelected()) return;
+      if (!img || img.isEmpty() || t.url !== url) continue;
+      s.thumb = {
+        tabId: t.id,
+        url,
+        data: "data:image/jpeg;base64," + img.resize({ width: 760, quality: "good" }).toJPEG(74).toString("base64"),
+      };
+      return;
+    }
+  } finally {
+    t.keep = false;
+    layout();
+    if (panelOpen) push();
+  }
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 let panelMoving, panelPending = false;
