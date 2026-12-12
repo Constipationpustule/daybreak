@@ -247,8 +247,6 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
   const touch = () => {
     t.url = wc.getURL();
     t.title = wc.getTitle();
-    const sp = spaces.get(t.space);
-    if (sp) sp.at = Date.now();
     push();
     changed();
   };
@@ -410,6 +408,8 @@ function moveTab(t, key) {
 }
 /** A Desk has closed. When it was the last private one, everything private Desks did is forgotten. */
 function gone(s) {
+  shotsSent.delete(s.key);
+  order = order.filter((key) => key !== s.key);
   if (!isPrivate(s.profile) || [...spaces.values()].some((x) => isPrivate(x.profile))) return;
   for (let i = closed.length - 1; i >= 0; i--) if (isPrivate(closed[i].profile)) closed.splice(i, 1);
   forgetPrivate();
@@ -423,7 +423,6 @@ const ownDesk = () => {
 const addSpace = (name, profile = "Default") => {
   const s = {
     key: nextSpace++,
-    at: Date.now(),
     name,
     profile: profileOf(profile).id,
     tabIds: [],
@@ -590,6 +589,14 @@ function shotFor(key, shot) {
   shotsSent.set(key, shot);
   return shot;
 }
+/** A preview can arrive after a tab switch. Never display it under another tab's title. */
+function preview(s, tab, remote) {
+  if (!tab) return null;
+  const matches = (picture) => picture?.tabId === tab.id && picture.url === tab.url;
+  const local = matches(s.thumb) ? s.thumb.data : null;
+  const live = matches(remote) ? remote.thumb : null;
+  return s.look?.state === "agent" ? live || local : local || live;
+}
 function cards() {
   const core = new Map((panelData.spaces || []).map((x) => [x.id, x]));
   const all = [...spaces.values()];
@@ -607,10 +614,7 @@ function cards() {
       profile: profileInfo(s.profile),
       current: s.key === current,
       pinned: s.pinned,
-      home: s.key === HOME,
-      at: s.at,
-      shot: shotFor(s.key, c?.thumb || s.thumb || null),
-      title: t ? tabInfo(t).title : "",
+      shot: shotFor(s.key, preview(s, t, c)),
       url: t ? shownUrl(t.url) : "",
       fav: t?.fav || "",
       tabs: s.tabIds.map((id) => tabInfo(tabs.get(id))),
@@ -646,12 +650,10 @@ function pushNow() {
     active: s.active,
     nav: { back: !!t && t.wc.navigationHistory.canGoBack(), forward: !!t && t.wc.navigationHistory.canGoForward() },
     counts: counts(),
-    count: spaces.size,
     profiles: profiles.map((p) => ({ ...p, isDefault: p.id === "Default", spaces: usedBy(p.id) })),
     private: profileInfo(PRIVATE.id),
     palette: PALETTE,
     radius: PAGE_RADIUS,
-    lang: lang(),
     still: prefs.still,
     canStar: !!markKey(t),
     starred: !!markKey(t) && bookmarks.has(markKey(t)),
@@ -672,12 +674,16 @@ function pushNow() {
 function snap() {
   const t = activeTab();
   if (!t || panelOpen || t.keep) return;
+  const { space, url } = t;
   t.keep = true;
   return t.wc.capturePage().then((img) => {
-    if (!img.isEmpty() && spaces.has(t.space)) {
-      spaces.get(t.space).thumb = "data:image/jpeg;base64," +
-        img.resize({ width: 760, quality: "good" }).toJPEG(74).toString("base64");
-    }
+    const s = spaces.get(space);
+    if (img.isEmpty() || !s || s.active !== t.id || t.url !== url) return;
+    s.thumb = {
+      tabId: t.id,
+      url,
+      data: "data:image/jpeg;base64," + img.resize({ width: 760, quality: "good" }).toJPEG(74).toString("base64"),
+    };
   })
     .catch(() => {}).finally(() => {
       t.keep = false;
@@ -686,20 +692,25 @@ function snap() {
     });
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-let panelMoving = false, panelPending = false;
-/** `instant` when our own page has already played its way out (a card growing into the page). */
+let panelMoving, panelPending = false;
+// A shortcut arriving mid-transition must wait for the visible panel before changing it again.
 async function setPanel(on, instant) {
-  if (on === panelOpen || panelMoving) return;
-  // Opening: first a picture of the page (a moment at most), so the overview can open with the page drawing back into its card.
+  while (panelMoving) await panelMoving;
+  if (on === panelOpen) return;
+  panelMoving = changePanel(on, instant).finally(() => {
+    panelMoving = null;
+  });
+  await panelMoving;
+}
+
+/** `instant` when our own page has already played its way out (a card growing into the page). */
+async function changePanel(on, instant) {
   if (on) {
-    panelMoving = true;
+    // Give the overview a picture to animate, without holding it up for a slow page.
     await Promise.race([snap(), pause(180)]);
-    panelMoving = false;
   } else if (!instant) {
-    panelMoving = true;
     shell.webContents.send("panelLeaving");
     await pause(170);
-    panelMoving = false;
   }
   panelOpen = on;
   overlay = false;
@@ -718,7 +729,8 @@ async function setPanel(on, instant) {
     return;
   }
   layout();
-  push();
+  // Send the visible toolbar before any follow-up focusAddress message.
+  pushNow();
   if (!on) activeTab()?.wc.focus();
 }
 async function switchTo(key) {
@@ -931,9 +943,12 @@ ipcMain.handle("spaces", (e, fn, args) => {
 
 // ---- what the user does in our own pages --------------------------------------------
 const act = {
-  newTab() {
-    addTab(current, newTabUrl(spaces.get(current).profile)).then(() => shell.webContents.send("focusAddress"));
+  async newTab() {
+    await setPanel(false);
+    const tab = await addTab(current, newTabUrl(spaces.get(current).profile));
+    if (tab !== activeTab() || panelOpen) return;
     shell.webContents.focus();
+    shell.webContents.send("focusAddress");
   },
   closeTab(id) {
     closeTab(id ?? spaces.get(current).active);
@@ -1202,21 +1217,21 @@ const act = {
     order = keys.filter((k) => spaces.has(k));
     push();
   },
-  toggle() {
-    const s = spaces.get(current);
-    if (s.look) host({ type: "toggle", groupId: s.key });
-  },
-  /** Take over, or hand back, a Desk straight from its card in the overview. */
-  toggleSpace(key) {
-    const s = spaces.get(key);
-    if (s?.look && s.look.state !== "done") {
-      host({ type: "toggle", groupId: s.key });
-      setTimeout(() => host({ type: "panel" }), 300);
+  toggle(look = spaces.get(current).look) {
+    if (look && look.id === spaces.get(current).look?.id) {
+      host({ type: "toggle", groupId: current, expectedState: look.state });
     }
   },
-  stop() {
-    const s = spaces.get(current);
-    if (s.look) host({ type: "stop", groupId: s.key });
+  /** Take over, or hand back, a Desk straight from its card in the overview. */
+  toggleSpace({ key, state }) {
+    if (state !== "done" && spaces.get(key)?.look?.state === state) {
+      host({ type: "toggle", groupId: key, expectedState: state });
+    }
+  },
+  stop(id = spaces.get(current).look?.id) {
+    if (id != null && id === spaces.get(current).look?.id) {
+      host({ type: "stop", groupId: current });
+    }
   },
   give() {
     const t = activeTab();

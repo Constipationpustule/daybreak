@@ -104,11 +104,12 @@ body.moving, body.moving #grip {
     opacity: 0.25;
   }
 }
-.wait #icon {
+.wait #icon, .user #icon {
   color: #ffb340;
 }
+/* Leave room for both languages so the controls stay put through a handoff. */
 .text {
-  min-width: 0;
+  min-width: 12.5em;
   margin-right: 14px;
 }
 .name {
@@ -127,7 +128,7 @@ body.moving, body.moving #grip {
   font-weight: 500;
   white-space: nowrap;
 }
-.wait .who {
+.wait .who, .user .who {
   color: #ffb340;
 }
 button {
@@ -146,6 +147,8 @@ button {
   transition: background 0.15s;
 }
 #toggle {
+  min-width: 10em;
+  justify-content: center;
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
 }
@@ -172,21 +175,10 @@ button:focus-visible {
   from {
     opacity: 0;
     transform: translateY(10px) scale(0.98);
-    filter: blur(6px);
   }
 }
-@keyframes swap {
-  from {
-    opacity: 0;
-    transform: translateY(7px);
-    filter: blur(3px);
-  }
-}
-.who, #toggle {
-  animation: swap 0.32s cubic-bezier(0.16, 1, 0.3, 1);
-} /* who has it rolls in from below */
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *, *::before {
     animation: none !important;
     transition: none !important;
   }

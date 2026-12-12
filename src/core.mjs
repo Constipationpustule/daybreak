@@ -19,6 +19,10 @@ const sdkEnv = () => ({
   DAYBREAK_BROWSER_AGENT_WORKSPACE: join(paths.root, "sdk-workspace"),
 });
 
+const { nextControl, capturePreviews } = await import(
+  "./desks.mjs" + new URL(import.meta.url).search
+);
+
 export function createCore({ cdp, state, log, extDir, control, shell }) {
   const { spaces, infos, openers } = state;
   const runners = new Set();
@@ -158,7 +162,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     state.seen = live;
     for (const s of spaces.values()) {
       for (const id of s.tabs.keys()) if (!live.has(id)) s.tabs.delete(id);
-      if (s.tabs.size === 0 && !s.opening) spaces.delete(s.id);
+      if (s.tabs.size === 0 && !s.opening) forgetDesk(s);
     }
     for (const [g, ids] of join) await call("join", ids, g).catch(() => {});
     if (spaces.size !== before) broadcast();
@@ -238,10 +242,16 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     broadcast();
     return s;
   }
-  const setOwner = async (s, ownership) => {
-    s.ownership = ownership;
+  const changeControl = async (s, event, name) => {
+    if (!s) return guard(s);
+    const next = nextControl(s, event);
+    if (!next) {
+      return s.locked ? err("manual_takeover", "DAYBREAK_TASK_SPACE_USER_IN_CONTROL") : guard(s);
+    }
+    if (name) s.name = name;
+    Object.assign(s, next);
     for (const id of s.tabs.keys()) {
-      if (ownership !== "agent") unwatchPage(id);
+      if (next.ownership !== "agent") unwatchPage(id);
       else if (inUse(id)) await watchPage(id);
     }
     broadcast();
@@ -253,9 +263,6 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     for (let i = 2; used.has(n); i++) n = `${name} ${i}`;
     return n;
   };
-  // Set when the user took control by hand; only the user can give it back.
-  const locked = (s) => s?.locked ? err("manual_takeover", "DAYBREAK_TASK_SPACE_USER_IN_CONTROL") : null;
-
   const api = {
     async listTaskSpaces() {
       await sync();
@@ -286,11 +293,8 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       await sync();
       const s = spaces.get(id);
       if (!s) return err(`Task space not found: ${id}`, "DAYBREAK_TASK_SPACE_NOT_FOUND");
-      const l = locked(s);
-      if (l) return l;
-      if (name) s.name = name;
-      await setOwner(s, "agent");
-      return pub(s);
+      const error = await changeControl(s, "claim", name);
+      return error ?? pub(s);
     },
     async closeTaskSpace(id) {
       const s = spaces.get(id);
@@ -301,25 +305,16 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       return `${id} task space closed.`;
     },
     async completeTaskSpace(id) {
-      const s = spaces.get(id);
-      const g = guard(s);
-      if (g) return g;
-      await setOwner(s, "user");
-      return `${id} task space completed.`;
+      const error = await changeControl(spaces.get(id), "complete");
+      return error ?? `${id} task space completed.`;
     },
     async handOffTaskSpace(id) {
-      const s = spaces.get(id);
-      if (!s) return guard(s);
-      await setOwner(s, "agentDelegatedToUser");
-      return `${id} has been handed off to the user.`;
+      const error = await changeControl(spaces.get(id), "handoff");
+      return error ?? `${id} has been handed off to the user.`;
     },
     async takeOverTaskSpace(id) {
-      const s = spaces.get(id);
-      if (!s || s.ownership === "user") return guard(s);
-      const l = locked(s);
-      if (l) return l;
-      await setOwner(s, "agent");
-      return `${id} has been taken over by the agent.`;
+      const error = await changeControl(spaces.get(id), "resume");
+      return error ?? `${id} has been taken over by the agent.`;
     },
     async setAgentTaskState(id, text) {
       const s = spaces.get(id);
@@ -380,7 +375,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     },
   };
   async function closeSpace(s) {
-    spaces.delete(s.id);
+    forgetDesk(s);
     await call("close", [...s.tabs.values()].map((t) => t.tabId));
     broadcast();
   }
@@ -394,7 +389,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
   }
 
   // ---- the user's controls --------------------------------------------------
-  async function onUser({ type, tabId, groupId, spaceId, profileId, on }) {
+  async function onUser({ type, tabId, groupId, spaceId, profileId, on, expectedState }) {
     if (type === "changed") return sync();
     await sync();
     if (type === "panel") return pushPanel();
@@ -426,25 +421,22 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       if (t) await call("reveal", t.tabId);
       return;
     }
+    // Two clicks on the same visible action are one request, never a takeover followed by a hand-back.
+    if (expectedState && (!s || look(s) !== expectedState)) return;
     if (type === "toggle" && !s) {
       const made = await call("adopt", tabId);
       return void (await open(unique(made.title.slice(0, 40)), async () => ({ groupId: made.groupId, tabId }), "user"));
     }
     if (!s) return;
     if (type === "toggle") {
-      if (s.ownership === "agent") {
-        s.locked = true;
-        await setOwner(s, "agentDelegatedToUser");
+      await changeControl(s, "toggle");
+      if (s.locked) {
         const t = [...s.tabs].find(([, t]) => t.tabId === tabId);
         if (t) s.active = t[0];
-      } else {
-        s.locked = false;
-        await setOwner(s, "agent");
       }
     }
     if (type === "stop" || type === "close") {
-      s.locked = true;
-      await setOwner(s, "user");
+      await changeControl(s, "stop");
       stopScripts(
         s,
         say(
@@ -459,42 +451,64 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
 
   // ---- the Desk panel ---------------------------------------------------------
   const thumbs = (state.thumbs ??= new Map());
+  function forgetDesk(s) {
+    spaces.delete(s.id);
+    thumbs.delete(s.id);
+    sentThumbs.delete(s.id);
+  }
   let shooting = false;
-  const shown = (s) => (s.tabs.has(s.active) ? { targetId: s.active, ...s.tabs.get(s.active) } : tabsOf(s)[0]);
+  function shown(s) {
+    // Electron has a selected tab in every Desk, independently of the page the SDK last used.
+    if (shell) {
+      for (const [targetId, tab] of s.tabs) if (tab.shown) return { targetId, ...tab };
+    }
+    return s.tabs.has(s.active) ? { targetId: s.active, ...s.tabs.get(s.active) } : tabsOf(s)[0];
+  }
   /** A small picture of the page a Desk is on. A tab that is not drawing may never answer, so this gives up quietly. */
   async function shoot(s) {
-    const targetId = shown(s)?.targetId;
-    if (!targetId) return;
+    const tab = shown(s);
+    if (!tab || disposed || spaces.get(s.id) !== s) return;
+    const { targetId, url } = tab;
+    const current = () => {
+      if (disposed || spaces.get(s.id) !== s) return false;
+      const selected = shown(s);
+      return selected?.targetId === targetId && selected.url === url;
+    };
     const own = watched.get(targetId)?.sessionId;
     let sid;
     try {
       sid = own || (await cdp.send("Target.attachToTarget", { targetId, flatten: true })).sessionId;
-      const shot = await Promise.race([
-        (async () => {
-          const { cssVisualViewport: v } = await cdp.send("Page.getLayoutMetrics", {}, sid);
-          return cdp.send("Page.captureScreenshot", {
-            format: "jpeg",
-            quality: 72,
-            optimizeForSpeed: true,
-            clip: {
-              x: v.pageX,
-              y: v.pageY,
-              width: v.clientWidth,
-              height: v.clientHeight,
-              scale: Math.min(1, 760 / v.clientWidth),
-            },
-          }, sid);
-        })(),
-        sleep(4000),
-      ]);
-      if (shot?.data) thumbs.set(s.id, "data:image/jpeg;base64," + shot.data);
+      const deadline = performance.now() + 4000;
+      const { cssVisualViewport: v } = await cdp.send("Page.getLayoutMetrics", {}, sid, 4000);
+      const remaining = deadline - performance.now();
+      if (remaining <= 0 || !current()) return;
+      const shot = await cdp.send(
+        "Page.captureScreenshot",
+        {
+          format: "jpeg",
+          quality: 72,
+          optimizeForSpeed: true,
+          clip: {
+            x: v.pageX,
+            y: v.pageY,
+            width: v.clientWidth,
+            height: v.clientHeight,
+            scale: Math.min(1, 760 / v.clientWidth),
+          },
+        },
+        sid,
+        remaining,
+      );
+      if (shot?.data && current()) thumbs.set(s.id, { targetId, url, data: "data:image/jpeg;base64," + shot.data });
     } catch {
     } finally {
       if (sid && !own) cdp.send("Target.detachFromTarget", { sessionId: sid }).catch(() => {});
     }
   }
-  const thumbFor = (s) => {
-    const th = thumbs.get(s.id) || null;
+  const thumbFor = (s, tab) => {
+    const cached = thumbs.get(s.id);
+    if (cached && (cached.targetId !== tab.targetId || cached.url !== tab.url)) thumbs.delete(s.id);
+    const th = thumbs.get(s.id)?.data ?? null;
     if (!shell) return th;
     if (sentThumbs.get(s.id) === th) return undefined;
     sentThumbs.set(s.id, th);
@@ -515,7 +529,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
             tabId: t.tabId,
             title: t.title,
             url: t.url,
-            thumb: thumbFor(s),
+            thumb: thumbFor(s, t),
           };
         }),
       }).catch(() => {
@@ -524,10 +538,8 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     await send();
     if (shooting) return;
     shooting = true;
-    for (const id of thumbs.keys()) if (!spaces.has(id)) thumbs.delete(id);
-    Promise.all([...spaces.values()].filter((s) => s.ownership === "agent" || !thumbs.has(s.id)).map(shoot)).then(() =>
-      serial(send)
-    ).finally(() => {
+    const desks = [...spaces.values()].filter((s) => s.ownership === "agent" || !thumbs.has(s.id));
+    capturePreviews(desks, shoot).then(() => serial(() => disposed ? undefined : send())).finally(() => {
       shooting = false;
     });
   }

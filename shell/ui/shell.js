@@ -99,30 +99,90 @@ function favicon(box, url, fav) {
   img(i, fav);
   mark(d, url, !fav);
 }
-let state, shownUrl, lastActive, filter = "all", who = "all", query = "";
+let state, shownUrl, lastActive;
+let filter = "all", who = "all", query = "", searchOpen = false;
 // No motion when the user asked for none, or when the window is not being drawn (its timers barely run then).
 const calm = () =>
   document.documentElement.classList.contains("still") || matchMedia("(prefers-reduced-motion: reduce)").matches ||
   document.visibilityState !== "visible";
 const EXPO = "cubic-bezier(.16, 1, .3, 1)";
 /** Let an element play its way out, then drop it. */
-function leave(e, frames, ms, then) {
-  if (calm()) {
-    e.remove();
-    then?.();
-    return;
-  }
+function leave(e, frames, ms) {
+  if (calm()) return e.remove();
+  e.inert = true;
   e.classList.add("leaving");
-  e.animate(frames, { duration: ms, easing: "ease-in", fill: "forwards" }).finished.then(() => {
-    e.remove();
-    then?.();
-  }, () => e.remove());
+  const remove = () => e.remove();
+  e.animate(frames, { duration: ms, easing: "ease-in", fill: "forwards" })
+    .finished.then(remove, remove);
+}
+
+/** Leave unchanged nodes in place. Re-appending a focused card on every refresh would drop keyboard focus. */
+function orderChildren(box, items) {
+  let next = box.firstElementChild;
+  for (const item of items) {
+    while (next?.classList.contains("leaving")) next = next.nextElementSibling;
+    if (item === next) next = next.nextElementSibling;
+    else if (item.parentElement === box) box.moveBefore(item, next);
+    else box.insertBefore(item, next);
+  }
 }
 
 // ---- tab strip -------------------------------------------------------------------
 const tabEls = new Map();
+const tabStrip = $("#tabs");
+function revealActiveTab() {
+  tabStrip.querySelector(".tab.on:not(.leaving)")?.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+  });
+}
+new ResizeObserver(revealActiveTab).observe(tabStrip);
+tabStrip.addEventListener("wheel", (ev) => {
+  if (ev.ctrlKey || ev.shiftKey || ev.deltaX || tabStrip.scrollWidth <= tabStrip.clientWidth) return;
+  ev.preventDefault();
+  const unit = ev.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+  tabStrip.scrollLeft += ev.deltaY * unit;
+}, { passive: false });
+function makeTab(id) {
+  const e = el(
+    "div",
+    "tab",
+    `<span class="fav"></span><span class="title"></span><button class="snd" hidden><svg viewBox="0 0 20 20"><path d="M4 8v4h2.6l3.4 3V5L6.6 8z"/><path class="w" d="M13 7.5a3.6 3.6 0 0 1 0 5M15 5.5a6.4 6.4 0 0 1 0 9"/><path class="m" d="m13 8 4 4M17 8l-4 4"/></svg></button><button class="x" title="${
+      t("closeTabTip")
+    }" aria-label="${t("closeTabAria")}">${X}</button>`,
+  );
+  e.querySelector(".snd").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    send("muteTab", id);
+  });
+  e.tabIndex = 0;
+  e.setAttribute("role", "tab");
+  e.addEventListener("mousedown", (ev) => {
+    if (ev.target.closest(".x, .snd")) return;
+    if (ev.button === 1) send("closeTab", id);
+    else if (ev.button === 0) {
+      send("selectTab", id);
+      dragTab(e, ev, id);
+    }
+  });
+  e.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    send("tabMenu", id);
+  });
+  e.querySelector(".x").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    send("closeTab", id);
+  });
+  e.addEventListener("keydown", (ev) => {
+    if (ev.target !== e || (ev.key !== "Enter" && ev.key !== " ")) return;
+    ev.preventDefault();
+    send("selectTab", id);
+  });
+  return e;
+}
+
 function renderTabs() {
-  const box = $("#tabs");
+  const box = tabStrip;
   const ids = new Set(state.tabs.map((t) => t.id));
   const sameSpace = box.dataset.space === String(state.space.key);
   box.dataset.space = state.space.key;
@@ -146,46 +206,12 @@ function renderTabs() {
       }], 170);
     }
   }
-  const living = () => [...box.children].filter((c) => !c.classList.contains("leaving"));
-  state.tabs.forEach((tb, i) => {
+  const ordered = state.tabs.map((tb) => {
     let e = tabEls.get(tb.id);
     if (!e) {
-      e = el(
-        "div",
-        "tab",
-        `<span class="fav"></span><span class="title"></span><button class="snd" hidden><svg viewBox="0 0 20 20"><path d="M4 8v4h2.6l3.4 3V5L6.6 8z"/><path class="w" d="M13 7.5a3.6 3.6 0 0 1 0 5M15 5.5a6.4 6.4 0 0 1 0 9"/><path class="m" d="m13 8 4 4M17 8l-4 4"/></svg></button><button class="x" title="${
-          t("closeTabTip")
-        }" aria-label="${t("closeTabAria")}">${X}</button>`,
-      );
-      e.querySelector(".snd").addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        send("muteTab", tb.id);
-      });
-      e.tabIndex = 0;
-      e.setAttribute("role", "tab");
-      e.addEventListener("mousedown", (ev) => {
-        if (ev.target.closest(".x, .snd")) return;
-        if (ev.button === 1) send("closeTab", tb.id);
-        else if (ev.button === 0) {
-          send("selectTab", tb.id);
-          dragTab(e, ev, tb.id);
-        }
-      });
-      e.addEventListener("contextmenu", (ev) => {
-        ev.preventDefault();
-        send("tabMenu", tb.id);
-      });
-      e.querySelector(".x").addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        send("closeTab", tb.id);
-      });
-      e.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" || ev.key === " ") send("selectTab", tb.id);
-      });
+      e = makeTab(tb.id);
       tabEls.set(tb.id, e);
     }
-    const at = living()[i];
-    if (at !== e) box.insertBefore(e, at || null);
     e.classList.toggle("on", tb.id === state.active);
     e.classList.toggle("loading", tb.loading);
     e.setAttribute("aria-selected", tb.id === state.active);
@@ -196,12 +222,15 @@ function renderTabs() {
     snd.hidden = !tb.sound;
     snd.classList.toggle("off", tb.sound === "muted");
     snd.title = tb.sound === "muted" ? t("unmuteTab") : t("muteTab");
+    return e;
   });
+  orderChildren(box, ordered);
+  if (state.active !== lastActive || !sameSpace) revealActiveTab();
 }
 
 /** Drag a tab along the strip: the others step aside as it passes, and it stays where it is dropped. */
 function dragTab(e, ev, id) {
-  const box = $("#tabs");
+  const box = tabStrip;
   const all = [...box.children].filter((c) => !c.classList.contains("leaving"));
   const from = all.indexOf(e);
   if (from < 0 || all.length < 2) return;
@@ -235,8 +264,8 @@ function dragTab(e, ev, id) {
       c.classList.remove("dragging");
       c.style.transform = "";
     }
-    if (to !== from) {
-      box.insertBefore(e, to > from ? all[to].nextSibling : all[to]);
+    if (to !== from && all.every((tab) => tab.parentElement === box && !tab.inert)) {
+      box.moveBefore(e, to > from ? all[to].nextSibling : all[to]);
       send("moveTab", { id, index: to });
     }
   };
@@ -366,11 +395,7 @@ function renderAsk(a) {
 
 // ---- find in page: a field in the toolbar, so the page stays yours to click ------------------------
 function findOpen() {
-  if (state?.panel) {
-    $("#q").focus();
-    $("#q").select();
-    return;
-  }
+  if (state?.panel) return focusSearch();
   const q = $("#findQ");
   $("#find").hidden = false;
   q.focus();
@@ -549,12 +574,11 @@ function makeCard(key) {
     e.tabIndex = 0;
     e.setAttribute("role", "button");
     e.setAttribute("aria-label", t("newSpace"));
-    const go = () => newSpace();
-    e.addEventListener("click", go);
+    e.addEventListener("click", () => newSpace());
     e.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" || ev.key === " ") {
         ev.preventDefault();
-        go();
+        newSpace();
       }
     });
     e.addEventListener("dragover", (ev) => {
@@ -595,11 +619,13 @@ function makeCard(key) {
   e.tabIndex = 0;
   e.setAttribute("role", "button");
   e.dataset.key = key;
-  const open = (msg = ["openSpace", key]) => grow(e, () => send(...msg));
+  const open = (msg = ["openSpace", key]) => flyDesk(e, () => send(...msg));
   e.addEventListener("click", (ev) => {
     if (ev.target.closest(".close")) return void send("closeSpace", key);
     if (ev.target.closest(".pin")) return void send("pin", key);
-    if (ev.target.closest(".cb")) return void send("toggleSpace", key);
+    if (ev.target.closest(".cb")) {
+      return void send("toggleSpace", { key, state: e.dataset.state });
+    }
     const f = ev.target.closest(".mtab[data-id]");
     if (f) return void open(["openTab", { key, id: Number(f.dataset.id) }]);
     open();
@@ -621,7 +647,9 @@ function makeCard(key) {
     drag = { key, order: shownOrder(), done: false };
     ev.dataTransfer.effectAllowed = "move";
     ev.dataTransfer.setData("text/plain", String(key));
-    requestAnimationFrame(() => e.classList.add("drag"));
+    requestAnimationFrame(() => {
+      if (drag?.key === key) e.classList.add("drag");
+    });
   });
   e.addEventListener("dragend", () => {
     e.classList.remove("drag");
@@ -649,11 +677,7 @@ function move(target, after) {
   o.splice(i, 0, drag.key);
   if (o.join() === drag.order.join()) return;
   drag.order = o;
-  const grid = $("#grid");
-  for (const k of [...o, "add"]) {
-    const c = cards.get(k);
-    if (c) grid.append(c);
-  }
+  orderChildren($("#grid"), [...o, "add"].map((k) => cards.get(k)));
   place();
 }
 function dropped() {
@@ -662,81 +686,77 @@ function dropped() {
   send("reorder", drag.order);
 }
 
-/** The card's picture grows to fill the page it stands for, and the page takes over where the picture ends. */
-let growing = false;
-function grow(card, then) {
-  if (growing) return;
-  if (calm()) return then();
-  growing = true;
-  const t = card.querySelector(".thumb");
-  const r = t.getBoundingClientRect();
-  const v = t.querySelector(".view").getBoundingClientRect();
-  const g = t.cloneNode(true);
-  g.className = "thumb flying";
-  for (const x of g.querySelectorAll(".tools, .cbar")) x.remove();
-  // The card's page lands exactly on the real page while its little tab bar fades away. It is drawn once at full
-  // size and scaled on the GPU, rather than resized (and laid out) every frame.
-  const W = innerWidth, H = innerHeight - 84, m = (v.top - r.top) * (W / v.width); // the small chrome, at full width
-  const gv = g.querySelector(".view");
-  gv.style.aspectRatio = "auto";
-  gv.style.height = H + "px";
-  Object.assign(g.style, { left: "0px", top: 84 - m + "px", width: W + "px", height: m + H + "px" });
-  document.body.append(g);
-  t.style.visibility = "hidden";
-  const sx = r.width / W, sy = r.height / (m + H);
-  g.animate([{
-    transform: `translate(${r.left}px, ${r.top - 84 + m}px) scale(${sx}, ${sy})`,
+/** Animate a page into its Desk, or open the Desk at the end of the reverse trip.
+ *  A click during the overview's entrance takes precedence over the animation. */
+let cancelFlight;
+function flyDesk(card, open) {
+  cancelFlight?.();
+  const thumb = card.querySelector(".thumb");
+  if (calm() || (!open && thumb.querySelector(".shot").hidden)) return open?.();
+  for (const animation of card.getAnimations()) animation.cancel();
+
+  // Size the copy once to match the real page and animate only its transform.
+  const bounds = thumb.getBoundingClientRect();
+  const view = thumb.querySelector(".view").getBoundingClientRect();
+  if (!view.width) return open?.();
+  const page = $("#frame").getBoundingClientRect();
+  const header = (view.top - bounds.top) * page.width / view.width;
+  const top = page.top - header;
+  const height = page.height + header;
+  const copy = thumb.cloneNode(true);
+  copy.className = "thumb flying";
+  copy.inert = true;
+  for (const x of copy.querySelectorAll(".tools, .cbar")) x.remove();
+  copy.querySelector(".shot").decoding = "sync";
+  Object.assign(copy.querySelector(".view").style, {
+    aspectRatio: "auto",
+    height: page.height + "px",
+  });
+  Object.assign(copy.style, {
+    left: "0px",
+    top: top + "px",
+    width: page.width + "px",
+    height: height + "px",
+  });
+  document.body.append(copy);
+  thumb.style.opacity = "0";
+
+  const sx = bounds.width / page.width, sy = bounds.height / height;
+  const small = {
+    transform: `translate(${bounds.left}px, ${bounds.top - top}px) scale(${sx}, ${sy})`,
     borderRadius: `${12 / sx}px / ${12 / sy}px`,
-  }, { transform: "none", borderRadius: "0px" }], {
-    duration: 320,
-    easing: "cubic-bezier(.3, .7, .15, 1)",
+  };
+  const large = { transform: "none", borderRadius: "0px" };
+  const duration = open ? 320 : 460;
+  copy.animate(open ? [small, large] : [large, small], {
+    duration,
+    easing: open ? "cubic-bezier(.3, .7, .15, 1)" : EXPO,
     fill: "forwards",
   });
-  g.querySelector(".mini").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: "forwards" });
-  const fade = $("#panel").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "forwards" });
-  setTimeout(() => {
-    then();
-    setTimeout(() => {
-      g.remove();
-      fade.cancel();
-      t.style.visibility = "";
-      growing = false;
-    }, 220);
-  }, 270);
-}
-/** The reverse of grow: as the overview opens, the page you were on draws back into its card. */
-function shrink(card) {
-  if (growing || calm()) return;
-  const t = card.querySelector(".thumb");
-  if (t.querySelector(".shot").hidden) return; // nothing to fly without its picture
-  for (const a of card.getAnimations()) a.cancel();
-  growing = true;
-  const r = t.getBoundingClientRect();
-  const v = t.querySelector(".view").getBoundingClientRect();
-  const g = t.cloneNode(true);
-  g.className = "thumb flying";
-  for (const x of g.querySelectorAll(".tools, .cbar")) x.remove();
-  g.querySelector(".shot").decoding = "sync";
-  const W = innerWidth, H = innerHeight - 84, m = (v.top - r.top) * (W / v.width);
-  const gv = g.querySelector(".view");
-  gv.style.aspectRatio = "auto";
-  gv.style.height = H + "px";
-  Object.assign(g.style, { left: "0px", top: 84 - m + "px", width: W + "px", height: m + H + "px" });
-  document.body.append(g);
-  t.style.visibility = "hidden";
-  const sx = r.width / W, sy = r.height / (m + H);
-  const fly = g.animate([{ transform: "none", borderRadius: "0px" }, {
-    transform: `translate(${r.left}px, ${r.top - 84 + m}px) scale(${sx}, ${sy})`,
-    borderRadius: `${12 / sx}px / ${12 / sy}px`,
-  }], { duration: 460, easing: EXPO, fill: "forwards" });
-  g.querySelector(".mini").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 140, fill: "backwards" });
-  const done = () => {
-    g.remove();
-    t.style.visibility = "";
-    growing = false;
+  const fade = [{ opacity: 1 }, { opacity: 0 }];
+  copy.querySelector(".mini").animate(
+    fade,
+    open ? { duration: 180, fill: "forwards" } : { duration: 240, direction: "reverse", delay: 140, fill: "backwards" },
+  );
+  const panelFade = open && $("#panel").animate(fade, { duration: 220, fill: "forwards" });
+  let timer;
+  const clear = () => {
+    clearTimeout(timer);
+    copy.remove();
+    panelFade?.cancel();
+    thumb.style.opacity = "";
+    cancelFlight = null;
   };
-  fly.finished.then(done, done);
+  cancelFlight = clear;
+  // Animations can pause when the window loses visibility. Navigation must still finish.
+  timer = setTimeout(() => {
+    if (!open || !card.isConnected || card.hidden || card.inert) return clear();
+    open();
+    // The next state removes the copy. Also recover if the chosen tab disappeared.
+    timer = setTimeout(clear, 220);
+  }, duration);
 }
+
 const STATES = { all: t("all"), agent: t("working"), wait: t("needsYou"), done: t("done") };
 const inState = (c, f) => f === "all" || (c.state === f && (f !== "done" || c.by === "agent"));
 const matches = (c) => {
@@ -747,9 +767,32 @@ const matches = (c) => {
     (x || "").toLowerCase().includes(q)
   );
 };
+function renderBusyCount(count) {
+  const busy = $("#busy");
+  busy.hidden = !count && filter !== "agent";
+  const number = busy.querySelector("b");
+  if (number.textContent !== String(count)) {
+    const up = Number(number.textContent) < count;
+    txt(number, String(count));
+    if (!calm()) {
+      number.animate([{
+        transform: `translateY(${up ? 70 : -70}%)`,
+        opacity: 0,
+        filter: "blur(2px)",
+      }, {
+        transform: "none",
+        opacity: 1,
+        filter: "blur(0px)",
+      }], { duration: 360, easing: EXPO });
+    }
+  }
+  busy.classList.toggle("on", filter === "agent");
+  busy.setAttribute("aria-pressed", filter === "agent");
+}
+
 function renderFilters() {
+  renderBusyCount(state.counts.agent);
   const box = $("#filters");
-  const n = state.counts;
   if (!box.querySelector("button")) {
     for (const [k, label] of Object.entries(STATES)) {
       const b = el("button", "seg " + k, `<span></span><b></b>`);
@@ -764,7 +807,7 @@ function renderFilters() {
   }
   for (const b of box.querySelectorAll("button")) {
     const k = b.dataset.f;
-    const c = k === "all" ? 0 : n[k];
+    const c = k === "all" ? 0 : state.counts[k];
     txt(b.querySelector("b"), c ? cap(c) : "");
     b.classList.toggle("on", k === filter);
     b.setAttribute("aria-pressed", k === filter);
@@ -803,6 +846,16 @@ function renderFilters() {
   }
   txt($("#pfilter .label"), who === "all" ? t("allProfiles") : shown[0].name);
 }
+// The profile controls can wrap to the start of another row in a narrow window.
+function fitProfileMenu() {
+  const menu = $("#row .menu:not([hidden])");
+  if (!menu) return;
+  const anchor = menu.parentElement.getBoundingClientRect();
+  menu.classList.toggle("align-left", anchor.right < menu.offsetWidth + 12);
+  menu.style.maxHeight = (innerHeight - anchor.bottom - 20) + "px";
+}
+addEventListener("resize", fitProfileMenu);
+
 function profileMenu(open) {
   const m = $("#pmenu");
   open = open && !!state.panel;
@@ -818,6 +871,7 @@ function profileMenu(open) {
     b.setAttribute("role", "menuitemradio");
     b.setAttribute("aria-checked", id === who);
     b.querySelector(".label").textContent = label;
+    b.title = label;
     b.querySelector(".count").textContent = count;
     b.querySelector(".faces").append(...(p ? [p] : state.profiles.slice(0, 3)).map((x) => {
       const a = el("i", "avatar");
@@ -844,6 +898,7 @@ function profileMenu(open) {
     el("hr"),
     manage,
   );
+  fitProfileMenu();
 }
 function renderAttention(list) {
   const box = $("#attention");
@@ -874,131 +929,159 @@ function renderAttention(list) {
     return li;
   }));
 }
+
+function renderMiniTabs(strip, c) {
+  const few = c.tabs.slice(0, 3);
+  const active = c.tabs.find((tb) => tb.id === c.active);
+  if (active && !few.includes(active)) few[2] = active;
+  const sig = JSON.stringify([
+    few.map((tb) => [tb.id, tb.url, tb.fav, tb.title]),
+    c.tabs.length,
+    c.active,
+  ]);
+  if (strip.dataset.sig === sig) return;
+  strip.dataset.sig = sig;
+  const tabs = few.map((tb) => {
+    const tab = el("span", "mtab", '<span class="fav"></span><span class="mt"></span>');
+    tab.classList.toggle("on", tb.id === c.active);
+    tab.dataset.id = tb.id;
+    tab.title = tb.title;
+    favicon(tab.querySelector(".fav"), tb.url, tb.fav);
+    tab.querySelector(".mt").textContent = tb.title;
+    return tab;
+  });
+  if (c.tabs.length > few.length) {
+    const more = el("span", "more");
+    more.textContent = "+" + (c.tabs.length - few.length);
+    tabs.push(more);
+  }
+  strip.replaceChildren(...tabs);
+}
+
+function renderCard(e, c) {
+  e.dataset.state = c.state || "";
+  for (const k of ["agent", "wait", "user", "done"]) {
+    e.classList.toggle(k, c.state === k);
+  }
+  e.classList.toggle("current", c.current);
+  // A picture arrives only when it changes; until then the card keeps the one it has.
+  const shot = e.querySelector(".shot");
+  if (c.shot !== undefined) img(shot, c.shot);
+  const blank = e.querySelector(".blank");
+  blank.hidden = !shot.hidden;
+  const h = host(c.url);
+  if (!blank.hidden) {
+    favicon(blank.querySelector(".fav"), c.url, c.fav);
+    txt(blank.querySelector(".host"), h || t("newTab"));
+    if (blank.dataset.h !== h) {
+      blank.dataset.h = h;
+      blank.style.setProperty("--h", hue(h));
+    }
+    blank.classList.toggle("plain", !h);
+  }
+  const cbar = e.querySelector(".cbar");
+  const word = c.state === "done" && c.by !== "agent" ? "" : BADGE[c.state] || "";
+  cbar.hidden = !word;
+  txt(cbar.querySelector(".ct"), word);
+  const cb = cbar.querySelector(".cb");
+  cb.hidden = !["agent", "wait", "user"].includes(c.state);
+  txt(cb, c.state === "agent" ? t("takeOver") : t("returnToAgent"));
+  txt(e.querySelector(".name"), c.name);
+  if (e.title !== c.name) e.title = c.name;
+  const st = e.querySelector(".status");
+  st.hidden = !c.status || !c.state;
+  txt(st, c.status);
+  txt(e.querySelector(".sub"), c.profile.name);
+  txt(e.querySelector(".mh"), h ? h : t("addressPh"));
+  e.querySelector(".maddr").classList.toggle("empty", !h);
+  const pin = e.querySelector(".pin");
+  if (pin) {
+    pin.setAttribute("aria-pressed", c.pinned);
+    pin.title = c.pinned ? t("keptTip") : t("keepSpace");
+  }
+  renderMiniTabs(e.querySelector(".mtabs"), c);
+}
+
+function syncCards(desks) {
+  const keys = new Set(desks.map((c) => c.key));
+  keys.add("add");
+  const grid = $("#grid");
+  for (const [k, e] of cards) {
+    if (!keys.has(k)) {
+      cards.delete(k);
+      leave(e, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.9 }], 200);
+    }
+  }
+  // A Desk may appear or disappear while the pointer is down. Never commit an out-of-date order.
+  if (drag && (drag.order.length !== desks.length || drag.order.some((k) => !keys.has(k)))) {
+    cards.get(drag.key)?.classList.remove("drag");
+    drag = null;
+  }
+  const order = drag ? [...drag.order, "add"] : keys;
+  for (const k of order) {
+    if (!cards.has(k)) cards.set(k, makeCard(k));
+  }
+  orderChildren(grid, Array.from(order, (k) => cards.get(k)));
+}
+
 function renderPanel() {
   const p = state.panel;
   const panel = $("#panel");
-  const was = !panel.hidden;
-  panel.hidden = !p;
+  const wasOpen = !panel.hidden;
+  if (!!p !== wasOpen) {
+    panel.hidden = !p;
+    $("#strip").inert = !!p;
+    $("#toolbar").inert = !!p;
+  }
   if (!p) {
+    if (!wasOpen) return;
+    cancelFlight?.();
+    drag = null;
+    searchOpen = false;
+    pickMenu(false);
     $("#sheet").hidden = true;
     panel.classList.remove("leaving");
     profileMenu(false);
     for (const e of cards.values()) delete e.dataset.at;
     return;
   }
+  $("#cleanUp").hidden = !p.cards.some((c) => c.state === "done" && c.by === "agent" && !c.pinned && !c.current);
+  const compact = p.cards.length <= 4 && state.profiles.length < 2 && $("#cleanUp").hidden;
+  panel.classList.toggle("few", compact && filter === "all" && !query && !searchOpen);
   renderFilters();
-  const list = [...p.cards, { key: "add" }];
-  const keys = new Set(list.map((c) => c.key));
-  const grid = $("#grid");
+  fitProfileMenu();
+  syncCards(p.cards);
   let shown = 0;
-  for (const [k, e] of [...cards]) {
-    if (!keys.has(k)) {
-      cards.delete(k);
-      leave(e, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.9 }], 200);
-    }
-  }
-  const order = drag ? [...drag.order, "add"] : list.map((c) => c.key);
-  for (const k of order) {
-    let e = cards.get(k);
-    if (!e) cards.set(k, e = makeCard(k));
-    if (!drag) grid.append(e);
-  }
-  const pickProfile = who === "all" ? state.space.profile : state.profiles.find((x) => x.id === who);
-  for (const c of list) {
+  const add = cards.get("add");
+  add.hidden = filter !== "all" || !!query;
+  const profile = who === "all" ? state.space.profile : state.profiles.find((x) => x.id === who);
+  const label = add.querySelector(".in");
+  txt(label, state.profiles.length > 1 ? t("inProfile", profile.name) : "");
+  label.title = label.textContent;
+  for (const c of p.cards) {
     const e = cards.get(c.key);
-    if (c.key === "add") {
-      e.hidden = filter !== "all" || !!query;
-      txt(e.querySelector(".in"), state.profiles.length > 1 ? t("inProfile", pickProfile.name) : "");
-      continue;
-    }
     const ok = matches(c);
     if (!ok) delete e.dataset.at;
     e.hidden = !ok;
     if (ok) shown++;
-    for (const k of ["agent", "wait", "user", "done"]) e.classList.toggle(k, c.state === k);
-    e.classList.toggle("current", c.current);
-    e.classList.toggle("pinned", c.pinned && !c.home);
-    // A picture arrives only when it changes; until then the card keeps the one it has.
-    const shot = e.querySelector(".shot");
-    if (c.shot !== undefined) img(shot, c.shot);
-    const blank = e.querySelector(".blank");
-    blank.hidden = !shot.hidden;
-    const h = host(c.url);
-    if (!blank.hidden) {
-      favicon(blank.querySelector(".fav"), c.url, c.fav);
-      txt(blank.querySelector(".host"), h || t("newTab"));
-      if (blank.dataset.h !== h) {
-        blank.dataset.h = h;
-        blank.style.setProperty("--h", hue(h));
-      }
-      blank.classList.toggle("plain", !h);
-    }
-    const cbar = e.querySelector(".cbar");
-    const word = c.state === "done" && c.by !== "agent" ? "" : BADGE[c.state] || "";
-    cbar.hidden = !word;
-    txt(cbar.querySelector(".ct"), word);
-    const cb = cbar.querySelector(".cb");
-    cb.hidden = !["agent", "wait", "user"].includes(c.state);
-    txt(cb, c.state === "agent" ? t("takeOver") : t("returnToAgent"));
-    txt(e.querySelector(".name"), c.name);
-    if (e.title !== c.name) e.title = c.name;
-    const st = e.querySelector(".status");
-    st.hidden = !c.status || !c.state;
-    txt(st, c.status);
-    txt(e.querySelector(".sub"), c.profile.name);
-    txt(e.querySelector(".mh"), h ? h : t("addressPh"));
-    e.querySelector(".maddr").classList.toggle("empty", !h);
-    const pin = e.querySelector(".pin");
-    if (pin) {
-      pin.setAttribute("aria-pressed", c.pinned);
-      pin.title = c.pinned ? t("keptTip") : t("keepSpace");
-    }
-    const strip = e.querySelector(".mtabs");
-    const few = c.tabs.slice(0, 3);
-    const sig = JSON.stringify([few.map((tb) => [tb.id, tb.url, tb.fav, tb.title]), c.tabs.length, c.active]);
-    if (strip.dataset.sig !== sig) {
-      strip.dataset.sig = sig;
-      strip.replaceChildren(
-        ...few.map((tb) => {
-          const b = el(
-            "span",
-            "mtab" + (tb.id === c.active ? " on" : ""),
-            `<span class="fav"></span><span class="mt"></span>`,
-          );
-          b.dataset.id = tb.id;
-          b.title = tb.title;
-          favicon(b.querySelector(".fav"), tb.url, tb.fav);
-          b.querySelector(".mt").textContent = tb.title;
-          return b;
-        }),
-        ...(c.tabs.length > 3 ? [Object.assign(el("span", "more"), { textContent: "+" + (c.tabs.length - 3) })] : []),
-      );
-    }
+    renderCard(e, c);
   }
   renderAttention(p.cards.filter((c) => c.state === "wait" && (who === "all" || c.profile.id === who)));
   txt($("#count"), t("spacesN", p.cards.length));
   $("#empty").hidden = shown > 0 || (filter === "all" && !query);
-  $("#cleanUp").hidden = !p.cards.some((c) => c.state === "done" && c.by === "agent" && !c.pinned && !c.current);
-  // With a handful of Desks the overview is just the Desks; the filters arrive when there is something to filter (or you start typing).
-  panel.classList.toggle(
-    "few",
-    p.cards.length <= 4 && state.profiles.length < 2 && filter === "all" && !query &&
-      document.activeElement !== $("#q") && $("#cleanUp").hidden,
-  );
-  $("#pick").hidden = false; // there is always a private Desk to choose, besides the profiles
   const hint = $("#hint");
   hint.hidden = p.cards.length > 1 || !p.hint || !!query || filter !== "all";
-  if (!hint.hidden) {
+  if (!hint.hidden && hint.querySelector("code")?.textContent !== p.hint) {
     hint.replaceChildren(
       Object.assign(el("b"), { textContent: t("noAgentYet") }),
       Object.assign(el("span"), { textContent: t("askAgentRun") }),
       Object.assign(el("code"), { textContent: p.hint }),
     );
   }
-  place(was);
-  if (!was) {
+  place(wasOpen);
+  if (!wasOpen) {
     const cur = [...cards.values()].find((e) => e.classList.contains("current") && !e.hidden);
-    if (cur) shrink(cur);
+    if (cur) flyDesk(cur);
     requestAnimationFrame(() => requestAnimationFrame(() => send("panelShown")));
   }
   renderProfiles();
@@ -1016,6 +1099,7 @@ function pickMenu(open) {
       b.setAttribute("role", "menuitem");
       face(b.querySelector(".avatar"), p);
       b.querySelector(".label").textContent = p.name;
+      b.title = p.name;
       b.addEventListener("click", () => {
         pickMenu(false);
         newSpace(p.id);
@@ -1023,6 +1107,7 @@ function pickMenu(open) {
       return b;
     }),
   );
+  fitProfileMenu();
   m.querySelector("button")?.focus();
 }
 /** Arrow keys move between cards by where they sit on screen. */
@@ -1166,23 +1251,7 @@ function render(s) {
   txt(w, cap(s.counts.wait));
   d.hidden = !s.counts.done || !!s.counts.wait;
   txt(d, cap(s.counts.done));
-  for (const b of [$("#spaceBtn"), $("#boardBtn")]) b.classList.toggle("busy", s.counts.agent > 0);
-  const busy = $("#busy");
-  busy.hidden = !s.counts.agent && filter !== "agent";
-  const bn = busy.querySelector("b");
-  if (bn.textContent !== String(s.counts.agent)) {
-    const up = Number(bn.textContent) < s.counts.agent;
-    txt(bn, String(s.counts.agent));
-    if (!calm()) {
-      bn.animate([{ transform: `translateY(${up ? 70 : -70}%)`, opacity: 0, filter: "blur(2px)" }, {
-        transform: "none",
-        opacity: 1,
-        filter: "blur(0px)",
-      }], { duration: 360, easing: EXPO });
-    }
-  } // the count rolls to its new value
-  busy.classList.toggle("on", filter === "agent");
-  busy.setAttribute("aria-pressed", filter === "agent");
+  $("#spaceBtn").classList.toggle("busy", s.counts.agent > 0 && w.hidden && d.hidden);
   if (s.active !== lastActive || s.panel) findClose(true);
   const star = $("#star");
   star.hidden = !s.canStar;
@@ -1227,7 +1296,7 @@ $("#url").addEventListener("blur", omniClose);
 $("#busy").querySelector(".ci").innerHTML = BURST;
 $("#busy").addEventListener("click", () => {
   filter = filter === "agent" ? "all" : "agent";
-  render(state);
+  renderPanel();
 });
 $("#findQ").addEventListener("input", () => {
   $("#find").classList.remove("none");
@@ -1262,9 +1331,6 @@ document.addEventListener("mousedown", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#dlMenu").hidden) dlMenu(false);
 });
-$("#q").addEventListener("blur", () => {
-  if (state?.panel && !query) renderPanel();
-});
 $("#pretty").addEventListener("mousedown", (e) => {
   e.preventDefault();
   $("#url").focus();
@@ -1298,13 +1364,26 @@ $("#q").addEventListener("input", () => {
   $("#clearQ").hidden = !query;
   renderPanel();
 });
-$("#clearQ").addEventListener("click", (e) => {
-  e.preventDefault();
+// Keep the controls visible when focus moves from search to a filter or a result.
+function focusSearch() {
+  if (!$("#sheet").hidden) return;
+  searchOpen = true;
+  $("#panel").classList.remove("few");
+  $("#q").focus();
+  $("#q").select();
+  renderFilters();
+}
+
+function clearSearch() {
   $("#q").value = "";
   query = "";
   $("#clearQ").hidden = true;
   renderPanel();
-  $("#q").focus();
+}
+$("#clearQ").addEventListener("mousedown", (e) => e.preventDefault());
+$("#clearQ").addEventListener("click", () => {
+  focusSearch();
+  clearSearch();
 });
 $("#newSpace").addEventListener("click", () => newSpace());
 $("#pick").addEventListener("click", (e) => {
@@ -1346,11 +1425,9 @@ document.addEventListener("keydown", (e) => {
       profileMenu(false);
     } else if (!$("#sheet").hidden) sheet(false);
     else if ($("#q").value) {
-      $("#q").value = "";
-      query = "";
-      $("#clearQ").hidden = true;
-      renderPanel();
+      searchOpen = false;
       $("#q").blur();
+      clearSearch();
     } else send("togglePanel");
     return;
   }
@@ -1368,13 +1445,11 @@ document.addEventListener("keydown", (e) => {
   }
   // Typing anywhere on the board searches it.
   if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== " ") {
-    $("#panel").classList.remove("few");
-    $("#q").focus();
+    focusSearch();
   }
   if ((e.metaKey || e.ctrlKey) && e.key === "f") {
     e.preventDefault();
-    $("#q").focus();
-    $("#q").select();
+    focusSearch();
   }
 });
 browser.on("state", render);
@@ -1384,6 +1459,7 @@ browser.on("focusAddress", () => {
 });
 browser.on("openProfiles", () => sheet(true));
 browser.on("panelLeaving", () => {
+  cancelFlight?.();
   pickMenu(false);
   profileMenu(false);
   $("#panel").classList.add("leaving");

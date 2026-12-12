@@ -392,15 +392,18 @@ test("the control bar takes over, hands back and stops", { skip: !ELECTRON }, as
   await evalIn(await control(), `self.agentHost(JSON.stringify({type:'reveal',spaceId:${s.id}}))`);
   await sleep(500);
   const b = await bar();
-  const press = async (id) => {
-    await evalIn(b, `document.querySelector('#${id}').click()`);
+  const press = async (id, count = 1) => {
+    await evalIn(b, `for (let i = 0; i < ${count}; i++) document.querySelector('#${id}').click()`);
     await sleep(500);
   };
   assert.equal(await evalIn(b, `document.querySelector('#who').textContent`), "Agent is in control");
   assert.match(await evalIn(await ui(), "document.body.className"), /agent/);
-  await press("toggle");
+  const buttonPositions = () => evalIn(b, `['#toggle', '#stop'].map(id => document.querySelector(id).offsetLeft)`);
+  const before = await buttonPositions();
+  await press("toggle", 2); // A second click before the label changes must not give control back.
   assert.equal(s.ownership, "agentDelegatedToUser");
   assert.equal(await evalIn(b, `document.querySelector('#toggle').textContent`), "Return to agent");
+  assert.deepEqual(await buttonPositions(), before, "neither button moves during handoff");
   assert.match(
     (await agent(`const t=await taskSpace('bar'); console.log(await t.page('p1').title())`)).text,
     /Control of this task space is with the user/,
@@ -413,6 +416,45 @@ test("the control bar takes over, hands back and stops", { skip: !ELECTRON }, as
   assert.equal(s.ownership, "user");
   assert.equal(await evalIn(b, `document.querySelector('#bar').hidden`), true);
 });
+test(
+  "the Desk preview follows the selected tab even when the agent last used another",
+  { skip: !ELECTRON },
+  async () => {
+    const id = await json(`${out}
+    const d = await taskSpace("preview");
+    await d.page("p1").goto("data:text/html,<title>red</title><body bgcolor=red>");
+    await (await d.newPage()).goto("data:text/html,<title>blue</title><body bgcolor=blue>");
+    out(d.spaceId);`);
+    const u = await ui();
+    const desk = state.spaces.get(id);
+    await evalIn(u, `browser.send("openSpace", ${desk.groupId})`);
+    await until(() => evalIn(u, `state.space.key === ${desk.groupId} && state.tabs.length === 2`));
+    for (const [index, color, channel] of [[1, "blue", 2], [0, "red", 0]]) {
+      await evalIn(u, `browser.send("selectTab",state.tabs[${index}].id)`);
+      await until(() => evalIn(u, `state.active === state.tabs[${index}].id`));
+      await evalIn(u, `browser.send("togglePanel")`);
+      await until(() => state.thumbs.get(id)?.url.includes("<title>" + color + "</title>"));
+      // Read the rendered JPEG as well as the mini tab strip. An old picture can have the right label.
+      await until(() =>
+        evalIn(
+          u,
+          `(() => {
+      const card = document.querySelector("#panel:not([hidden]) .card.current");
+      const image = card?.querySelector(".shot:not([hidden])");
+      if (!image?.naturalWidth || card.querySelector(".mtab.on")?.title !== "${color}") return false;
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.drawImage(image, 0, 0, 1, 1);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r, g, b][${channel}] > 220 && r + g + b < 300;
+    })()`,
+        )
+      );
+      await evalIn(u, `browser.send("togglePanel")`);
+      await until(() => evalIn(u, "!state.panel"));
+    }
+    await json(`${out} const d=await taskSpace(${id}); await d.finish({keep:[]}); out(1)`);
+  },
+);
 test("the Desk overview lists every Desk, and opens, adds and closes them", { skip: !ELECTRON }, async () => {
   await json(`${out} const t=await taskSpace('panel one'); await t.page('p1').goto('${base}/one'); out(1)`);
   const u = await ui();
@@ -440,9 +482,12 @@ test("the Desk overview lists every Desk, and opens, adds and closes them", { sk
   assert.equal(mine?.ownership, "user");
   assert.equal(await evalIn(u, `document.querySelector('#chip').textContent`), mine.name);
   await toggle();
+  const desk = [...state.spaces.values()].find((s) => s.name === "panel one");
+  await until(() => state.thumbs.has(desk.id));
   await evalIn(u, `${card("panel one")}.querySelector('.close').click()`);
   await sleep(1200);
   assert.equal([...state.spaces.values()].some((s) => s.name === "panel one"), false);
+  assert.equal(state.thumbs.has(desk.id), false, "closing a Desk releases its cached preview");
   assert.doesNotMatch(await names(u), /panel one/);
   assert.equal(
     (await cdp.send("Target.getTargets")).targetInfos.some((t) => t.url === base + "/one"),

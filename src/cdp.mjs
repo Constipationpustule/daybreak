@@ -29,16 +29,29 @@ export class PipeCdp {
   /** Send one command; `done` receives the raw response message. */
   raw(method, params, sessionId, done) {
     const id = ++this.n;
+    const data = JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }) + "\0";
     this.pending.set(id, done);
-    this.write.write(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }) + "\0");
+    try {
+      this.write.write(data);
+    } catch (error) {
+      this.pending.delete(id);
+      throw error;
+    }
+    return id;
   }
-  send(method, params = {}, sessionId) {
+  send(method, params = {}, sessionId, timeout = 15000) {
     return new Promise((ok, no) => {
-      const t = setTimeout(() => no(new Error(method + " timed out")), 15000);
-      this.raw(method, params, sessionId, (m) => {
+      let t;
+      const id = this.raw(method, params, sessionId, (m) => {
         clearTimeout(t);
         m.error ? no(new Error(`${method}: ${m.error.message}`)) : ok(m.result);
       });
+      if (this.pending.has(id)) {
+        t = setTimeout(() => {
+          this.pending.delete(id);
+          no(new Error(method + " timed out"));
+        }, timeout);
+      }
     });
   }
 }

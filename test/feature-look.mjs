@@ -89,7 +89,7 @@ const site = http.createServer((q, r) => {
 await new Promise((ok) => site.listen(0, "127.0.0.1", ok));
 const HOST = `127.0.0.1:${site.address().port}`, base = `http://${HOST}`;
 fakeChrome(HOST);
-const { state, agent, session, ev, shot, ui, bar, close } = await launch({
+const { state, agent, session, ev, shot, ui, bar, close, cdp } = await launch({
   out: OUT,
   env: { DAYBREAK_DOWNLOADS: DOWN, DAYBREAK_IMPORT_ROOT: CHROME, DAYBREAK_IMPORT_KEY: "test-key" },
   args: ["--use-fake-device-for-media-stream"], // a camera that is not this Mac's
@@ -452,6 +452,25 @@ await check("the overview is just the Desks when there are few, with the agents 
   assert.equal(await ev(ui, `document.querySelectorAll('#attention li').length`), 1);
   await shot(ui, "f4-overview.png");
 });
+await check("refreshing the overview keeps keyboard focus and the active filter in sync", async () => {
+  await ev(ui, `document.querySelector('.card.agent').focus(); document.querySelector('#busy').click()`);
+  assert.equal(await ev(ui, `document.activeElement.matches('.card.agent')`), true);
+  assert.equal(await ev(ui, `document.querySelector('#busy').getAttribute('aria-pressed')`), "true");
+  assert.equal(
+    await ev(ui, `document.querySelector('.knob').style.width`),
+    await ev(ui, `document.querySelector('.seg.agent').offsetWidth + "px"`),
+  );
+  await ev(ui, `document.querySelector('.seg.all').click()`);
+  assert.equal(await ev(ui, `document.querySelector('#busy').getAttribute('aria-pressed')`), "false");
+});
+await check("Find reveals the search field in a compact overview", async () => {
+  await ev(ui, `document.body.dispatchEvent(new KeyboardEvent("keydown", {key:"f", metaKey:true, bubbles:true}))`);
+  assert.equal(await ev(ui, `document.activeElement.id`), "q");
+  await ev(ui, `document.activeElement.value = 'expedia'; document.activeElement.dispatchEvent(new Event('input'))`);
+  assert.equal(await ev(ui, `document.querySelectorAll('#grid .card:not([hidden])').length`), 1);
+  await ev(ui, `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}))`);
+  assert.equal(await ev(ui, `document.querySelector('#panel').classList.contains('few')`), true);
+});
 await check("a Desk can be taken over from its card", async () => {
   await ev(ui, `document.querySelector('.card.agent .cb').click()`);
   await sleep(900);
@@ -495,6 +514,84 @@ await check("no page is marked as driven by automation, and the language header 
       (await ev(pg, `navigator.languages`)).join(","),
     );
   }
+});
+// Use the smallest supported window with enough tabs to overflow it.
+const waitForUi = (expression) => until(() => ev(ui, expression), 5000);
+await cdp.send(
+  "Emulation.setDeviceMetricsOverride",
+  { width: 640, height: 440, deviceScaleFactor: 1, mobile: false },
+  ui,
+);
+await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }, ui);
+await check("the selected tab and its close button stay within the strip at either end", async () => {
+  const before = await ev(ui, "state.tabs.length");
+  await ev(ui, `for (let i = 0; i < 8; i++) browser.send('newTab')`);
+  await waitForUi(`state.tabs.length === ${before + 8} && state.active === state.tabs.at(-1).id`);
+  const visible = `(() => {
+    const rect = selector => document.querySelector(selector).getBoundingClientRect();
+    const strip = rect('#tabs'), tab = rect('.tab.on:not(.leaving)'), close = rect('.tab.on:not(.leaving) .x');
+    return strip.left <= tab.left && close.right <= tab.right && tab.right <= strip.right &&
+      strip.right <= rect('#newTab').left && rect('#spaceBtn').right <= innerWidth;
+  })()`;
+  await waitForUi(visible);
+  await waitForUi(`state.tabs.slice(-8).every(tab => !tab.loading && tab.title === "New Tab")`);
+  await shot(ui, "narrow-tabs.png");
+  for (const index of [0, -1]) {
+    await ev(ui, `browser.send('selectTab', state.tabs.at(${index}).id)`);
+    await waitForUi(`state.active === state.tabs.at(${index}).id && ${visible}`);
+  }
+  await ev(ui, `document.querySelector('.tab.on .x').click()`);
+  await waitForUi(`state.tabs.length === ${before + 7} && ${visible}`);
+});
+await check("New Tab leaves the overview with the address ready for typing", async () => {
+  await ev(ui, `document.querySelector('#spaceBtn').click()`);
+  await waitForUi(`state.panel && document.querySelector('.current .shot:not([hidden])') !== null`);
+  assert.equal(await ev(ui, `document.querySelector('.current .mtab.on')?.dataset.id === String(state.active)`), true);
+  assert.equal(await ev(ui, `document.querySelector('#panel').scrollWidth <= innerWidth`), true);
+  await shot(ui, "narrow-overview.png");
+  const before = await ev(ui, "state.tabs.length");
+  await ev(ui, `browser.send('newTab')`);
+  await waitForUi(`!state.panel && state.tabs.length === ${before + 1} && document.activeElement.id === 'url'`);
+});
+await check("both profile menus fit when a long name makes the toolbar wrap", async () => {
+  await ev(ui, `browser.send('addProfile', 'Wide profile name '.repeat(2))`);
+  await ev(ui, `document.querySelector('#spaceBtn').click()`);
+  await waitForUi(`state.panel && state.profiles.length > 1`);
+  for (const button of ["pfilter", "pick"]) {
+    await ev(ui, `document.querySelector('#${button}').click()`);
+    assert.equal(
+      await ev(
+        ui,
+        `(() => {
+      const menu = document.querySelector('#row .menu:not([hidden])').getBoundingClientRect();
+      return menu.left >= 0 && menu.right <= innerWidth && menu.bottom <= innerHeight;
+    })()`,
+      ),
+      true,
+      button,
+    );
+  }
+  await ev(ui, `document.querySelector('#boardBtn').click()`);
+  await waitForUi("!state.panel");
+});
+await check("choosing a Desk during the opening animation works on the first click", async () => {
+  // Let the hidden test window run the same animations as the visible app.
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, ui);
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+  }, ui);
+  await ev(ui, `document.querySelector('#spaceBtn').click()`);
+  await waitForUi(`!!state.panel && !!document.querySelector('.flying')`);
+  const key = await ev(
+    ui,
+    `(() => {
+    const card = document.querySelector('.card.agent');
+    card.click();
+    return card.dataset.key;
+  })()`,
+  );
+  await waitForUi(`!state.panel && state.space.key === ${Number(key)} && !document.querySelector('.flying')`);
+  assert.equal(await ev(ui, `document.querySelector('#chip').textContent`), "honest");
 });
 console.log(`${passed} checks passed; pictures in ${OUT}`);
 await close();
