@@ -143,7 +143,13 @@ deno task check    # 格式、lint 和脚本语法检查，CI 也跑这一条
 
 格式规则写在 `deno.json` 和 `.editorconfig` 里。界面文案在 `shell/ui/strings.js`，中英文两份要一起改。
 
-打包成磁盘映像：
+### 打包 macOS 安装包
+
+在 [GitHub Actions 的 Package macOS 页面](https://github.com/Constipationpustule/daybreak/actions/workflows/package.yml) 点 **Run workflow**，选择分支后运行。完成后，在该次运行的 **Artifacts** 下载适合你 Mac 的 DMG。Apple 芯片选 `arm64`，Intel 选 `x86_64`。
+
+测试包的文件名包含版本号和提交号，保留 14 天。工作流使用临时签名，未经 Apple 公证，不会创建或更新 Release。运行摘要中提供了每个文件的 SHA-256 校验值。
+
+也可以在本机打包。
 
 ```sh
 sh mac/build.sh --dmg Daybreak.dmg                        # 只做本机签名

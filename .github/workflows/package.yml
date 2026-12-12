@@ -1,0 +1,62 @@
+name: Package macOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Daybreak (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Prepare Electron and the installer layout
+        run: |
+          sh mac/fetch-electron.sh
+          python -m pip install dmgbuild==2.0.0
+      - name: Build and verify the disk image
+        id: build
+        env:
+          DAYBREAK_APP: ${{ runner.temp }}/Daybreak.app
+          ARCH: ${{ matrix.arch }}
+        run: |
+          version=$(plutil -extract version raw -o - shell/package.json)
+          dmg="Daybreak-$version-${GITHUB_SHA:0:7}-$ARCH.dmg"
+          sh mac/build.sh --sign - --dmg "$dmg"
+          hdiutil verify "$dmg"
+
+          volume="$RUNNER_TEMP/volume"
+          mkdir "$volume"
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$dmg"
+          trap 'hdiutil detach "$volume"' EXIT
+          app="$volume/Daybreak.app"
+          codesign --verify --deep --strict "$app"
+          lipo -verify_arch "$ARCH" "$app/Contents/MacOS/Electron"
+          test -L "$volume/Applications"
+          "$app/Contents/Resources/daybreak/daybreak" skill > /dev/null
+
+          echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
+          echo '### SHA-256' >> "$GITHUB_STEP_SUMMARY"
+          shasum -a 256 "$dmg" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.build.outputs.dmg }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
