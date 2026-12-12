@@ -580,15 +580,29 @@ await check("choosing a Desk during the opening animation works on the first cli
   await cdp.send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
   }, ui);
+  // A cold tab can take longer to capture than the opening transition. Warm its preview first.
   await ev(ui, `document.querySelector('#spaceBtn').click()`);
-  await waitForUi(`!!state.panel && !!document.querySelector('.flying')`);
+  await waitForUi(`state.panel && document.querySelector('.current .shot:not([hidden])')?.naturalWidth > 0`);
+  await ev(ui, `document.querySelector('#boardBtn').click()`);
+  await waitForUi("!state.panel");
+
+  // Click in the same renderer turn as the entrance, without polling for a short-lived animation over CDP.
   const key = await ev(
     ui,
-    `(() => {
-    const card = document.querySelector('.card.agent');
-    card.click();
-    return card.dataset.key;
-  })()`,
+    `new Promise((resolve, reject) => {
+    const panel = document.querySelector('#panel');
+    const observer = new MutationObserver(() => {
+      if (panel.hidden) return;
+      observer.disconnect();
+      if (!document.querySelector('.flying')) return reject(new Error('overview opened without an animation'));
+      const card = panel.querySelector('.card.agent:not([hidden])');
+      if (!card) return reject(new Error('no visible agent Desk to select'));
+      card.click();
+      resolve(card.dataset.key);
+    });
+    observer.observe(panel, {attributes: true, attributeFilter: ['hidden']});
+    document.querySelector('#spaceBtn').click();
+  })`,
   );
   await waitForUi(`!state.panel && state.space.key === ${Number(key)} && !document.querySelector('.flying')`);
   assert.equal(await ev(ui, `document.querySelector('#chip').textContent`), "honest");
