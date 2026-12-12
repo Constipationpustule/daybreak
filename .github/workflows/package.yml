@@ -47,7 +47,7 @@ jobs:
           trap 'hdiutil detach "$volume"' EXIT
           app="$volume/Daybreak.app"
           codesign --verify --deep --strict "$app"
-          lipo -verify_arch "$ARCH" "$app/Contents/MacOS/Electron"
+          lipo "$app/Contents/MacOS/Electron" -verify_arch "$ARCH"
           test -L "$volume/Applications"
           "$app/Contents/Resources/daybreak/daybreak" skill > /dev/null
 
