@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Daybreak · The macOS browser you share with your AI agents</title>
+    <meta
+      name="description"
+      content="Daybreak is a macOS browser you use together with AI agents. You work in your own tabs while agents look things up, fill in forms and download files in Desks of their own, and you take over whenever a step needs you. Free and open source."
+    >
+    <meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
+    <meta property="og:title" content="Daybreak · The macOS browser you share with your AI agents">
+    <meta
+      property="og:description"
+      content="Done before daybreak. Free and open source, uses your sign-ins, works in the background."
+    >
+    <link rel="icon" type="image/svg+xml" href="../icon.svg">
+    <link rel="alternate" hreflang="zh-CN" href="../index.html">
+    <link rel="stylesheet" href="../site.css">
+    <script src="../site.js" defer></script>
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="agent" viewBox="0 0 22 22">
+        <path d="M8.5 1.6v2.8" />
+        <path d="M8.5 1.6v2.8" transform="rotate(45 8.5 8.5)" />
+        <path d="M8.5 1.6v2.8" transform="rotate(90 8.5 8.5)" />
+        <path d="M8.5 1.6v2.8" transform="rotate(180 8.5 8.5)" />
+        <path d="M8.5 1.6v2.8" transform="rotate(225 8.5 8.5)" />
+        <path d="M8.5 1.6v2.8" transform="rotate(270 8.5 8.5)" />
+        <path d="M8.5 1.6v2.8" transform="rotate(315 8.5 8.5)" />
+        <path d="M10.6 10.6l8.6 3.3-3.6 1.3-1.3 3.6z" fill="currentColor" />
+      </symbol>
+      <symbol id="lock" viewBox="0 0 20 20">
+        <rect x="5" y="8.75" width="10" height="7.5" rx="2.25" />
+        <path d="M7.25 8.75V7a2.75 2.75 0 0 1 5.5 0v1.75" />
+      </symbol>
+      <symbol id="download" viewBox="0 0 16 16">
+        <path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10" />
+      </symbol>
+    </svg>
+
+    <nav class="top" aria-label="On this page">
+      <a class="brand" href="#top"><img src="../icon.svg" alt="" width="26" height="26">Daybreak</a>
+      <a href="#desks">Desks</a>
+      <a href="#control">Taking over</a>
+      <a href="#extensions">Extensions</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/Constipationpustule/daybreak">GitHub</a>
+      <a class="lang" href="../index.html" lang="zh-CN" hreflang="zh-CN" data-language="zh">中文</a>
+      <a class="pill" href="https://github.com/Constipationpustule/daybreak/releases/latest">Download</a>
+    </nav>
+
+    <header class="hero" id="top">
+      <div class="halo"><img src="../icon.svg" alt="Daybreak icon" width="88" height="88"></div>
+      <p class="eyebrow" style="--i: 1">Done before daybreak</p>
+      <h1 style="--i: 2">The browser you share<br><em>with your AI agents</em></h1>
+      <p class="lede" style="--i: 3">
+        Daybreak is a macOS browser you use together with AI agents. You work in your own tabs while agents look things
+        up, fill in forms and download files in Desks of their own. When a step needs a sign-in or your confirmation,
+        you take over.
+      </p>
+      <div class="actions" style="--i: 4">
+        <a class="pill" href="https://github.com/Constipationpustule/daybreak/releases/latest">
+          <svg aria-hidden="true"><use href="#download" /></svg>Download for macOS
+        </a>
+        <a class="pill quiet" href="https://github.com/Constipationpustule/daybreak">View the source on GitHub</a>
+      </div>
+      <p class="fine" style="--i: 5">
+        Free and open source under the MIT licence · The installer is for Apple silicon Macs · Or
+        <a href="#install">install from source</a>
+      </p>
+      <ul class="caps" style="--i: 6" aria-label="What agents do">
+        <li>Reads pages</li>
+        <li>Clicks and fills forms</li>
+        <li>Downloads files</li>
+        <li>Takes screenshots</li>
+        <li>Many tasks at once</li>
+      </ul>
+      <div class="stage">
+        <div class="sky"><i></i></div>
+        <figure class="shot" style="--i: 7">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../shots/agent-en-dark.webp">
+            <img
+              src="../shots/agent-en-light.webp"
+              width="2640"
+              height="1800"
+              alt="A Daybreak window: inside a blue edge the agent's pointer, trailing dots, moves towards a sort-by-price button; the control bar below reads Agent is in control, with Take over and Stop"
+            >
+          </picture>
+        </figure>
+      </div>
+    </header>
+
+    <main>
+      <section class="wrap" id="desks">
+        <div class="head">
+          <p class="eyebrow">01 · Desks</p>
+          <h2>Every task gets <em>a Desk of its own</em></h2>
+          <p class="lede">
+            Press <kbd>⌥S</kbd> to see every Desk. Tasks in progress and steps that need you are shown apart, and a
+            click on any Desk takes you back to its tabs.
+          </p>
+        </div>
+        <figure class="shot">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../shots/overview-en-dark.webp">
+            <img
+              src="../shots/overview-en-light.webp"
+              width="2640"
+              height="1800"
+              loading="lazy"
+              alt="The overview: six Desks, two tasks working, one that needs you, one done, and a private Desk with its preview hidden"
+            >
+          </picture>
+        </figure>
+        <ul class="points">
+          <li>
+            <h3>Works in the background</h3>
+            An agent never jumps to the front and never pops up system dialogs. Your own tabs stay yours; agents work in
+            theirs.
+          </li>
+          <li>
+            <h3>Several tasks at once</h3>
+            Each task runs in its own Desk. The overview can show only those working, those that need you, or those that
+            are done.
+          </li>
+          <li>
+            <h3>Cleans up afterwards</h3>
+            Clean up closes the Desks agents have finished with, and an agent's idle Desk can close by itself. Desks you
+            kept, created or were handed are never closed.
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap" id="control">
+        <div class="head">
+          <p class="eyebrow">02 · Taking over</p>
+          <h2>See what it is doing, <em>step in whenever you want</em></h2>
+          <p class="lede">
+            A blue edge means an agent is in control, and the trail of dots behind its pointer shows where it has moved.
+            A rounded amber edge means it is waiting for you.
+          </p>
+        </div>
+        <div class="control">
+          <div class="seg" role="radiogroup" aria-label="Who is in control">
+            <label class="agent"><input type="radio" name="who" checked><i></i>Agent is in control</label>
+            <label class="you"><input type="radio" name="who"><i></i>Needs you</label>
+          </div>
+          <div class="swap">
+            <figure class="shot agent">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../shots/agent-en-dark.webp">
+                <img
+                  src="../shots/agent-en-light.webp"
+                  width="2640"
+                  height="1800"
+                  loading="lazy"
+                  alt="An agent moves its pointer on a travel site, about to compare three routes by price"
+                >
+              </picture>
+              <figcaption>
+                An agent is comparing weekend routes. Press Take over, or ⌘⇧Y, to use the page yourself.
+              </figcaption>
+            </figure>
+            <figure class="shot you">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../shots/needs-you-en-dark.webp">
+                <img
+                  src="../shots/needs-you-en-light.webp"
+                  width="2640"
+                  height="1800"
+                  loading="lazy"
+                  alt="A sign-up page inside a rounded amber edge; the control bar reads The agent needs you here, with Return to agent"
+                >
+              </picture>
+              <figcaption>Your turn to confirm the registration. When you are done, press Return to agent.</figcaption>
+            </figure>
+          </div>
+        </div>
+        <ul class="points">
+          <li>
+            <h3>Hands over what is yours to do</h3>
+            At a sign-in, a CAPTCHA or a two-step code, the agent hands the page to you.
+          </li>
+          <li>
+            <h3>Take over and return <kbd>⌘⇧Y</kbd></h3>
+            Take over to use the page yourself, then Return to agent. Only you can give control back.
+          </li>
+          <li>
+            <h3>Stop at any time</h3>
+            Stop ends the task at once. In Settings → Agents you can also turn agent access off for a single Desk.
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap" id="logins">
+        <div class="head">
+          <p class="eyebrow">03 · Sign-ins and limits</p>
+          <h2>It uses your sign-ins <em>and cannot read your cookies</em></h2>
+          <p class="lede">
+            Every Desk in a profile shares one set of logins: a site you signed in to in your own tab opens already
+            signed in for the agent, with no passwords to hand over. It can open sites as you, but the interfaces that
+            read and write cookies are blocked, and the network records it sees carry no cookie headers.
+          </p>
+        </div>
+        <div class="walls">
+          <div class="card">
+            <h3><svg aria-hidden="true"><use href="#agent" /></svg>An agent can use</h3>
+            <ul>
+              <li>Pages in its own Desk</li>
+              <li>Your sign-ins, on those pages</li>
+              <li>Downloads and screenshots</li>
+            </ul>
+          </div>
+          <div class="card shut">
+            <h3><svg aria-hidden="true"><use href="#lock" /></svg>An agent cannot reach</h3>
+            <ul>
+              <li>Cookies and saved logins</li>
+              <li>Your own tabs</li>
+              <li>Other Desks and profiles</li>
+              <li>Files on your Mac</li>
+            </ul>
+          </div>
+        </div>
+        <ul class="points">
+          <li>
+            <h3>Profiles keep accounts apart</h3>
+            Profiles are fully separate. Sign in to your company account in a Work profile, and a Personal profile never
+            sees it.
+          </li>
+          <li>
+            <h3>No permissions granted for you</h3>
+            Sites ask before using your camera, microphone, location or notifications. Agents' pages are never allowed.
+          </li>
+          <li>
+            <h3>Your records stay as they are</h3>
+            Pages an agent opens are not added to your history. It cannot clear browsing data itself, or add an
+            extension for you.
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap" id="tabs">
+        <div class="head">
+          <p class="eyebrow">04 · Your own tabs</p>
+          <h2>Your own tabs, <em>the way you like them</em></h2>
+          <p class="lede">
+            Tabs sit along the top or down the left side. Switching keeps your tabs, their order and the page you are
+            on.
+          </p>
+        </div>
+        <div class="pair">
+          <figure class="shot">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="../shots/vertical-tabs-en-dark.webp">
+              <img
+                src="../shots/vertical-tabs-en-light.webp"
+                width="2640"
+                height="1800"
+                loading="lazy"
+                alt="The vertical tab sidebar, open, with six tabs on the left and a design review page on the right"
+              >
+            </picture>
+            <figcaption>
+              Vertical tabs: drag to reorder, drag the right edge to resize, or collapse to site icons only.
+            </figcaption>
+          </figure>
+          <figure class="shot">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="../shots/tab-search-en-dark.webp">
+              <img
+                src="../shots/tab-search-en-light.webp"
+                width="2640"
+                height="1800"
+                loading="lazy"
+                alt="With “design” typed at the top of the sidebar, only the two tabs whose titles match remain"
+              >
+            </picture>
+            <figcaption>
+              Tab search: type any words from a title or address, choose with ↑ ↓, press Return to switch.
+            </figcaption>
+          </figure>
+        </div>
+        <ul class="points">
+          <li>
+            <h3>Vertical tabs</h3>
+            Right-click any tab and choose Show Tabs Vertically, or switch in Settings → Appearance → Tab position.
+          </li>
+          <li>
+            <h3>Tab search <kbd>⇧⌘A</kbd></h3>
+            Searches the tabs of the Desk you are in. Press Return straight away to go back to the tab you used last.
+          </li>
+          <li>
+            <h3>Bookmarks bar <kbd>⌘⇧B</kbd></h3>
+            Once you save your first bookmark in a regular Desk of your own, the bar appears below the address bar.
+          </li>
+          <li>
+            <h3>Import from another browser</h3>
+            Bring logins, bookmarks, history and extensions over from Chrome, Edge, Brave, Arc or Chromium on this Mac.
+            The other browser is only read, never changed; saved passwords are not imported.
+          </li>
+          <li>
+            <h3>Separate by profile</h3>
+            A profile is one set of logins. History, bookmarks and address suggestions are kept per profile too.
+          </li>
+          <li>
+            <h3>Looks the way you prefer</h3>
+            Light and dark themes, in English or Chinese. With Reduce motion on, the sidebar and tab switches finish at
+            once.
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap" id="private">
+        <div class="private">
+          <div>
+            <p class="eyebrow">05 · Private Desks</p>
+            <h2>Private Desks <em>that keep no history</em></h2>
+            <p class="lede">
+              Press <kbd>⌘⇧P</kbd> for a new private Desk. Its dark grey toolbar and hat-and-glasses icon stay in view
+              throughout.
+            </p>
+            <ul class="notes">
+              <li>
+                The overview hides its page preview, titles and addresses. Extensions are off, and no browsing history
+                is kept.
+              </li>
+              <li>Private Desks share temporary logins, cleared with their cookies when the last one closes.</li>
+              <li>
+                Downloads stay on your Mac, and websites and your network administrator may still see your activity.
+              </li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <img
+              src="../shots/private-en.webp"
+              width="2640"
+              height="1800"
+              loading="lazy"
+              alt="The dark grey start page of a private Desk; below the search field it says there is no browsing history and no Desk preview"
+            >
+          </figure>
+        </div>
+      </section>
+
+      <section class="wrap" id="extensions">
+        <div class="split">
+          <div class="head">
+            <p class="eyebrow">06 · Extensions</p>
+            <h2>Chrome extensions, <em>in part</em></h2>
+            <p class="lede">
+              Daybreak is built on Electron, which offers only part of Chrome's extension interfaces, so it cannot match
+              Chrome. This is where things stand today.
+            </p>
+            <ul class="notes">
+              <li>
+                <b>From the Chrome Web Store.</b> On an extension's page in the store, the address bar offers Add to
+                Daybreak. Extensions added this way keep themselves up to date.
+              </li>
+              <li>
+                <b>From Chrome.</b> In Settings → Extensions, choose Chrome and one of its profiles, then Import
+                extensions. Login cookies, bookmarks and history are not read.
+              </li>
+              <li>
+                <b>From a folder.</b> Choose a folder to load an unpacked extension. Opening a
+                <code>.crx</code> file directly is not supported yet.
+              </li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="../shots/extensions-en-dark.webp">
+              <img
+                src="../shots/extensions-en-light.webp"
+                width="2640"
+                height="1800"
+                loading="lazy"
+                alt="The extensions button in the toolbar, open: three extensions with their badges, and Manage extensions… below"
+              >
+            </picture>
+            <figcaption>
+              The extensions button in the toolbar lists each extension that has a button, with the badge it set. The
+              three shown are samples.
+            </figcaption>
+          </figure>
+        </div>
+        <div class="compat">
+          <div class="card">
+            <h3>Works</h3>
+            <p>
+              Content scripts, messaging, local storage and sync storage (kept on this Mac only, never synced between
+              devices), timers, opening and querying tabs, context menus, cookies, notifications and navigation events.
+            </p>
+          </div>
+          <div class="card no">
+            <h3>Not yet</h3>
+            <p>
+              Ad-blocking rules can be saved but block no requests. <code>webRequest</code> is unavailable in background
+              scripts. Content scripts in web pages cannot use sync storage. There are no interfaces for an extension's
+              own keyboard shortcuts, side panel, bookmarks, history or account sign-in.
+            </p>
+          </div>
+        </div>
+        <div class="card tried">
+          <h3>Extensions that were tried</h3>
+          <ul>
+            <li><b>Dark Reader 4.9</b><span>Works normally.</span></li>
+            <li>
+              <b>Bitwarden 2026.11</b><span>Opens and shows its sign-in screen. Nothing past sign-in was tested.</span>
+            </li>
+            <li><b>uBlock Origin Lite 2026.12</b><span>Its interface works, but it blocks no ads.</span></li>
+            <li>
+              <b>Immersive Translate 1.36</b><span>Its pop-up and floating button appear, but pages are not
+                translated.</span>
+            </li>
+          </ul>
+        </div>
+        <ul class="points">
+          <li>
+            <h3>Where they run</h3>
+            An extension that is on runs in every regular profile, including agent Desks. Private Desks stay without
+            extensions.
+          </li>
+          <li>
+            <h3>Only you can add one</h3>
+            An agent cannot add an extension for you: the button is part of the browser's own interface, and you confirm
+            once more before anything is added.
+          </li>
+          <li>
+            <h3>Updates are checked online</h3>
+            For extensions added from the store, Daybreak asks Google's extension update service for newer versions when
+            it starts and every few hours after. The request carries their extension IDs.
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap" id="agents">
+        <div class="head">
+          <p class="eyebrow">07 · Working with agents</p>
+          <h2>Say one sentence <em>to your agent</em></h2>
+          <p class="lede">
+            Installing sets up the <code>daybreak</code> command and the skill that goes with it. Your agent follows the
+            skill and runs its scripts with <code>daybreak run</code>.
+          </p>
+        </div>
+        <div class="say">
+          <svg aria-hidden="true"><use href="#agent" /></svg>
+          <q id="prompt">Use daybreak to open example.com and send me a screenshot.</q>
+          <button class="pill small" data-copy="prompt" data-done="Copied" hidden>Copy</button>
+        </div>
+        <div class="split">
+          <pre><code><i># Roughly what your agent runs</i>
+daybreak run &lt;&lt;'EOF'
+const task = await taskSpace("inspect example page");
+const page = task.page("p1");
+await page.goto("https://example.com");
+
+console.log(await page.snapshot());
+EOF</code></pre>
+          <dl class="commands">
+            <div>
+              <dt>daybreak start</dt>
+              <dd>Start the browser</dd>
+            </div>
+            <div>
+              <dt>daybreak show [n]</dt>
+              <dd>Bring the browser to the front; with a number, switch to that task</dd>
+            </div>
+            <div>
+              <dt>daybreak status</dt>
+              <dd>See the tasks in progress</dd>
+            </div>
+            <div>
+              <dt>daybreak stop</dt>
+              <dd>Close the browser</dd>
+            </div>
+            <div>
+              <dt>daybreak skill</dt>
+              <dd>Print the guide written for agents</dd>
+            </div>
+          </dl>
+        </div>
+        <ul class="keys" aria-label="Keyboard shortcuts">
+          <li><kbd>⌥S</kbd>Show or hide all Desks</li>
+          <li><kbd>⇧⌘A</kbd>Search the tabs of this Desk</li>
+          <li><kbd>⌘⇧Y</kbd>Take over the agent's page, or return it</li>
+          <li><kbd>⌘⇧P</kbd>New private Desk</li>
+          <li><kbd>⌘,</kbd>Settings</li>
+        </ul>
+      </section>
+
+      <section class="wrap" id="install">
+        <div class="head">
+          <p class="eyebrow">08 · Install</p>
+          <h2>Install it <em>and try one task</em></h2>
+          <p class="lede">
+            Requires macOS. All of the code is open source: if you would rather not trust the installer, install from
+            source and get the same result.
+          </p>
+        </div>
+        <div class="ways">
+          <div class="card">
+            <h3>Download the installer</h3>
+            <ol class="steps">
+              <li>
+                Download <code>Daybreak-&lt;version&gt;.dmg</code> from Releases (for Apple silicon Macs), open it, and
+                drag Daybreak into Applications.
+              </li>
+              <li>
+                The installer carries an ad-hoc signature and is <b>not notarised by Apple</b>. If macOS says Daybreak
+                was not opened the first time, make sure of where you downloaded it, press Done, then find Daybreak in
+                System Settings → Privacy &amp; Security, press Open Anyway and confirm.
+              </li>
+              <li>
+                Run this once in Terminal to install the <code>daybreak</code> command and the skill your agents use.
+                The command goes into <code>~/.local/bin</code>.
+                <div class="run">
+                  <pre><code id="setup">/Applications/Daybreak.app/Contents/Resources/daybreak/daybreak install</code></pre>
+                  <button class="pill small" data-copy="setup" data-done="Copied" hidden>Copy</button>
+                </div>
+              </li>
+            </ol>
+            <a class="pill" href="https://github.com/Constipationpustule/daybreak/releases/latest">
+              <svg aria-hidden="true"><use href="#download" /></svg>Go to Releases
+            </a>
+          </div>
+          <div class="card">
+            <h3>Install from source</h3>
+            <p>Node.js is not needed. In the project folder, run:</p>
+            <div class="run">
+              <pre><code id="source">git clone https://github.com/Constipationpustule/daybreak.git
+cd daybreak
+./daybreak install</code></pre>
+              <button class="pill small" data-copy="source" data-done="Copied" hidden>Copy</button>
+            </div>
+            <p>
+              It downloads a pinned version of Electron and verifies it, builds
+              <code>/Applications/Daybreak.app</code>, puts the <code>daybreak</code> command into
+              <code>~/.local/bin</code>, and opens a short introduction.
+            </p>
+            <p>
+              To remove it, run <code>daybreak uninstall</code>, which keeps your sign-in data unless you add
+              <code>--purge</code>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap" id="limits">
+        <div class="head">
+          <p class="eyebrow">09 · Security and privacy</p>
+          <h2>Before you install, <em>know this</em></h2>
+        </div>
+        <ul class="honest">
+          <li>
+            Browsing data and sign-ins are stored only on your Mac, in <code>~/.daybreak/</code>. Other programs running
+            under your system account can read them too.
+          </li>
+          <li>
+            The limits above guard against an agent's mistakes and against pages that try to lead an agent astray. They
+            cannot stop malicious software on your Mac.
+          </li>
+          <li>
+            The Electron version is pinned and does not update itself. Chromium security fixes arrive only after the
+            project moves to a newer Electron and you run <code>./daybreak install</code> again.
+          </li>
+          <li>The software is provided as is, without warranty of any kind.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <div>
+          <a class="brand" href="#top"><img src="../icon.svg" alt="" width="26" height="26">Daybreak</a>
+          <p>
+            Daybreak is free and open source under the MIT licence. It is adapted from
+            <a href="https://github.com/citrolabs/ego-lite">ego lite</a>: the web automation SDK and the guide for
+            agents are based on ego lite, which CitroLabs publishes under the MIT licence, while the browser itself
+            (interface, background process and access control) is Daybreak's own, built on Electron. Daybreak is an
+            independent project, not affiliated with or endorsed by these third parties.
+          </p>
+          <p>Screenshots use local sample sites and made-up data.</p>
+        </div>
+        <nav aria-label="Links">
+          <a href="https://github.com/Constipationpustule/daybreak">GitHub</a>
+          <a href="https://github.com/Constipationpustule/daybreak/releases/latest">Releases</a>
+          <a href="https://github.com/Constipationpustule/daybreak#readme">Documentation (Chinese)</a>
+          <a href="https://github.com/Constipationpustule/daybreak/blob/main/LICENSE">MIT licence</a>
+          <a href="https://github.com/Constipationpustule/daybreak/blob/main/THIRD_PARTY_NOTICES.md"
+          >Third-party notices</a>
+          <a href="../index.html" lang="zh-CN" hreflang="zh-CN" data-language="zh">中文</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
