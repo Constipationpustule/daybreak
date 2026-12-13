@@ -1,5 +1,5 @@
 # Electron is fetched by `daybreak install` / mac/fetch-electron.sh, never committed.
-browser/
+/browser/
 
 # Built by mac/build.sh from the sources next to them.
 mac/launcher
