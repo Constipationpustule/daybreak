@@ -16,3 +16,5 @@ mac/dmg-background.tiff
 *.xcarchive/
 .DS_Store
 node_modules/
+# Libraries kept exactly as published, with their licences (THIRD_PARTY_NOTICES.md).
+!vendor/node_modules/
