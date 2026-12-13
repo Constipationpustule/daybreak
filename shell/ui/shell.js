@@ -58,15 +58,12 @@ const txt = (e, v) => {
   v = v ?? "";
   if (e.textContent !== v) e.textContent = v;
 };
-/** A private Desk's mark: a hat and glasses, never an initial. */
-const INCOGNITO =
-  `<svg viewBox="0 0 16 16" class="incognito"><path d="M2.6 7.4h10.8M4.6 7.2l1.1-3.6h4.6l1.1 3.6"/><circle cx="5.1" cy="10.7" r="1.9"/><circle cx="10.9" cy="10.7" r="1.9"/><path d="M7 10.4c.6-.4 1.4-.4 2 0"/></svg>`;
 const face = (e, p) => {
-  const k = p.name + p.color;
+  const k = p.name + p.color + !!p.private;
   if (e.dataset.face === k) return;
   e.dataset.face = k;
-  if (p.private) e.innerHTML = INCOGNITO;
-  else e.textContent = (p.name.trim()[0] || "?").toUpperCase();
+  e.classList.toggle("incognito", !!p.private);
+  e.textContent = p.private ? "" : (p.name.trim()[0] || "?").toUpperCase();
   e.style.setProperty("--c", p.color);
   e.title = p.name;
 };
@@ -102,8 +99,9 @@ function favicon(box, url, fav) {
 let state, shownUrl, lastActive;
 let filter = "all", who = "all", query = "", searchOpen = false;
 // No motion when the user asked for none, or when the window is not being drawn (its timers barely run then).
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const calm = () =>
-  document.documentElement.classList.contains("still") || matchMedia("(prefers-reduced-motion: reduce)").matches ||
+  document.documentElement.classList.contains("still") || reducedMotion.matches ||
   document.visibilityState !== "visible";
 const EXPO = "cubic-bezier(.16, 1, .3, 1)";
 /** Let an element play its way out, then drop it. */
@@ -130,15 +128,83 @@ function orderChildren(box, items) {
 // ---- tab strip -------------------------------------------------------------------
 const tabEls = new Map();
 const tabStrip = $("#tabs");
+const grip = $("#railGrip");
+const newTabButton = $("#newTab");
+const tabSearch = window.createTabSearch({
+  readTabs: () => state.tabs,
+  selectTab: (id) => send("selectTab", id),
+  overlaySync,
+  favicon,
+  host,
+});
+$("#railToggle").addEventListener("click", () => send("collapseTabs"));
+$("#strip").addEventListener("contextmenu", (ev) => {
+  if (ev.defaultPrevented) return;
+  ev.preventDefault();
+  send("tabMenu");
+});
+const tabMotion = window.createTabMotion({ calm, reducedMotion, easing: EXPO });
+
+function positionTabs(strip) {
+  const { left = 0, top = 84, toolbar, collapsed, min, max } = strip || {};
+  const toggle = $("#railToggle");
+  document.body.style.setProperty("--rail", left + "px");
+  document.body.style.setProperty("--page-top", top + "px");
+  document.body.style.setProperty("--toolbar-height", (toolbar || top) + "px");
+  tabStrip.setAttribute("aria-orientation", left ? "vertical" : "horizontal");
+  if (!left) return;
+  toggle.title = t(collapsed ? "expandTabs" : "collapseTabs");
+  toggle.setAttribute("aria-label", toggle.title);
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+  if (collapsed) return;
+  grip.setAttribute("aria-valuemin", min);
+  grip.setAttribute("aria-valuemax", max);
+  grip.setAttribute("aria-valuenow", left);
+}
+const fitRail = (width) => Math.min(state.strip.max, Math.max(state.strip.min, Math.round(width)));
+grip.addEventListener("keydown", (ev) => {
+  if (!["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
+  ev.preventDefault();
+  send(
+    "resizeTabs",
+    fitRail(state.strip.left + (ev.key === "ArrowLeft" ? -12 : 12)),
+  );
+});
+// Drag a guide instead of resizing every live page on each pointer move.
+grip.addEventListener("pointerdown", (ev) => {
+  if (ev.button || !ev.isPrimary) return;
+  const start = state.strip.left;
+  let width = start;
+  grip.setPointerCapture(ev.pointerId);
+  grip.classList.add("sizing");
+  overlaySync();
+  grip.onpointermove = (e) => {
+    width = fitRail(start + e.clientX - ev.clientX);
+    grip.style.translate = width - start + "px";
+  };
+  grip.onpointerup = () => {
+    if (width !== start) send("resizeTabs", width);
+  };
+  grip.onlostpointercapture = () => {
+    grip.onpointermove = grip.onpointerup = grip.onlostpointercapture = null;
+    grip.classList.remove("sizing");
+    grip.style.translate = "";
+    overlaySync();
+  };
+});
 function revealActiveTab() {
-  tabStrip.querySelector(".tab.on:not(.leaving)")?.scrollIntoView({
+  tabStrip.querySelector(".tab.on")?.scrollIntoView({
     block: "nearest",
     inline: "nearest",
   });
 }
 new ResizeObserver(revealActiveTab).observe(tabStrip);
 tabStrip.addEventListener("wheel", (ev) => {
-  if (ev.ctrlKey || ev.shiftKey || ev.deltaX || tabStrip.scrollWidth <= tabStrip.clientWidth) return;
+  if (state?.strip?.left) return;
+  if (
+    ev.ctrlKey || ev.shiftKey || ev.deltaX ||
+    tabStrip.scrollWidth <= tabStrip.clientWidth
+  ) return;
   ev.preventDefault();
   const unit = ev.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
   tabStrip.scrollLeft += ev.deltaY * unit;
@@ -174,6 +240,15 @@ function makeTab(id) {
     send("closeTab", id);
   });
   e.addEventListener("keydown", (ev) => {
+    if (
+      ev.target === e && state.strip?.left &&
+      ["ArrowUp", "ArrowDown"].includes(ev.key)
+    ) {
+      ev.preventDefault();
+      const next = ev.key === "ArrowUp" ? e.previousElementSibling : e.nextElementSibling;
+      if (next && !next.inert) next.focus();
+      return;
+    }
     if (ev.target !== e || (ev.key !== "Enter" && ev.key !== " ")) return;
     ev.preventDefault();
     send("selectTab", id);
@@ -181,89 +256,121 @@ function makeTab(id) {
   return e;
 }
 
-function renderTabs() {
-  const box = tabStrip;
+function syncTabOrder() {
   const ids = new Set(state.tabs.map((t) => t.id));
-  const sameSpace = box.dataset.space === String(state.space.key);
-  box.dataset.space = state.space.key;
-  box.classList.toggle("still", !sameSpace); // another Desk's tabs simply replace these
-  for (const [id, e] of tabEls) {
+  for (const [id, element] of tabEls) {
     if (!ids.has(id)) {
+      element.remove();
       tabEls.delete(id);
-      if (!sameSpace) {
-        e.remove();
-        continue;
-      }
-      const w = e.offsetWidth;
-      leave(e, [{ width: w + "px", minWidth: 0, flexBasis: w + "px", opacity: 1 }, {
-        width: 0,
-        minWidth: 0,
-        flexBasis: 0,
-        paddingLeft: 0,
-        paddingRight: 0,
-        marginRight: "-3px",
-        opacity: 0,
-      }], 170);
     }
   }
-  const ordered = state.tabs.map((tb) => {
-    let e = tabEls.get(tb.id);
-    if (!e) {
-      e = makeTab(tb.id);
-      tabEls.set(tb.id, e);
-    }
-    e.classList.toggle("on", tb.id === state.active);
-    e.classList.toggle("loading", tb.loading);
-    e.setAttribute("aria-selected", tb.id === state.active);
+  const ordered = state.tabs.map(({ id }) => {
+    if (!tabEls.has(id)) tabEls.set(id, makeTab(id));
+    return tabEls.get(id);
+  });
+  orderChildren(tabStrip, ordered);
+}
+
+function updateTab(tb, prior) {
+  const e = tabEls.get(tb.id);
+  e.classList.toggle("loading", tb.loading);
+  if (!prior || prior.title !== tb.title) {
     e.title = tb.title;
-    favicon(e.querySelector(".fav"), tb.url, tb.fav);
+    e.setAttribute("aria-label", tb.title);
     txt(e.querySelector(".title"), tb.title);
+  }
+  if (!prior || prior.url !== tb.url || prior.fav !== tb.fav) {
+    const icon = e.querySelector(".fav");
+    favicon(icon, tb.url, tb.fav);
+    const blank = icon.querySelector(".dot.plain");
+    if (blank && !blank.firstChild) blank.innerHTML = BURST;
+  }
+  if (!prior || prior.sound !== tb.sound) {
     const snd = e.querySelector(".snd");
     snd.hidden = !tb.sound;
     snd.classList.toggle("off", tb.sound === "muted");
     snd.title = tb.sound === "muted" ? t("unmuteTab") : t("muteTab");
-    return e;
-  });
-  orderChildren(box, ordered);
-  if (state.active !== lastActive || !sameSpace) revealActiveTab();
+  }
+}
+function selectRow(id, on) {
+  const row = tabEls.get(id);
+  if (!row) return;
+  row.classList.toggle("on", on);
+  row.setAttribute("aria-selected", on);
+}
+
+function renderTabs(previous, resized) {
+  const sameSpace = previous?.space.key === state.space.key;
+  const changed = !sameSpace || !sameList(previous.tabs, state.tabs, sameTab);
+  const selected = !sameSpace || previous.active !== state.active;
+  if (tabSearch.open()) {
+    if (selected || !state.strip?.left || state.panel || state.ask) tabSearch.close();
+    else if (changed) tabSearch.refresh();
+  }
+  if (!changed && !selected && !resized && previous.still === state.still && !state.panel) return;
+  const reorder = !sameSpace || (changed && !sameList(previous.tabs, state.tabs, (a, b) => a.id === b.id));
+  const play = tabMotion.prepare(previous, state, resized, reorder);
+  if (reorder) syncTabOrder();
+  if (changed) {
+    // A reorder need not reload the other favicons.
+    const old = reorder && sameSpace && new Map(previous.tabs.map((tab) => [tab.id, tab]));
+    state.tabs.forEach((tb, i) => {
+      const prior = !sameSpace ? null : reorder ? old.get(tb.id) : previous.tabs[i];
+      if (!prior || !sameTab(prior, tb)) updateTab(tb, prior);
+      if (!prior && tb.id !== state.active) selectRow(tb.id, false);
+    });
+  }
+  if (selected) {
+    selectRow(previous?.active, false);
+    selectRow(state.active, true);
+  }
+  if (selected || resized) revealActiveTab();
+  play?.();
 }
 
 /** Drag a tab along the strip: the others step aside as it passes, and it stays where it is dropped. */
 function dragTab(e, ev, id) {
   const box = tabStrip;
-  const all = [...box.children].filter((c) => !c.classList.contains("leaving"));
+  const all = [...box.children];
   const from = all.indexOf(e);
   if (from < 0 || all.length < 2) return;
-  const x0 = ev.clientX, w = e.offsetWidth + 2, lefts = all.map((c) => c.offsetLeft);
+  const vertical = !!state.strip?.left;
+  const coord = vertical ? "clientY" : "clientX";
+  const offset = vertical ? "offsetTop" : "offsetLeft";
+  const scroll = vertical ? "scrollTop" : "scrollLeft";
+  const origin = ev[coord] + box[scroll];
+  const step = all[1][offset] - all[0][offset];
+  if (step <= 0) return;
+  const translate = (d) => vertical ? `translateY(${d}px)` : `translateX(${d}px)`;
   let to = from, live = false;
   const move = (m) => {
-    const dx = Math.max(lefts[0] - lefts[from], Math.min(lefts.at(-1) - lefts[from], m.clientX - x0));
-    if (!live && Math.abs(dx) < 6) return;
-    live = true;
-    box.classList.add("sorting");
-    e.classList.add("dragging");
-    e.style.transform = `translateX(${dx}px)`;
-    const mid = lefts[from] + dx + w / 2;
-    to = all.reduce((n, _c, i) => (i !== from && lefts[i] + w / 2 < mid ? n + 1 : n), 0);
-    all.forEach((c, i) => {
-      if (i !== from) {
-        c.style.transform = i < from && i >= to
-          ? `translateX(${w}px)`
-          : i > from && i <= to
-          ? `translateX(${-w}px)`
-          : "";
-      }
-    });
+    const delta = m[coord] + box[scroll] - origin;
+    if (!live && Math.abs(delta) < 6) return;
+    if (!live) {
+      live = true;
+      tabMotion.stop();
+      box.classList.add("sorting");
+      e.classList.add("dragging");
+    }
+    const distance = Math.max(-from * step, Math.min((all.length - 1 - from) * step, delta));
+    e.style.transform = translate(distance);
+    const next = from + Math.round(distance / step);
+    // Only the neighbours crossed by this move need to step aside.
+    while (to !== next) {
+      const direction = Math.sign(next - to);
+      const back = (to - from) * direction < 0;
+      const sibling = all[back ? to : to + direction];
+      sibling.style.transform = back ? "" : translate(-direction * step);
+      to += direction;
+    }
   };
   const up = () => {
     removeEventListener("mousemove", move);
     removeEventListener("mouseup", up);
     if (!live) return;
     box.classList.remove("sorting");
-    for (const c of all) {
-      c.classList.remove("dragging");
-      c.style.transform = "";
-    }
+    e.classList.remove("dragging");
+    for (let i = Math.min(to, from); i <= Math.max(to, from); i++) all[i].style.transform = "";
     if (to !== from && all.every((tab) => tab.parentElement === box && !tab.inert)) {
       box.moveBefore(e, to > from ? all[to].nextSibling : all[to]);
       send("moveTab", { id, index: to });
@@ -276,7 +383,8 @@ function dragTab(e, ev, id) {
 // ---- what hangs below the toolbar, over the page: the main process puts this page on top while any of it shows -------
 let overlayOn = false;
 function overlaySync() {
-  const on = !$("#omni").hidden || !$("#dlMenu").hidden || !$("#ask").hidden;
+  const on = !$("#omni").hidden || !$("#dlMenu").hidden || !$("#ask").hidden ||
+    grip.classList.contains("sizing") || tabSearch.open();
   if (on === overlayOn) return;
   overlayOn = on;
   document.body.classList.toggle("over", on);
@@ -388,7 +496,8 @@ function renderAsk(a) {
     no.addEventListener("click", () => send("answer", { id: a.id, yes: false }));
     yes.addEventListener("click", () => send("answer", { id: a.id, yes: true }));
     row.append(no, yes);
-    box.replaceChildren(say, Object.assign(el("small"), { textContent: t("remembered") }), row);
+    const note = t(state.space.profile.private ? "privatePermission" : "remembered");
+    box.replaceChildren(say, Object.assign(el("small"), { textContent: note }), row);
   }
   overlaySync();
 }
@@ -396,6 +505,7 @@ function renderAsk(a) {
 // ---- find in page: a field in the toolbar, so the page stays yours to click ------------------------
 function findOpen() {
   if (state?.panel) return focusSearch();
+  tabSearch.close();
   const q = $("#findQ");
   $("#find").hidden = false;
   q.focus();
@@ -533,13 +643,12 @@ function place(animate = true) {
       e.style.transform = to;
       e.dataset.at = to;
     }
-    if (isNew && moving) {
-      e.animate([{ opacity: 0, translate: "0 14px", scale: 0.975, filter: "blur(8px)" }, {
+    if (isNew && moving && fresh < 12) {
+      e.animate([{ opacity: 0, translate: "0 8px", scale: .985 }, {
         opacity: 1,
         translate: "0 0",
         scale: 1,
-        filter: "blur(0px)",
-      }], { duration: 460, delay: 30 + Math.min(fresh++, 10) * 34, easing: EXPO, fill: "backwards" });
+      }], { duration: 280, delay: Math.min(fresh++, 6) * 18, easing: EXPO, fill: "backwards" });
     }
   });
   // Cards that appear or follow a resize go straight to their place; the rest glide.
@@ -555,7 +664,7 @@ new ResizeObserver(() => place(false)).observe($("#grid"));
 let spot = 0;
 $("#grid").addEventListener("mousemove", (ev) => {
   const t = ev.target.closest?.(".card:not(.add) .thumb");
-  if (!t || spot) return;
+  if (!t || spot || calm()) return;
   spot = requestAnimationFrame(() => {
     spot = 0;
     const r = t.getBoundingClientRect();
@@ -598,6 +707,7 @@ function makeCard(key) {
     "article",
     "card",
     `<div class="thumb">
+      <div class="agent-light"></div>
       <div class="mini"><div class="mtabs"></div><div class="maddr"><span class="mh"></span></div></div>
       <div class="view">
         <img class="shot" alt="" hidden><div class="blank"><span class="big fav"></span><span class="host"></span></div>
@@ -692,7 +802,7 @@ let cancelFlight;
 function flyDesk(card, open) {
   cancelFlight?.();
   const thumb = card.querySelector(".thumb");
-  if (calm() || (!open && thumb.querySelector(".shot").hidden)) return open?.();
+  if (calm() || card.classList.contains("private") || (!open && thumb.querySelector(".shot").hidden)) return open?.();
   for (const animation of card.getAnimations()) animation.cancel();
 
   // Size the copy once to match the real page and animate only its transform.
@@ -713,7 +823,7 @@ function flyDesk(card, open) {
     height: page.height + "px",
   });
   Object.assign(copy.style, {
-    left: "0px",
+    left: page.left + "px",
     top: top + "px",
     width: page.width + "px",
     height: height + "px",
@@ -723,11 +833,11 @@ function flyDesk(card, open) {
 
   const sx = bounds.width / page.width, sy = bounds.height / height;
   const small = {
-    transform: `translate(${bounds.left}px, ${bounds.top - top}px) scale(${sx}, ${sy})`,
+    transform: `translate(${bounds.left - page.left}px, ${bounds.top - top}px) scale(${sx}, ${sy})`,
     borderRadius: `${12 / sx}px / ${12 / sy}px`,
   };
   const large = { transform: "none", borderRadius: "0px" };
-  const duration = open ? 320 : 460;
+  const duration = open ? 230 : 320;
   copy.animate(open ? [small, large] : [large, small], {
     duration,
     easing: open ? "cubic-bezier(.3, .7, .15, 1)" : EXPO,
@@ -736,9 +846,9 @@ function flyDesk(card, open) {
   const fade = [{ opacity: 1 }, { opacity: 0 }];
   copy.querySelector(".mini").animate(
     fade,
-    open ? { duration: 180, fill: "forwards" } : { duration: 240, direction: "reverse", delay: 140, fill: "backwards" },
+    open ? { duration: 130, fill: "forwards" } : { duration: 180, direction: "reverse", delay: 80, fill: "backwards" },
   );
-  const panelFade = open && $("#panel").animate(fade, { duration: 220, fill: "forwards" });
+  const panelFade = open && $("#panel").animate(fade, { duration: 165, fill: "forwards" });
   let timer;
   const clear = () => {
     clearTimeout(timer);
@@ -964,6 +1074,7 @@ function renderCard(e, c) {
     e.classList.toggle(k, c.state === k);
   }
   e.classList.toggle("current", c.current);
+  e.classList.toggle("private", c.profile.private);
   // A picture arrives only when it changes; until then the card keeps the one it has.
   const shot = e.querySelector(".shot");
   if (c.shot !== undefined) img(shot, c.shot);
@@ -972,7 +1083,7 @@ function renderCard(e, c) {
   const h = host(c.url);
   if (!blank.hidden) {
     favicon(blank.querySelector(".fav"), c.url, c.fav);
-    txt(blank.querySelector(".host"), h || t("newTab"));
+    txt(blank.querySelector(".host"), c.profile.private ? t("privatePreview") : h || t("newTab"));
     if (blank.dataset.h !== h) {
       blank.dataset.h = h;
       blank.style.setProperty("--h", hue(h));
@@ -991,7 +1102,7 @@ function renderCard(e, c) {
   const st = e.querySelector(".status");
   st.hidden = !c.status || !c.state;
   txt(st, c.status);
-  txt(e.querySelector(".sub"), c.profile.name);
+  txt(e.querySelector(".sub"), c.profile.private ? t("privateTabs", c.tabCount) : c.profile.name);
   txt(e.querySelector(".mh"), h ? h : t("addressPh"));
   e.querySelector(".maddr").classList.toggle("empty", !h);
   const pin = e.querySelector(".pin");
@@ -1056,7 +1167,7 @@ function renderPanel() {
   add.hidden = filter !== "all" || !!query;
   const profile = who === "all" ? state.space.profile : state.profiles.find((x) => x.id === who);
   const label = add.querySelector(".in");
-  txt(label, state.profiles.length > 1 ? t("inProfile", profile.name) : "");
+  txt(label, state.profiles.length > 1 || profile.private ? t("inProfile", profile.name) : "");
   label.title = label.textContent;
   for (const c of p.cards) {
     const e = cards.get(c.key);
@@ -1217,7 +1328,49 @@ const sheet = (open) => {
   }
 };
 
+// A navigation or download update does not invalidate every tab, nor should a new thumbnail reflow the grid.
+const sameList = (a, b, same) => a.length === b.length && a.every((item, i) => same(item, b[i]));
+const sameTab = (a, b) =>
+  a.id === b.id && a.url === b.url && a.title === b.title && a.fav === b.fav &&
+  a.loading === b.loading && a.sound === b.sound;
+const sameProfile = (a, b) =>
+  a.id === b.id && a.name === b.name && a.color === b.color &&
+  a.private === b.private && a.spaces === b.spaces;
+const sameCard = (a, b) =>
+  a.key === b.key && a.current === b.current && a.active === b.active &&
+  a.pinned === b.pinned &&
+  a.state === b.state && a.by === b.by && a.status === b.status &&
+  a.name === b.name && a.tabCount === b.tabCount &&
+  a.url === b.url && a.fav === b.fav && sameProfile(a.profile, b.profile) &&
+  sameList(a.tabs, b.tabs, sameTab);
+function updatePanel(previous, s) {
+  if (!s.panel && !previous?.panel) return;
+  if (
+    !s.panel || !previous?.panel || previous.panel.hint !== s.panel.hint ||
+    !sameList(previous.profiles, s.profiles, sameProfile) ||
+    !sameList(previous.panel.cards, s.panel.cards, sameCard)
+  ) return renderPanel();
+  for (const c of s.panel.cards) {
+    if (!c.profile.private && c.shot !== undefined) renderCard(cards.get(c.key), c);
+  }
+}
+
+$("#allBookmarks").addEventListener("click", () => send("allBookmarks"));
+function renderBookmarks(previous = [], items = []) {
+  if (sameList(previous, items, (a, b) => a.title === b.title && a.url === b.url && a.fav === b.fav)) return;
+  $("#bookmarkBar").hidden = !items.length;
+  $("#bookmarkItems").replaceChildren(...items.map((item) => {
+    const button = el("button", "", '<span class="fav"></span><span></span>');
+    button.title = item.url;
+    button.lastElementChild.textContent = item.title || host(item.url);
+    favicon(button.firstElementChild, item.url, item.fav);
+    button.onclick = () => send("navigate", item.url);
+    return button;
+  }));
+}
+
 function render(s) {
+  const previous = state;
   state = s;
   const look = s.space.look && s.space.look.state !== "done" ? s.space.look.state : "";
   if (s.panel) {
@@ -1228,6 +1381,8 @@ function render(s) {
   document.documentElement.classList.toggle("still", !!s.still);
   const cls = [
     s.mac ? "mac" : "",
+    s.strip?.left ? "vertical" : "",
+    s.strip?.collapsed ? "collapsed" : "",
     look,
     s.panel ? "board" : "",
     s.space.profile.private ? "private" : "",
@@ -1235,14 +1390,21 @@ function render(s) {
     overlayOn ? "over" : "",
   ].filter(Boolean).join(" ");
   if (document.body.className !== cls) document.body.className = cls;
-  renderTabs();
-  renderPanel();
+  const resized = previous?.strip?.left !== s.strip?.left ||
+    previous?.strip?.top !== s.strip?.top ||
+    previous?.strip?.max !== s.strip?.max;
+  if (resized) positionTabs(s.strip);
+  renderBookmarks(previous?.bookmarks, s.bookmarks);
+  renderTabs(previous, resized);
+  updatePanel(previous, s);
   $("#back").disabled = !s.nav.back;
   $("#forward").disabled = !s.nav.forward;
   const chip = $("#chip");
   chip.hidden = !s.space.key;
-  txt(chip, s.space.name);
-  chip.title = t("chipTip", s.space.name);
+  const chipName = s.space.profile.private ? t("privateDesk") : s.space.name;
+  txt(chip, chipName);
+  txt($("#deskLabel"), chipName);
+  chip.title = t("chipTip", chipName);
   $("#ext").hidden = !s.extensions;
   face($("#who"), s.space.profile);
   $("#who").title = t("profileTip", s.space.profile.name) + " — " + t("menuTip");
@@ -1264,12 +1426,14 @@ function render(s) {
   const url = tab?.url ?? "";
   // Never replace what the user is typing, unless they have moved to another tab.
   if (document.activeElement !== $("#url") || s.active !== lastActive) $("#url").value = url;
+  if (shownUrl !== url || document.body.classList.contains("loading") !== !!tab?.loading) {
+    renderAddress(url, tab?.loading);
+  }
   shownUrl = url;
   lastActive = s.active;
-  renderAddress(url, tab?.loading);
 }
 
-$("#newTab").addEventListener("click", () => send("newTab"));
+newTabButton.addEventListener("click", () => send("newTab"));
 $("#spaceBtn").addEventListener("click", () => send("togglePanel"));
 $("#chip").addEventListener("click", () => send("togglePanel"));
 $("#boardBtn").addEventListener("click", () => send("togglePanel"));
@@ -1454,6 +1618,8 @@ document.addEventListener("keydown", (e) => {
 });
 browser.on("state", render);
 browser.on("focusAddress", () => {
+  tabSearch.close();
+  findClose(true);
   $("#url").focus();
   $("#url").select();
 });

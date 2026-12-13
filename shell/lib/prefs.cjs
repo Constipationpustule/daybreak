@@ -5,6 +5,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const I18N = require("../ui/strings.js");
 const { HIDDEN, readJson } = require("./shared.cjs");
+const { validTabWidth } = require("./tab-layout.cjs");
 
 const ENGINES = {
   Bing: "https://www.bing.com/search?q=",
@@ -15,6 +16,11 @@ const ENGINES = {
 const prefs = {
   lang: "system",
   theme: "system",
+  verticalTabs: false,
+  collapsedTabs: false,
+  tabWidth: 240,
+  bookmarkBar: true,
+  homeAgentAccess: true,
   startup: "restore",
   engine: "Bing",
   downloadDir: "",
@@ -27,6 +33,11 @@ const prefs = {
 const PREF_OK = {
   lang: (v) => ["system", ...Object.keys(I18N.LANGS)].includes(v),
   theme: (v) => ["system", "light", "dark"].includes(v),
+  verticalTabs: (v) => typeof v === "boolean",
+  collapsedTabs: (v) => typeof v === "boolean",
+  tabWidth: validTabWidth,
+  bookmarkBar: (v) => typeof v === "boolean",
+  homeAgentAccess: (v) => typeof v === "boolean",
   startup: (v) => ["restore", "newtab"].includes(v),
   engine: (v) => Object.hasOwn(ENGINES, v),
   downloadDir: (v) => typeof v === "string" && (!v || path.isAbsolute(v)),

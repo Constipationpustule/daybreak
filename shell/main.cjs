@@ -14,6 +14,8 @@ const {
   dialog,
   shell: desktop,
 } = require("electron");
+const { createAgentOverlay } = require("./lib/agent-overlay.cjs");
+const { tabLayout, validTabWidth, fitPage } = require("./lib/tab-layout.cjs");
 const I18N = require("./ui/strings.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -53,6 +55,9 @@ const {
   sessionOf,
   perms,
   savePerms,
+  savedPermissions,
+  systemMedia,
+  openMediaAccess,
   answer,
   dismiss,
   question,
@@ -65,6 +70,7 @@ const {
 } = require("./lib/profiles.cjs");
 const {
   bookmarks,
+  bookmarksFor,
   loadPlaces,
   visited,
   forget,
@@ -78,21 +84,23 @@ const {
   historyUrl,
   command,
 } = require("./lib/places.cjs");
-const { findIcon, forgetIcons } = require("./lib/icons.cjs");
+const { findIcon, forgetIcons, iconData } = require("./lib/icons.cjs");
 const chrome = require("./lib/chrome.cjs");
 const {
   loadExtensions,
   attach,
+  importExtensions,
   addExtension,
   setEnabled,
   removeExtension,
   pageOf,
   extensionsInfo,
+  enabledExtensionCount,
 } = require("./lib/extensions.cjs");
 
 const PRELOAD = path.join(__dirname, "preload.cjs");
 const SETTINGS_PRELOAD = path.join(__dirname, "settings-preload.cjs");
-const TOP = 84, FRAME = 4, BAR = { w: 580, h: 76 };
+const FRAME = 4, BAR = { w: 580, h: 76 };
 // An agent's page sits inside an even edge, its corners following the window's own (rounder since macOS 26).
 const PAGE_RADIUS = process.platform === "darwin" && Number(os.release().split(".")[0]) >= 25 ? 12 : 6;
 
@@ -107,7 +115,7 @@ app.setName("Daybreak");
 if (HIDDEN && app.dock) app.dock.hide();
 if (process.env.DAYBREAK_PROFILE) app.setPath("userData", process.env.DAYBREAK_PROFILE);
 
-let win, shell, bar, cursor, bridge, quitting = false;
+let win, shell, bar, agentOverlay, bridge, quitting = false;
 let nextSpace = 1, current = HOME, panelOpen = false, panelData = { spaces: [], hint: "" }, panelTimer, order = [];
 /** `overlay`: our own page is drawn over the web page for a moment (address suggestions, the downloads list). */
 let overlay = false, raised = false, pushTimer;
@@ -137,6 +145,24 @@ let changedTimer;
 const host = (msg) => {
   if (bridge && !bridge.isDestroyed()) bridge.webContents.send("host", msg);
 };
+// Only the main Desk survives a restart. Other Desk keys may be reused in the next session.
+function setDeskAccess({ key, allowed }) {
+  const s = spaces.get(key);
+  if (!s || typeof allowed !== "boolean") throw new Error("invalid Desk or access setting");
+  if (allowed === !s.agentBlocked) return;
+  s.agentBlocked = !allowed;
+  if (key === HOME) {
+    prefs.homeAgentAccess = allowed;
+    saveUi();
+  }
+  if (!allowed) {
+    s.cursor = s.cursorLabel = null;
+    if (s.look) s.look = { ...s.look, state: "done", by: "user" };
+  }
+  host({ type: "deskAccess", groupId: key, on: allowed });
+  layout();
+  push();
+}
 const changed = () => {
   clearTimeout(changedTimer);
   changedTimer = setTimeout(() => host({ type: "changed" }), 80);
@@ -199,7 +225,8 @@ async function restore() {
 /** The tab's icon, fetched with its own logins; dropped if the tab has gone to another site meanwhile. */
 async function loadIcon(t, urls) {
   const page = t.url;
-  const icon = await findIcon(sessionOf(spaces.get(t.space)?.profile), page, urls);
+  const profile = spaces.get(t.space)?.profile;
+  const icon = await findIcon(sessionOf(profile), page, urls, !isPrivate(profile));
   if (!icon || !tabs.has(t.id) || !t.url.startsWith(new URL(page).origin)) return;
   t.fav = icon.data;
   t.favUrl = icon.url;
@@ -351,7 +378,7 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
 /** The user's background tabs may rest (their timers slow down); a page an agent is working in never does. */
 function rest(t) {
   const s = spaces.get(t.space);
-  const busy = !!s && (s.muted || s.look?.state === "agent");
+  const busy = !!t.keep || (!!s && (s.muted || s.look?.state === "agent"));
   if (t.busy === busy || t.wc.isDestroyed()) return;
   t.busy = busy;
   t.wc.setBackgroundThrottling(!busy);
@@ -440,16 +467,51 @@ const addSpace = (name, profile = "Default") => {
 const activeTab = () => tabs.get(spaces.get(current)?.active);
 
 // ---- what the window shows -------------------------------------------------------
+let strip;
+function barBookmarks(s) {
+  if (!prefs.verticalTabs || !prefs.bookmarkBar || !s || s.muted || s.look || isPrivate(s.profile)) return [];
+  return bookmarksFor(s.profile);
+}
+const trafficLightPosition = () => ({ x: 14, y: prefs.verticalTabs ? 17 : 13 });
+function setVerticalTabs(on) {
+  prefs.verticalTabs = on;
+  if (process.platform === "darwin") win.setWindowButtonPosition(trafficLightPosition());
+  layout();
+  menu();
+}
+function toggleTabPosition() {
+  setVerticalTabs(!prefs.verticalTabs);
+  saveUi();
+  push();
+  for (const t of tabs.values()) {
+    if (t.settings && !t.wc.isDestroyed()) t.wc.send("settings:active");
+  }
+}
+const tabPositionItem = () => ({
+  label: T(prefs.verticalTabs ? "mShowHorizontal" : "mShowVertical"),
+  click: toggleTabPosition,
+});
+function showPage(t, visible) {
+  if (visible === !!t.visible) return;
+  t.view.setVisible(visible);
+  t.visible = visible;
+}
 function layout() {
   if (!win || win.isDestroyed()) return;
   const [w, h] = win.getContentSize();
   const s = spaces.get(current);
+  const next = tabLayout(prefs, w, barBookmarks(s).length > 0);
+  if (strip && (next.left !== strip.left || next.top !== strip.top || next.max !== strip.max)) push();
+  strip = next;
+  const { left } = strip;
   const look = s?.look && s.look.state !== "done" ? s.look : null;
   shell.setBounds({ x: 0, y: 0, width: w, height: h });
   for (const t of tabs.values()) {
     // A page an agent is working on out of sight must still be a real, drawn page with a real size (a hidden view has
     // no viewport at all), so it stays in place underneath our own interface. Other background tabs are simply hidden.
     const own = spaces.get(t.space)?.look;
+    // Agent pages keep their viewport even when the visible Desk has a bookmark bar.
+    const top = own && strip.toolbar ? strip.toolbar : strip.top;
     const e = own && own.state !== "done" ? FRAME : 0;
     const on = !panelOpen && t.space === current && s.active === t.id;
     const working = own?.state === "agent";
@@ -459,12 +521,16 @@ function layout() {
       t.pending = null;
       t.wc.loadURL(u).catch(() => {});
     }
-    t.view.setBounds(
-      full
-        ? { x: 0, y: 0, width: w, height: h }
-        : { x: e, y: TOP + e, width: Math.max(1, w - 2 * e), height: Math.max(1, h - TOP - 2 * e) },
+    fitPage(
+      t,
+      full ? { x: 0, y: 0, width: w, height: h } : {
+        x: left + e,
+        y: top + e,
+        width: Math.max(1, w - left - 2 * e),
+        height: Math.max(1, h - top - 2 * e),
+      },
+      e && !full ? PAGE_RADIUS : 0,
     );
-    t.view.setBorderRadius(e && !full ? PAGE_RADIUS : 0);
     const layer = on ? "over" : "under";
     if (t.layer !== layer) {
       t.layer = layer;
@@ -472,10 +538,9 @@ function layout() {
       if (on) {
         win.contentView.addChildView(t.view);
         win.contentView.addChildView(bar);
-        win.contentView.addChildView(cursor);
       } else win.contentView.addChildView(t.view, 0);
     }
-    t.view.setVisible(on || working || !!t.keep);
+    showPage(t, on || working || !!t.keep);
   }
   const showBar = !panelOpen && !!look && !activeTab()?.full;
   if (showBar) bar.setBounds(barBounds(w, h));
@@ -492,75 +557,47 @@ function layout() {
     for (const t of tabs.values()) t.layer = null;
     return layout();
   }
-  placeCursor();
+  showAgent();
 }
 
-// ---- the agent's pointer, over the page it is working in ---------------------------------
-// A small see-through view of its own (ui/cursor.html), never part of the page, so it is in no screenshot an agent
-// takes. It glides from point to point on a slight arc; the page it shows leans the arrow into the move.
-const CURSOR = { w: 250, h: 80, tipX: 20, tipY: 18 };
-let cursorAt = null, cursorGlide = null, cursorKey = null;
-function cursorTarget() {
+// The SDK reports points in page pixels. Keep the tip on its target when the window or zoom changes.
+function showAgent(press = false) {
   const s = spaces.get(current), t = activeTab();
-  if (panelOpen || !s?.cursor || s.look?.state !== "agent" || !t || t.full || t.wc.isDestroyed()) return null;
-  const b = t.view.getBounds(), z = t.wc.getZoomFactor();
-  const x = Math.min(b.x + b.width, Math.max(b.x, b.x + s.cursor.x * z));
-  const y = Math.min(b.y + b.height, Math.max(b.y, b.y + s.cursor.y * z));
-  return { x, y };
-}
-/** `glide` when the agent has just moved: travel there. Otherwise only follow the window (or hide). */
-function placeCursor(glide) {
-  if (!cursor || cursor.webContents.isDestroyed()) return;
-  const to = cursorTarget();
-  const put = (p) =>
-    cursor.setBounds({
-      x: Math.round(p.x - CURSOR.tipX),
-      y: Math.round(p.y - CURSOR.tipY),
-      width: CURSOR.w,
-      height: CURSOR.h,
-    });
-  if (!to) {
-    clearInterval(cursorGlide);
-    cursorGlide = null;
-    cursorAt = null;
-    return void cursor.setVisible(false);
+  if (
+    panelOpen || overlay || s?.look?.state !== "agent" || !t || t.full ||
+    t.wc.isDestroyed()
+  ) {
+    return agentOverlay?.(null);
   }
-  if (cursorKey !== current || !cursorAt) {
-    cursorKey = current;
-    cursor.webContents.send("cursor", {
-      label: spaces.get(current).cursorLabel || "",
-      moving: false,
-      still: prefs.still,
-    });
+  let point = null;
+  if (s.cursor?.tabId === t.id) {
+    const b = t.view.getBounds(), z = t.wc.getZoomFactor();
+    point = {
+      x: b.x + Math.max(0, Math.min(b.width, s.cursor.x * z)),
+      y: b.y + Math.max(0, Math.min(b.height, s.cursor.y * z)),
+    };
   }
-  if (cursorGlide && !glide) return;
-  const from = cursorAt;
-  const far = from ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
-  clearInterval(cursorGlide);
-  cursorGlide = null;
-  if (!glide || !from || far < 2 || prefs.still) {
-    cursorAt = to;
-    put(to);
-    return void cursor.setVisible(true);
-  }
-  const ms = Math.min(720, 280 + far * 0.55), lift = Math.min(36, far * 0.12), start = Date.now();
-  cursor.webContents.send("cursor", { moving: true });
-  cursorGlide = setInterval(() => {
-    const k = Math.min(1, (Date.now() - start) / ms), e = 1 - (1 - k) ** 4;
-    cursorAt = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e - Math.sin(Math.PI * e) * lift };
-    put(cursorAt);
-    if (k < 1) return;
-    clearInterval(cursorGlide);
-    cursorGlide = null;
-    cursor.webContents.send("cursor", { moving: false });
-  }, 16);
+  const controls = bar.getBounds();
+  agentOverlay ??= createAgentOverlay(win, PRELOAD);
+  agentOverlay({
+    tabId: t.id,
+    left: strip.left,
+    point,
+    label: s.cursorLabel || T("browsing"),
+    still: prefs.still,
+    barX: controls.x + controls.width / 2,
+    barY: controls.y + controls.height / 2,
+  }, press);
 }
 function barBounds(w, h) {
-  const free = Math.max(0, w - BAR.w), low = h - BAR.h - 2 - FRAME, high = Math.min(low, TOP + 6);
+  const width = Math.min(w - strip.left, BAR.w);
+  const free = w - strip.left - width,
+    low = h - BAR.h - 2 - FRAME,
+    high = Math.min(low, strip.top + 6);
   return {
-    x: Math.round(free * Math.min(1, Math.max(0, barPos.x))),
+    x: strip.left + Math.round(free * Math.min(1, Math.max(0, barPos.x))),
     y: Math.round(Math.max(high, low - Math.max(0, barPos.up))),
-    width: BAR.w,
+    width,
     height: BAR.h,
   };
 }
@@ -606,16 +643,32 @@ function cards() {
   all.sort((a, b) => at(a) - at(b));
   return all.map((s) => {
     const t = tabs.get(s.active) || tabs.get(s.tabIds[0]);
-    const c = s.look && core.get(s.look.id);
-    return {
+    const card = {
       key: s.key,
-      name: s.look?.name || s.name,
       state: s.look?.state || null,
       by: s.look?.by || "user",
-      status: c?.status || "",
       profile: profileInfo(s.profile),
       current: s.key === current,
       pinned: s.pinned,
+    };
+    // The shared overview, including its search and attention list, never receives private page details.
+    if (card.profile.private) {
+      return {
+        ...card,
+        name: T("privateDesk") + " " + s.key,
+        tabCount: s.tabIds.length,
+        tabs: [],
+        shot: null,
+        status: "",
+        url: "",
+        fav: "",
+      };
+    }
+    const c = s.look && core.get(s.look.id);
+    return {
+      ...card,
+      name: s.look?.name || s.name,
+      status: c?.status || "",
       shot: shotFor(s.key, preview(s, t, c)),
       url: t ? shownUrl(t.url) : "",
       fav: t?.fav || "",
@@ -650,7 +703,16 @@ function pushNow() {
     space: { key: s.key, name: s.look?.name || s.name, look: s.look, profile: profileInfo(s.profile) },
     tabs: s.tabIds.map((id) => tabInfo(tabs.get(id))),
     active: s.active,
-    nav: { back: !!t && t.wc.navigationHistory.canGoBack(), forward: !!t && t.wc.navigationHistory.canGoForward() },
+    nav: {
+      back: !!t && t.wc.navigationHistory.canGoBack(),
+      forward: !!t && t.wc.navigationHistory.canGoForward(),
+    },
+    strip,
+    bookmarks: barBookmarks(s).slice(0, 16).map(({ title, url, fav }) => ({
+      title,
+      url,
+      fav: iconData.get(fav) || "",
+    })),
     counts: counts(),
     profiles: profiles.map((p) => ({ ...p, isDefault: p.id === "Default", spaces: usedBy(p.id) })),
     private: profileInfo(PRIVATE.id),
@@ -663,7 +725,7 @@ function pushNow() {
     ask: question(),
     over: overlay && raised && !!win && win.contentView.children.at(-1) === shell,
     downloads: downloads.map(({ id, name, got, total, state }) => ({ id, name, got, total, state })),
-    extensions: isPrivate(s.profile) ? 0 : extensionsInfo().filter((x) => x.enabled).length,
+    extensions: isPrivate(s.profile) ? 0 : enabledExtensionCount(),
     panel: panelOpen ? { cards: cards(), hint: panelData.hint || "" } : null,
     mac: process.platform === "darwin",
   });
@@ -677,15 +739,21 @@ async function snap() {
   const t = activeTab();
   if (!t?.url || t.keep || t.wc.isDestroyed()) return;
   const s = spaces.get(t.space);
+  if (isPrivate(s.profile)) return;
   const stillSelected = () => s.active === t.id && !t.wc.isDestroyed();
   t.keep = true;
   try {
-    if (panelOpen) t.view.setVisible(true);
+    // A page that finished loading under the overview needs to draw a fresh frame.
+    if (panelOpen) {
+      rest(t);
+      showPage(t, true);
+    }
     for (const delay of [0, 80, 200]) {
       if (delay) await pause(delay);
       if (!stillSelected()) return;
       const url = t.url;
-      const img = await t.wc.capturePage().catch(() => null);
+      // Switching renderers can leave a capture pending indefinitely. Give the next frame a chance.
+      const img = await Promise.race([t.wc.capturePage().catch(() => null), pause(320)]);
       if (!stillSelected()) return;
       if (!img || img.isEmpty() || t.url !== url) continue;
       s.thumb = {
@@ -697,6 +765,7 @@ async function snap() {
     }
   } finally {
     t.keep = false;
+    rest(t);
     layout();
     if (panelOpen) push();
   }
@@ -724,6 +793,7 @@ async function changePanel(on, instant) {
   }
   panelOpen = on;
   overlay = false;
+  if (on) agentOverlay?.(null);
   clearInterval(panelTimer);
   dismiss();
   if (on) {
@@ -772,7 +842,7 @@ function openPopup(id, at) {
   popup?.destroy();
   const area = win.getContentBounds();
   const right = area.x + Math.round((at?.x || 0) + (at?.w || 0));
-  const top = area.y + Math.round(at?.y || TOP) + 6;
+  const top = area.y + Math.round(at?.y || strip.top) + 6;
   const p = new BrowserWindow({
     parent: win,
     show: false,
@@ -831,6 +901,7 @@ const api = {
   async adopt(tabId) {
     const t = tabs.get(tabId);
     if (!t) throw new Error("no such tab");
+    if (spaces.get(t.space)?.agentBlocked) throw new Error("Agent access is off for this Desk");
     if (t.settings || internal(t.wc.getURL())) throw new Error("this page cannot be given to an agent");
     if (isNewTab(t.wc.getURL())) t.wc.loadURL("about:blank").catch(() => {}); // the start page lists the user's sites
     const p = profileOf(spaces.get(t.space).profile);
@@ -843,12 +914,14 @@ const api = {
     return { groupId: s.key, title: t.title || "Tab", profileId: p.id, profileName: p.name };
   },
   async createTab(groupId, url) {
+    if (spaces.get(groupId)?.agentBlocked) throw new Error("Agent access is off for this Desk");
     return (await addTab(groupId, url)).id;
   },
   async join(tabIds, groupId) {
+    if (spaces.get(groupId)?.agentBlocked) return false;
     for (const id of tabIds) {
       const t = tabs.get(id);
-      if (t) moveTab(t, groupId);
+      if (t && !spaces.get(t.space)?.agentBlocked) moveTab(t, groupId);
     }
     layout();
     push();
@@ -879,6 +952,7 @@ const api = {
         index: s.tabIds.indexOf(t.id),
         active: s.active === t.id,
         groupId: t.space === HOME ? -1 : t.space,
+        agentBlocked: !!s.agentBlocked,
         url: t.wc.isDestroyed() ? "" : t.wc.getURL(),
         title: t.title,
         targetId: t.targetId,
@@ -889,7 +963,14 @@ const api = {
     for (const s of spaces.values()) s.look = null;
     for (const x of list) {
       const s = spaces.get(x.groupId);
-      if (s) s.look = { id: x.id, state: x.state, name: x.name, by: x.by || "user" };
+      if (s) {
+        s.look = {
+          id: x.id,
+          name: x.name,
+          state: s.agentBlocked ? "done" : x.state,
+          by: s.agentBlocked ? "user" : x.by || "user",
+        };
+      }
     }
     for (const t of tabs.values()) rest(t);
     layout();
@@ -902,17 +983,12 @@ const api = {
   /** The agent's pointer in Desk `groupId`: moved to { x, y } (page pixels), pressed, or doing `label`. */
   async cursor(groupId, m) {
     const s = spaces.get(groupId);
-    if (!s || !m || typeof m !== "object") return false;
-    const here = groupId === current && !!cursorAt;
+    if (!s || s.agentBlocked || !m || typeof m !== "object") return false;
     if (Number.isFinite(m.x) && Number.isFinite(m.y)) {
-      s.cursor = { x: m.x, y: m.y };
-      if (groupId === current) placeCursor(true);
+      s.cursor = { tabId: s.active, x: m.x, y: m.y };
     }
-    if (typeof m.label === "string") {
-      s.cursorLabel = m.label.slice(0, 80);
-      if (here) cursor.webContents.send("cursor", { label: s.cursorLabel });
-    }
-    if (m.press && here) cursor.webContents.send("cursor", { press: true });
+    if (typeof m.label === "string") s.cursorLabel = m.label.slice(0, 80);
+    if (groupId === current) showAgent(!!m.press);
     return true;
   },
   async panel(data) {
@@ -1015,13 +1091,33 @@ const act = {
       push();
     }).catch(() => {});
   },
+  collapseTabs() {
+    if (!prefs.verticalTabs) return;
+    prefs.collapsedTabs = !prefs.collapsedTabs;
+    saveUi();
+    layout();
+  },
+  resizeTabs(width) {
+    if (!prefs.verticalTabs || prefs.collapsedTabs || !validTabWidth(width)) {
+      return;
+    }
+    prefs.tabWidth = Math.min(width, strip.max);
+    saveUi();
+    layout();
+  },
   tabMenu(id) {
+    if (id == null) {
+      return void Menu.buildFromTemplate([
+        { label: T("mNewTab"), click: () => act.newTab() },
+        tabPositionItem(),
+      ]).popup({ window: win });
+    }
     const t = tabs.get(id);
     if (!t || t.space !== current) return;
     const s = spaces.get(current);
     Menu.buildFromTemplate([
       {
-        label: T("mNewTabRight"),
+        label: T(prefs.verticalTabs ? "mNewTabBelow" : "mNewTabRight"),
         click: () =>
           addTab(current, newTabUrl(s.profile)).then((n) => {
             act.moveTab({ id: n.id, index: s.tabIds.indexOf(id) + 1 });
@@ -1030,13 +1126,14 @@ const act = {
           }),
       },
       { type: "separator" },
+      tabPositionItem(),
       { label: T("mReload"), click: () => t.wc.reload() },
       { label: T("mDuplicate"), enabled: /^https?:/.test(t.url), click: () => act.duplicateTab(id) },
       {
         label: t.wc.isAudioMuted() ? T("mUnmuteSite") : T("mMuteSite"),
         click: () => t.wc.setAudioMuted(!t.wc.isAudioMuted()),
       },
-      ...(current === HOME && !t.settings && !internal(t.url)
+      ...(current === HOME && !s.agentBlocked && !t.settings && !internal(t.url)
         ? [{ type: "separator" }, { label: T("mGive"), click: () => host({ type: "toggle", tabId: id, groupId: -1 }) }]
         : []),
       { type: "separator" },
@@ -1059,7 +1156,19 @@ const act = {
   },
   bookmark() {
     toggleBookmark(activeTab());
+    if (prefs.verticalTabs) layout();
     push();
+  },
+  allBookmarks() {
+    const desk = spaces.get(current);
+    const entries = barBookmarks(desk);
+    if (!entries.length) return;
+    Menu.buildFromTemplate(entries.map((b) => ({
+      label: (b.title || b.url).slice(0, 90),
+      click: () => {
+        if (spaces.get(current) === desk) act.navigate(b.url);
+      },
+    }))).popup({ window: win });
   },
   history() {
     const key = ownDesk();
@@ -1128,9 +1237,13 @@ const act = {
       return void push();
     }
     if (arg.start) return void (barFrom = bar.getBounds());
-    if (!barFrom || !Number.isFinite(arg.dx) || !Number.isFinite(arg.dy)) return;
-    const free = Math.max(1, w - BAR.w), low = h - BAR.h - 2 - FRAME;
-    barPos = { x: Math.min(1, Math.max(0, (barFrom.x + arg.dx) / free)), up: Math.max(0, low - (barFrom.y + arg.dy)) };
+    if (!barFrom || !Number.isFinite(arg.dx) || !Number.isFinite(arg.dy)) {
+      return;
+    }
+    const free = Math.max(0, w - strip.left - BAR.w),
+      low = h - BAR.h - 2 - FRAME;
+    const x = free ? Math.min(1, Math.max(0, (barFrom.x - strip.left + arg.dx) / free)) : barPos.x;
+    barPos = { x, up: Math.max(0, low - (barFrom.y + arg.dy)) };
     // Near the middle of the bottom edge it settles back where it started.
     if (arg.end) {
       if (Math.abs(barPos.x - 0.5) * free < 28 && barPos.up < 20) barPos = { x: 0.5, up: 0 };
@@ -1138,7 +1251,8 @@ const act = {
       saveUi();
       push();
     }
-    layout();
+    bar.setBounds(barBounds(w, h));
+    showAgent();
   },
   navigate(text) {
     const t = activeTab();
@@ -1161,6 +1275,7 @@ const act = {
       layout();
       push();
       x.wc.focus();
+      x.wc.send("settings:active");
       if (id) x.wc.executeJavaScript(`location.hash = ${JSON.stringify("#" + id)}`).catch(() => {});
     };
     if (t) return void show(t);
@@ -1228,12 +1343,14 @@ const act = {
     push();
   },
   toggle(look = spaces.get(current).look) {
+    if (spaces.get(current).agentBlocked) return ui.notice(T("agentBlocked"));
     if (look && look.id === spaces.get(current).look?.id) {
       host({ type: "toggle", groupId: current, expectedState: look.state });
     }
   },
   /** Take over, or hand back, a Desk straight from its card in the overview. */
   toggleSpace({ key, state }) {
+    if (spaces.get(key)?.agentBlocked) return;
     if (state !== "done" && spaces.get(key)?.look?.state === state) {
       host({ type: "toggle", groupId: key, expectedState: state });
     }
@@ -1244,6 +1361,7 @@ const act = {
     }
   },
   give() {
+    if (spaces.get(current).agentBlocked) return ui.notice(T("agentBlocked"));
     const t = activeTab();
     if (t && current === HOME && !t.settings && !internal(t.wc.getURL())) {
       host({ type: "toggle", tabId: t.id, groupId: -1 });
@@ -1493,6 +1611,7 @@ function menu() {
     {
       label: L("mView"),
       submenu: [
+        tabPositionItem(),
         {
           label: L("mSpaces"),
           accelerator: "Alt+S",
@@ -1570,12 +1689,25 @@ function menu() {
         { label: L("mStopTask"), click: () => act.stop() },
         { type: "separator" },
         { label: L("mGive"), click: () => act.give() },
+        { label: L("sDeskAccess"), click: () => act.settings("agents") },
         { label: L("mCleanUp"), click: () => act.cleanUp() },
       ],
     },
     {
       label: L("mBookmarks"),
       submenu: [{ label: L("mBookmark"), accelerator: "CmdOrCtrl+D", click: () => act.bookmark() }, {
+        label: L("mBookmarkBar"),
+        type: "checkbox",
+        checked: prefs.bookmarkBar,
+        visible: prefs.verticalTabs,
+        accelerator: "CmdOrCtrl+Shift+B",
+        registerAccelerator: prefs.verticalTabs,
+        click: (item) => {
+          prefs.bookmarkBar = item.checked;
+          saveUi();
+          layout();
+        },
+      }, {
         label: L("mHistory"),
         accelerator: "CmdOrCtrl+Y",
         click: () => act.history(),
@@ -1651,14 +1783,21 @@ function settingsState() {
       isDefault: p.id === "Default",
       spaces: usedBy(p.id),
     })),
-    imports: chrome.found(),
-    importsBlocked: chrome.blocked(),
+    ...chrome.scan(),
+    systemMedia: systemMedia(),
     extensions: extensionsInfo(),
-    perms: [...perms].map(([key, value]) => {
+    perms: savedPermissions().map(([key, value]) => {
       const [profile, origin, permission] = key.split(" ");
       return { key, profile, origin, permission, value };
     }).sort((a, b) => a.origin.localeCompare(b.origin)),
     agents: {
+      desks: [...spaces.values()].map((s) => ({
+        key: s.key,
+        name: isPrivate(s.profile) ? T("privateDesk") + " " + s.key : s.look?.name || s.name,
+        profile: profileOf(s.profile).name,
+        allowed: !s.agentBlocked,
+        working: s.look?.state === "agent",
+      })),
       skillInstalled: skillInstalled(),
       command: fs.existsSync(cmd) ? tilde(cmd) : tilde(path.join(path.dirname(__dirname), "daybreak")),
     },
@@ -1672,6 +1811,7 @@ function settingsState() {
   };
 }
 const SETTERS = {
+  verticalTabs: setVerticalTabs,
   lang: (v) => {
     prefs.lang = v;
     applyLang();
@@ -1699,9 +1839,12 @@ const SETTERS = {
   },
   still: (v) => {
     prefs.still = v;
+    showAgent();
   },
 };
 const RUN = {
+  setDeskAccess,
+  openMediaAccess,
   async chooseDownloadDir() {
     userAsked();
     const r = await dialog.showOpenDialog(win, {
@@ -1771,7 +1914,7 @@ const RUN = {
   },
   /** Bring a profile over from another browser. `into` is one of ours, or "new" for a profile named after it. */
   async importBrowser(arg) {
-    const from = chrome.found().find((p) => p.id === arg?.id);
+    const from = chrome.scan().imports.find((p) => p.id === arg?.id);
     if (!from) throw new Error("no such profile");
     const what = Object.fromEntries(["cookies", "bookmarks", "history", "extensions"].map((k) => [k, !!arg.what?.[k]]));
     userAsked(); // macOS may ask for the browser's key
@@ -1786,23 +1929,24 @@ const RUN = {
     }
     await ses.cookies.flushStore();
     importPlaces(p.id, got);
-    let extensions = 0;
-    for (const x of got.extensions) {
-      try {
-        await addExtension(x.dir, { copy: true, enabled: x.enabled, id: x.id });
-        extensions++;
-      } catch {}
-    }
+    if (prefs.verticalTabs) layout();
+    const { extensions, failed } = await importExtensions(got.extensions);
     return {
       cookies,
       bookmarks: got.bookmarks.length,
       history: got.history.length,
       extensions,
+      failed,
       noKey: got.noKey,
       profile: p.id,
     };
   },
-  /** Quit and open again, which Full Disk Access needs before it applies. Opened the way Finder opens apps, so the new
+  async importExtensions(id) {
+    if (!chrome.scan().imports.some((p) => p.id === id)) throw new Error("no such profile");
+    const { extensions } = await chrome.read(id, { extensions: true });
+    return importExtensions(extensions, { skipInstalled: true });
+  },
+  /** Quit and open again if macOS still reports the old access. Opened the way Finder opens apps, so the new
    *  copy answers to macOS for itself whoever started this one. */
   relaunch() {
     const bundle = path.resolve(app.getPath("exe"), "..", "..", "..");
@@ -1880,25 +2024,25 @@ function openWindow() {
     show: false,
     title: "Daybreak",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
-    trafficLightPosition: { x: 14, y: 13 },
+    trafficLightPosition: trafficLightPosition(),
   });
   const ours = () =>
     new WebContentsView({ webPreferences: { preload: PRELOAD, sandbox: true, contextIsolation: true } });
   shell = ours();
   bar = ours();
-  cursor = ours();
-  cursor.setBackgroundColor("#00000000");
-  cursor.setVisible(false);
-  cursor.webContents.loadFile(path.join(UI, "cursor.html"));
   bar.setBackgroundColor("#00000000");
   shell.setBackgroundColor("#00000000");
   bar.setVisible(false);
   win.contentView.addChildView(shell);
   win.contentView.addChildView(bar);
-  win.contentView.addChildView(cursor);
-  for (const v of [shell, bar, cursor]) v.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  for (const v of [shell, bar]) v.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   loadOurs();
   win.on("resize", layout);
+  // Switching back from System Settings can leave the tab visible the entire time.
+  win.on("focus", () => {
+    const t = activeTab();
+    if (!panelOpen && t?.settings && !t.wc.isDestroyed()) t.wc.send("settings:active");
+  });
   // Closing the window keeps every Desk alive; agents go on working with nothing on screen.
   win.on("close", (e) => {
     if (!quitting) {
@@ -1921,6 +2065,7 @@ app.on("activate", () => {
 app.on("window-all-closed", () => {});
 app.whenReady().then(async () => {
   const saved = loadPrefs();
+  spaces.get(HOME).agentBlocked = !prefs.homeAgentAccess;
   if (saved?.barPos && Number.isFinite(saved.barPos.x) && Number.isFinite(saved.barPos.up)) {
     barPos = { x: saved.barPos.x, up: saved.barPos.up };
   }

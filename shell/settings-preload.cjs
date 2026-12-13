@@ -4,6 +4,9 @@ const { contextBridge, ipcRenderer } = require("electron");
 if (location.protocol === "file:" && /\/shell\/ui\/settings\.html$/.test(location.pathname)) {
   contextBridge.exposeInMainWorld("settings", {
     get: () => ipcRenderer.invoke("settings:get"),
+    onActive: (fn) => {
+      ipcRenderer.on("settings:active", () => fn());
+    },
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
     run: (name, arg) => ipcRenderer.invoke("settings:run", name, arg),
   });

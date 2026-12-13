@@ -3,6 +3,63 @@ import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import { PipeCdp } from "../src/cdp.mjs";
 import { capturePreviews, nextControl } from "../src/desks.mjs";
+import { canUseDevice, devices, loadDecisions } from "../shell/lib/permissions.cjs";
+import { fitPage, tabLayout, validTabWidth } from "../shell/lib/tab-layout.cjs";
+
+test("a blocked Desk cannot be claimed, resumed or handed back through the usual controls", () => {
+  const blocked = { agentBlocked: true, ownership: "user", locked: false };
+  for (const event of ["toggle", "claim", "resume", "handoff", "complete"]) {
+    assert.equal(nextControl(blocked, event), null);
+  }
+  assert.deepEqual(nextControl(blocked, "stop"), { ownership: "user", locked: true });
+});
+
+test("vertical tabs fit small windows without losing the preferred width", () => {
+  const prefs = { verticalTabs: true, collapsedTabs: false, tabWidth: 260 };
+  assert.equal(tabLayout(prefs, 640).left, 184);
+  assert.equal(tabLayout(prefs, 800).left, 200);
+  assert.equal(tabLayout(prefs, 1320).left, 260);
+  assert.equal(tabLayout(prefs, 1320).top, 46);
+  assert.equal(tabLayout(prefs, 1320, true).top, 81);
+  assert.equal(tabLayout({ ...prefs, collapsedTabs: true }, 640).left, 56);
+  assert.deepEqual(tabLayout({ ...prefs, verticalTabs: false }, 640), { left: 0, top: 84 });
+  for (const width of [184, 240, 360]) assert.ok(validTabWidth(width));
+  for (const width of [183, 361, 180.5, "200", NaN]) assert.ok(!validTabWidth(width));
+});
+
+test("only changed bounds or corners are sent to a native page", () => {
+  const calls = [];
+  const tab = { view: { setBounds: (b) => calls.push(b.x), setBorderRadius: (r) => calls.push(r) } };
+  const bounds = { x: 240, y: 46, width: 1080, height: 854 };
+  fitPage(tab, bounds, 0);
+  fitPage(tab, { ...bounds }, 0);
+  fitPage(tab, bounds, 12);
+  fitPage(tab, { ...bounds, x: 56, width: 1264 }, 12);
+  assert.deepEqual(calls, [240, 0, 12, 56]);
+});
+
+test("media checks follow macOS changes without overriding site decisions", () => {
+  assert.deepEqual(devices(["audio", "video"]), ["camera", "microphone"]);
+  assert.deepEqual(devices(["unknown"]), []);
+  for (const state of ["denied", "restricted", "unknown"]) assert.equal(canUseDevice("allow", state), false);
+  assert.equal(canUseDevice("allow", "granted"), true);
+  assert.equal(canUseDevice("block", "granted"), false);
+  assert.equal(canUseDevice(undefined, "not-determined"), true);
+});
+
+test("old combined device grants need consent again and blocks stay blocked", () => {
+  const perms = new Map();
+  loadDecisions(perms, [
+    ["Default https://test.example media", "allow"],
+    ["Work https://test.example media", "block"],
+    ["Default https://test.example notifications", "block"],
+  ]);
+  assert.deepEqual([...perms], [
+    ["Work https://test.example camera", "block"],
+    ["Work https://test.example microphone", "block"],
+    ["Default https://test.example notifications", "block"],
+  ]);
+});
 
 test("late CDP replies cannot consume another request after timeout", async () => {
   const read = new PassThrough();

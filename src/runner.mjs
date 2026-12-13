@@ -147,7 +147,8 @@ const hostApi = globalThis.daybreakHost = {
     // Pages are never raised, and upstream's "stop hiding console traffic" is already true in a stock browser.
     if (m.method === "Page.bringToFront" || m.method === "hostAutomated.disable") return reply({ result: {} });
     if (m.method === "Input.dispatchMouseEvent" && m.params?.type === "mousePressed") {
-      call("cursor", current, { press: true }).catch(() => {});
+      const { x, y } = m.params;
+      call("cursor", current, { x, y, press: true }).catch(() => {});
     }
     process.send({ ch: 1, m });
   },

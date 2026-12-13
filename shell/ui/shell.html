@@ -3,17 +3,80 @@
   <head>
     <meta charset="utf-8">
     <title>Daybreak</title>
+    <link rel="stylesheet" href="agent-light.css">
     <link rel="stylesheet" href="shell.css">
+    <link rel="stylesheet" href="vertical-tabs.css">
   </head>
   <body>
     <div id="strip">
-      <div id="tabs" role="tablist"></div>
-      <button class="icon" id="newTab" data-t-title="newTabTip" data-t-aria="newTabAria">
-        <svg viewBox="0 0 20 20"><path d="M10 4.25v11.5M4.25 10h11.5" /></svg>
+      <button class="icon" id="railToggle" aria-controls="tabs">
+        <svg viewBox="0 0 20 20">
+          <rect x="2.25" y="3" width="15.5" height="14" rx="3.25" />
+          <path d="M7.5 3.5v13" />
+          <path class="fold" d="m13.75 7.6-2.4 2.4 2.4 2.4" />
+        </svg>
       </button>
+      <button
+        id="searchTabs"
+        class="icon"
+        data-t-title="searchTabs"
+        data-t-aria="searchTabs"
+        popovertarget="tabPicker"
+        aria-haspopup="dialog"
+      >
+        <svg viewBox="0 0 20 20">
+          <circle cx="8.6" cy="8.6" r="5.6" />
+          <path d="m13 13 4.2 4.2" />
+        </svg>
+      </button>
+      <div id="tabPicker" popover role="dialog" data-t-aria="searchTabs">
+        <input
+          id="tabQuery"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="tabResults"
+          autocomplete="off"
+          spellcheck="false"
+          data-t-ph="searchTabHint"
+          data-t-aria="searchTabs"
+          autofocus
+        >
+        <div id="tabResults" role="listbox" data-t-aria="searchTabs"></div>
+        <p id="noTabs" role="status" data-t="noMatchingTabs" hidden></p>
+      </div>
+      <div id="tabRail">
+        <div id="tabs" role="tablist"></div>
+        <button
+          class="icon"
+          id="newTab"
+          data-t-title="newTabTip"
+          data-t-aria="newTabAria"
+        >
+          <svg viewBox="0 0 20 20"><path d="M10 4.25v11.5M4.25 10h11.5" /></svg>
+          <span data-t="mNewTab"></span><kbd aria-hidden="true">⌘T</kbd>
+        </button>
+        <div
+          id="railGrip"
+          role="separator"
+          aria-orientation="vertical"
+          tabindex="0"
+          data-t-aria="resizeTabs"
+        >
+        </div>
+      </div>
       <span class="grow"></span>
       <button id="chip" hidden></button>
       <button id="spaceBtn" data-t-title="spacesTip" data-t-aria="spaces">
+        <span id="deskMark" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <g class="sun">
+              <path d="M6.75 15a5.25 5.25 0 0 1 10.5 0" />
+              <path d="M12 3.75v2.5M4.2 7.2 6 9m13.8-1.8L18 9" />
+            </g>
+            <path d="M2 15h20M6 19h12" />
+          </svg>
+        </span>
+        <span id="deskLabel"></span>
         <svg viewBox="0 0 20 20">
           <rect x="3.6" y="3.6" width="5.4" height="5.4" rx="1.7" />
           <rect x="11" y="3.6" width="5.4" height="5.4" rx="1.7" />
@@ -89,6 +152,15 @@
       <button id="who" class="avatar" data-t-aria="menuTip"></button>
       <i id="progress"></i>
     </div>
+    <nav id="bookmarkBar" hidden data-t-aria="bookmarks">
+      <div id="bookmarkItems"></div>
+      <button id="allBookmarks" aria-haspopup="menu">
+        <svg viewBox="0 0 20 20">
+          <path d="M2 5a1 1 0 0 1 1-1h5l2.2 2H17a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" />
+        </svg>
+        <span data-t="allBookmarks"></span>
+      </button>
+    </nav>
     <div id="frame"></div>
 
     <div id="panel" hidden>
@@ -175,6 +247,8 @@
       </div>
     </div>
     <script src="strings.js"></script>
+    <script src="tab-search.js"></script>
+    <script src="tab-motion.js"></script>
     <script src="shell.js"></script>
   </body>
 </html>

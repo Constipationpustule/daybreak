@@ -527,6 +527,13 @@ test("each profile keeps its own logins, and Desks in one profile share them", {
     `(()=>{const c=[...document.querySelectorAll('.card')].find(c=>c.querySelector('.name')?.textContent==='work a'); return c.querySelector('.sub').textContent+'|'+c.querySelectorAll('.mtab').length})()`,
   );
   assert.equal(card, "Work|2");
+  const privateCard = await evalIn(u, "state.panel.cards.find(c => c.profile.private)");
+  assert.equal(privateCard.state, "agent");
+  assert.equal(privateCard.tabCount, 1);
+  assert.doesNotMatch(JSON.stringify(privateCard), /secret|127\.0\.0\.1|logged out/);
+  assert.equal(privateCard.shot, null);
+  const secret = [...state.spaces.values()].find((s) => s.profileId === "Private");
+  assert.equal(state.thumbs.has(secret.id), false, "no background capture of the private Desk");
   assert.equal(
     await evalIn(u, `[...document.querySelectorAll('#filters .seg span')].map(c=>c.textContent).join('|')`),
     "All|Working|Needs you|Done",

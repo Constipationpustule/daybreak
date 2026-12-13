@@ -25,39 +25,32 @@ const fromChrome = (t) => {
   return n > 0 ? Math.round(n / 1000 - 11644473600000) : 0;
 };
 
-/** Every profile of every browser found here: { id, browser, name, email }. */
-function found() {
-  const out = [];
+/** Discover available profiles and denied browsers from the same read. A missing file isn't a permissions error. */
+function scan() {
+  const imports = [], importsBlocked = [];
   for (const b of BROWSERS) {
     const root = path.join(SUPPORT(), b.dir);
-    const info = readJsonFile(path.join(root, "Local State"))?.profile?.info_cache;
-    for (const [dir, p] of Object.entries(info || {})) {
-      if (!/^[\w -]+$/.test(dir) || !fs.existsSync(path.join(root, dir))) continue;
-      out.push({
-        id: `${b.name}/${dir}`,
-        browser: b.name,
-        name: String(p?.name || dir),
-        email: String(p?.user_name || ""),
-      });
+    try {
+      const data = fs.readFileSync(path.join(root, "Local State"), "utf8");
+      const info = JSON.parse(data.replace(/^\uFEFF/, ""))?.profile?.info_cache;
+      for (const [dir, p] of Object.entries(info || {})) {
+        if (!/^[\w -]+$/.test(dir) || !fs.statSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory()) {
+          continue;
+        }
+        imports.push({
+          id: `${b.name}/${dir}`,
+          browser: b.name,
+          name: String(p?.name || dir),
+          email: String(p?.user_name || ""),
+        });
+      }
+    } catch (e) {
+      if (e.code === "EPERM" || e.code === "EACCES") importsBlocked.push(b.name);
     }
   }
-  return out;
+  return { imports, importsBlocked };
 }
-/** Browsers whose data is here but that macOS will not let us read (their data is protected): until the user gives
- *  Daybreak Full Disk Access, their profiles cannot be listed. */
-function blocked() {
-  return BROWSERS.filter((b) => {
-    const file = path.join(SUPPORT(), b.dir, "Local State");
-    try {
-      fs.accessSync(file, fs.constants.R_OK);
-      fs.closeSync(fs.openSync(file, "r"));
-      return false;
-    } catch (e) {
-      return e.code === "EPERM" || e.code === "EACCES";
-    }
-  }).map((b) => b.name);
-}
-/** The browser and folder of a profile from found(), or null. */
+/** The browser and folder of a profile from scan(), or null. */
 function locate(id) {
   const [name, dir] = String(id).split("/");
   const b = BROWSERS.find((x) => x.name === name);
@@ -163,7 +156,8 @@ function cookiesOf(folder, password) {
 
 /** Compares two extension versions ("1.10.2" > "1.9"). */
 const newer = (a, b) => {
-  const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  // Chrome appends a revision to the version directory, e.g. 1.10.2_0.
+  const x = a.split(/[._]/).map(Number), y = b.split(/[._]/).map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
     if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
   }
@@ -212,4 +206,4 @@ async function read(id, what) {
   return out;
 }
 
-module.exports = { found, blocked, read };
+module.exports = { scan, read };

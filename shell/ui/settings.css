@@ -609,6 +609,25 @@ button.avatar:hover {
   font-size: 12px;
   font-weight: 520;
 }
+.access {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mut);
+}
+.access::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.access.granted::before {
+  background: #2eae67;
+}
+.access.denied::before, .access.restricted::before {
+  background: #e08a00;
+}
 .addp {
   display: flex;
   gap: 8px;
@@ -896,10 +915,11 @@ html.still * {
 }
 .ilocked {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin: 14px 18px 0;
+  margin: 14px 18px;
   padding: 12px 14px;
   border-radius: 12px;
   background: color-mix(in srgb, #e08a00 9%, var(--card));
@@ -916,8 +936,9 @@ html.still * {
   font-size: 12px;
   line-height: 1.5;
 }
-.ilocked .btn {
-  flex: none;
+.ilocked .ctl {
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 .route .avatar {
   width: 24px;
@@ -926,4 +947,63 @@ html.still * {
 }
 .row + .empty, .row + .list {
   border-top: 1px solid var(--line);
+}
+.ext-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ext-source .sel {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.ext-source select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.ext-source + small {
+  color: var(--mut);
+}
+@media (max-width: 735px) {
+  body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  aside {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px;
+    padding: 12px 18px 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  aside h1 {
+    margin: 0;
+    font-size: 19px;
+    align-self: center;
+  }
+  nav {
+    grid-column: 1 / -1;
+    display: flex;
+    overflow: auto;
+    scrollbar-width: none;
+  }
+  nav button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .row:not(.stack) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .row:not(.stack) .lbl {
+    flex: 1 1 140px;
+  }
+  .ctl {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .ipick .sel select {
+    max-width: 100%;
+  }
 }

@@ -2,18 +2,18 @@
 <html>
   <head>
     <meta charset="utf-8">
-    <title>cursor</title>
+    <title>Daybreak</title>
+    <link rel="stylesheet" href="agent-light.css">
     <link rel="stylesheet" href="cursor.css">
   </head>
-  <body>
-    <div id="me">
-      <i id="ring"></i>
-      <!-- The pointer from the app's icon and the agent's mark, at cursor size: a halo, then the dart itself. -->
+  <body hidden>
+    <div id="wash"><div class="agent-light"></div></div>
+    <div id="me" hidden>
+      <i id="trail"></i>
       <svg viewBox="0 0 24 24" id="arrow">
-        <path class="halo" d="M3 3l17.2 6.6-7.2 2.7-2.6 7.2z" />
-        <path class="dart" d="M3 3l17.2 6.6-7.2 2.7-2.6 7.2z" />
+        <path d="M3 3l17.2 6.6-7.2 2.7-2.6 7.2z" />
       </svg>
-      <span id="label">Agent</span>
+      <span id="label"></span>
     </div>
     <script src="cursor.js"></script>
   </body>

@@ -1,0 +1,496 @@
+/* In the horizontal layout the tab list and the + button remain children of the title bar. */
+#tabRail {
+  display: contents;
+}
+#railToggle, #railGrip, #searchTabs {
+  display: none;
+}
+#deskMark, #deskLabel, #newTab :is(span, kbd) {
+  display: none;
+}
+body.vertical {
+  --rail-head: max(108px, var(--rail));
+  --rail-bg: light-dark(#f1f4f9, #1a1d24);
+  --rail-ink: light-dark(#1e2535, #f0f3fb);
+  --rail-muted: light-dark(#556177, #b3bdcf);
+  --rail-active: light-dark(#fff, #323846);
+  --rail-accent: light-dark(#345fea, #91b2ff);
+  --rail-hover: light-dark(#4559880e, #ffffff10);
+  --rail-rule: light-dark(#28385c17, #ffffff16);
+  display: grid;
+  grid-template-columns: var(--rail-head) minmax(0, 1fr) auto;
+  grid-template-rows: var(--toolbar-height) 1fr;
+}
+body.vertical.private {
+  --rail-bg: #24252a;
+  --rail-active: #3c3d44;
+  --rail-ink: #eeedf2;
+  --rail-muted: #bcbcc7;
+  --rail-accent: #c7bfdc;
+  --rail-hover: #ffffff10;
+  --rail-rule: #ffffff19;
+}
+body.vertical #strip {
+  grid-area: 1 / 3;
+  padding: 0;
+  height: 100%;
+}
+.vertical #strip::before {
+  content: "";
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: var(--rail-head);
+  height: var(--toolbar-height);
+  background: var(--rail-bg);
+  box-shadow: inset -1px 0 var(--rail-rule);
+  -webkit-app-region: drag;
+}
+.vertical.collapsed #strip::before {
+  background: var(--bg);
+  box-shadow: inset 0 -1px var(--line);
+}
+.vertical #toolbar {
+  grid-area: 1 / 2;
+  height: 100%;
+  min-width: 0;
+  padding: 0 12px 0 6px;
+  box-shadow: inset 0 -1px var(--line);
+}
+.vertical #address {
+  min-width: 0;
+  height: 34px;
+  margin-left: 7px;
+  padding-left: 5px;
+  border-radius: 11px;
+  background: light-dark(#f4f5f8, #282b32);
+  box-shadow: inset 0 0 0 1px var(--rail-rule);
+}
+.vertical:not(.private) :is(#toolbar, #strip, #bookmarkBar) {
+  --bg: light-dark(#fff, #13151a);
+  --fg: var(--rail-ink);
+  color: var(--fg);
+}
+.vertical #toolbar:has(~ #bookmarkBar:not([hidden])),
+.vertical.collapsed:has(#bookmarkBar:not([hidden])) #strip::before {
+  box-shadow: none;
+}
+.vertical #toolbar > .icon {
+  border-radius: 9px;
+  color: var(--rail-muted);
+}
+.vertical #toolbar > .icon:disabled {
+  opacity: 0.45;
+}
+.vertical .site {
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  color: var(--rail-muted);
+}
+.vertical #pretty {
+  left: 36px;
+  right: 36px;
+}
+.vertical #address:hover:not(:focus-within) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rail-muted) 30%, transparent);
+}
+.vertical #address:focus-within {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--rail-accent), 0 0 0 3px color-mix(in srgb, var(--rail-accent) 10%, transparent);
+}
+.vertical #chip {
+  display: none;
+}
+
+/* The bookmark row begins at the page edge even when the traffic lights take more room. */
+#bookmarkBar {
+  position: fixed;
+  z-index: 1;
+  inset: var(--toolbar-height) 0 auto var(--rail);
+  height: calc(var(--page-top) - var(--toolbar-height));
+  padding: 0 8px 6px 6px;
+  background: var(--bg);
+  box-shadow: inset 0 -1px var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+#bookmarkItems {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  overflow: hidden;
+}
+#bookmarkBar button {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex: none;
+  max-width: min(184px, 100%);
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+#bookmarkBar button:hover {
+  background: var(--fill);
+}
+#bookmarkItems button span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#allBookmarks::before {
+  content: "";
+  width: 1px;
+  height: 15px;
+  margin-right: 8px;
+  background: var(--rail-rule);
+}
+#allBookmarks svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* The Desk, tabs and new-tab action share a single icon column, even when folded. */
+.vertical :is(#railToggle, #spaceBtn, #searchTabs) {
+  position: fixed;
+  z-index: 2;
+  top: 9px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--rail-muted);
+  background: transparent;
+}
+.vertical #railToggle {
+  left: calc(var(--rail) - 40px);
+}
+.vertical #railToggle svg, .vertical #searchTabs svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.65;
+}
+#railToggle .fold {
+  transform-origin: 12.55px 10px;
+  transition: transform 180ms var(--out);
+}
+.vertical #searchTabs {
+  left: calc(var(--rail) - 72px);
+}
+.vertical:not(.collapsed) #spaceBtn {
+  top: var(--toolbar-height);
+  left: 12px;
+  height: 34px;
+  width: calc(var(--rail) - 24px);
+  grid-template-columns: 16px minmax(0, 1fr) 18px;
+  padding: 0 8px;
+  gap: 10px;
+  text-align: left;
+}
+.vertical:not(.collapsed) #spaceBtn:active {
+  transform: scale(0.98);
+}
+.vertical:not(.collapsed) #deskMark {
+  display: grid;
+  place-content: center;
+  color: var(--rail-accent);
+}
+.vertical #deskMark svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+.vertical.private #deskMark svg {
+  display: none;
+}
+.vertical.private #deskMark::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: url("private.svg") center / contain no-repeat;
+}
+.vertical:not(.collapsed) #deskLabel {
+  display: block;
+  justify-self: stretch;
+  min-width: 0;
+  color: var(--rail-ink);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#deskMark .sun {
+  transition: transform 220ms var(--out);
+}
+#spaceBtn:hover .sun {
+  transform: translateY(-1.5px);
+}
+.vertical.collapsed :is(#railToggle, #spaceBtn, #searchTabs) {
+  left: 14px;
+}
+.vertical.collapsed #railToggle {
+  top: calc(var(--toolbar-height) + 9px);
+}
+.vertical.collapsed #railToggle .fold {
+  transform: scaleX(-1);
+}
+.vertical.collapsed #spaceBtn {
+  top: calc(var(--toolbar-height) + 47px);
+}
+.vertical.collapsed #searchTabs {
+  top: calc(var(--toolbar-height) + 77px);
+}
+.vertical .tab:hover,
+.vertical :is(#railToggle, #spaceBtn, #searchTabs, #newTab):hover,
+.vertical #searchTabs:has(+ :popover-open) {
+  color: var(--rail-ink);
+  background: var(--rail-hover);
+}
+
+.vertical #tabRail {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: var(--toolbar-height) auto 0 0;
+  width: var(--rail);
+  padding: 35px 12px 12px;
+  background: var(--rail-bg);
+  box-shadow: inset -1px 0 var(--rail-rule);
+  -webkit-app-region: no-drag;
+}
+.vertical.collapsed #tabRail {
+  /* This edge meets a native web view. A rounded cutout would expose the window backing. */
+  padding-top: 113px;
+  border-radius: 0;
+}
+.vertical #tabRail::before {
+  content: "";
+  flex: none;
+  height: 1px;
+  margin-bottom: 8px;
+  background: var(--rail-rule);
+}
+.vertical #tabs {
+  flex: 0 1 auto;
+  min-height: 0;
+  height: auto;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  flex-direction: column;
+  gap: 2px;
+  isolation: isolate;
+}
+.vertical .tab {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 34px;
+  height: 34px;
+  padding: 0 5px 0 8px;
+  gap: 10px;
+  border-radius: 9px;
+  color: var(--rail-muted);
+}
+.vertical .tab .title {
+  font-size: 13px;
+  font-weight: 450;
+}
+.vertical .tab.on .title {
+  font-weight: 550;
+}
+.vertical :is(.tab, #tabResults) .dot {
+  border-radius: 5px;
+  font: 600 10px/1 system-ui, sans-serif;
+  background: light-dark(hsl(var(--h) 38% 90%), hsl(var(--h) 22% 33%));
+  color: light-dark(hsl(var(--h) 53% 31%), hsl(var(--h) 55% 86%));
+}
+.vertical :is(.tab, #tabResults) .dot.plain {
+  background: none;
+  color: var(--rail-ink);
+}
+.vertical .dot.plain .burst {
+  width: 16px;
+  height: 16px;
+}
+.vertical .tab.on, .vertical .tab.dragging {
+  color: var(--rail-ink);
+  background: var(--rail-active);
+  box-shadow: inset 0 0 0 1px var(--rail-rule), 0 1px 2px #13244a0b;
+}
+.vertical .tab.on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 14px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--rail-accent);
+  pointer-events: none;
+}
+.vertical .tab .x {
+  color: var(--rail-muted);
+  border-radius: 6px;
+}
+.vertical .tab.on .x {
+  opacity: 0.75;
+}
+.vertical .tab:hover .x {
+  opacity: 1;
+}
+.vertical .tab .x:hover {
+  background: var(--rail-rule);
+}
+.vertical #newTab {
+  flex: 0 0 32px;
+  width: 100%;
+  margin-top: 5px;
+  border-radius: 9px;
+  color: var(--rail-muted);
+}
+.vertical:not(.collapsed) #newTab {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 9px 0 8px;
+  font-size: 13px;
+}
+.vertical:not(.collapsed) #newTab :is(span, kbd) {
+  display: inline;
+}
+.vertical #newTab kbd {
+  margin-left: auto;
+  font: 11px system-ui, sans-serif;
+  color: var(--rail-muted);
+}
+.vertical #newTab svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+  transition: color 140ms, transform 200ms var(--out);
+}
+.vertical #newTab:hover svg {
+  color: var(--rail-accent);
+  transform: scale(1.12);
+}
+.vertical #newTab:active {
+  transform: scale(0.975);
+}
+.vertical.collapsed .tab {
+  justify-content: center;
+  padding: 0;
+}
+.vertical.collapsed .tab :is(.title, .snd, .x) {
+  display: none;
+}
+.vertical.collapsed .tab:has(.snd:not([hidden]))::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: var(--blue);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.vertical:not(.collapsed) #railGrip {
+  display: block;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+#railGrip:is(:hover, :focus-visible, .sizing)::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2px;
+  background: var(--blue);
+  opacity: 0.66;
+}
+
+/* Search stays within the current Desk, including private Desks. */
+#tabPicker {
+  position: fixed;
+  inset: var(--toolbar-height) auto auto 12px;
+  width: 330px;
+  margin: 0;
+  padding: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: var(--float);
+  color: var(--fg);
+  -webkit-app-region: no-drag;
+}
+#tabPicker:popover-open {
+  animation: drop 0.16s var(--out);
+}
+.collapsed #tabPicker {
+  inset: calc(var(--toolbar-height) + 70px) auto auto calc(var(--rail) + 6px);
+}
+#tabQuery {
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--fill);
+  color: inherit;
+  font: inherit;
+}
+#tabQuery:focus {
+  border-color: color-mix(in srgb, var(--mut) 52%, transparent);
+}
+#tabResults {
+  max-height: min(380px, 100vh - 195px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#tabResults:not(:empty) {
+  margin-top: 6px;
+}
+#tabResults .sug {
+  cursor: pointer;
+  border-radius: 8px;
+}
+#tabResults .sug.on {
+  color: var(--rail-ink);
+  background: var(--rail-bg);
+  box-shadow: inset 3px 0 var(--rail-accent);
+}
+#tabResults .st {
+  max-width: 65%;
+}
+#noTabs {
+  text-align: center;
+  color: var(--mut);
+}
+.vertical #omni, .vertical #ask {
+  min-width: min(320px, 100vw - var(--rail-head) - 132px);
+  max-width: calc(100vw - var(--rail-head) - 132px);
+}
+@media (max-width: 1080px) {
+  .vertical #toolbar:has(#find:not([hidden])) #address:has(#ask[hidden]),
+  .vertical #toolbar:has(#ask:not([hidden])) #find {
+    display: none;
+  }
+  .vertical #find {
+    min-width: 0;
+    flex: 1;
+  }
+  .vertical #findQ {
+    min-width: 0;
+    flex: 1;
+  }
+}
+@media (max-width: 840px) {
+  .vertical #address {
+    margin: 0 2px;
+  }
+}

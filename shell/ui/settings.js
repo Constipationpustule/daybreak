@@ -58,11 +58,11 @@ async function set(key, value) {
 }
 async function run(name, arg) {
   try {
-    const r = await api.run(name, arg);
-    S = r;
+    const { result, ...next } = await api.run(name, arg);
+    S = next;
     render();
-    if (r.result?.error) toast(r.result.error, true);
-    return r.result;
+    if (result?.error) toast(result.error, true);
+    return result;
   } catch (e) {
     toast(String(e.message || e), true);
   }
@@ -146,12 +146,35 @@ const WHAT = [
   ["history", "iHistory", "iHistoryNote"],
   ["extensions", "iExtensions", "iExtensionsNote"],
 ];
+const recheck = () => btn(t("sRecheck"), () => refresh(true), "recheck");
+function permissionName({ permission, profile, value }) {
+  const status = S.systemMedia?.[permission];
+  const labels = [t("sPermName", permission)];
+  if (S.profiles.length > 1) labels.push(S.profiles.find((p) => p.id === profile)?.name || profile);
+  if (value === "allow" && status && status !== "granted") labels.push("macOS · " + t("sAccess", status));
+  return labels.join(" · ");
+}
+function mediaCard() {
+  if (!S.systemMedia) return [];
+  return [[
+    row(t("sSystemMedia"), t("sSystemMediaNote"), recheck()),
+    ...Object.entries(S.systemMedia).map(([kind, status]) =>
+      row(
+        t("sPermName", kind),
+        "",
+        h("span", { class: "tag access " + status, text: t("sAccess", status) }),
+        btn(t("sImportGrant"), () => run("openMediaAccess", kind)),
+      )
+    ),
+  ]];
+}
 /** Moving in from another browser, read as one sentence: from this profile, into that one, bringing these. */
 function importCard() {
   const head = h(
     "div",
     { class: "head", "data-find": (t("sImport") + " " + t("sImportNote") + " chrome edge brave arc").toLowerCase() },
     h("div", { class: "lbl" }, h("b", { text: t("sImport") }), h("small", { text: t("sImportNote") })),
+    recheck(),
   );
   const locked = S.importsBlocked.length > 0 &&
     h(
@@ -171,7 +194,10 @@ function importCard() {
       ),
     );
   if (!S.imports.length) return [head, locked || h("div", { class: "empty", text: t("sImportNone") })];
-  if (!S.imports.some((p) => p.id === imp.from)) imp.from = S.imports[0].id;
+  if (!S.imports.some((p) => p.id === imp.from)) {
+    imp.from = S.imports[0].id;
+    imp.done = null;
+  }
   const src = S.imports.find((p) => p.id === imp.from);
   if (imp.into !== "new" && !S.profiles.some((p) => p.id === imp.into)) imp.into = "new";
   const into = imp.into === "new" ? src.name : S.profiles.find((p) => p.id === imp.into).name;
@@ -256,7 +282,10 @@ function importCard() {
       "div",
       { class: "idone" + (done.noKey ? " warn" : "") },
       h("b", { text: t("sImportDone", into) }),
-      h("small", { text: t("sImported", done) + (done.noKey ? " " + t("sImportNoKey") : "") }),
+      h("small", {
+        text: t("sImported", done) + (done.noKey ? " " + t("sImportNoKey") : "") +
+          (done.failed ? t("sExtPartial", done.failed) : ""),
+      }),
       btn(t("sImportOpen", into), () => run("newDesk", done.profile)),
     ),
     h(
@@ -276,9 +305,48 @@ function importCard() {
   ];
 }
 const BROWSER_COLOR = { Chrome: "#1a73e8", Edge: "#0c8484", Brave: "#fb542b", Arc: "#e5484d", Chromium: "#4a7bd0" };
+const extensionImport = { source: "", busy: false, result: null };
+function extensionSource() {
+  const ext = extensionImport;
+  if (!S.imports.some((p) => p.id === ext.source)) {
+    ext.source = S.imports[0]?.id || "";
+    ext.result = null;
+  }
+  if (!ext.source) {
+    const blocked = S.importsBlocked;
+    return row(
+      t("sExtImport"),
+      blocked.length ? t("sImportLocked", blocked.join(", ")) : t("sImportNone"),
+      blocked.length > 0 && btn(t("sImportGrant"), () => run("openDiskAccess")),
+      recheck(),
+    );
+  }
+  const pick = select(ext.source, S.imports.map((p) => [p.id, p.browser + " · " + p.name]), (v) => {
+    ext.source = v;
+    ext.result = null;
+    render();
+  }, t("sExtImport"));
+  const start = btn(t(ext.busy ? "sImporting" : "sExtImportBtn"), async () => {
+    if (imp.busy) return;
+    imp.busy = ext.busy = true;
+    ext.result = null;
+    render();
+    ext.result = await run("importExtensions", ext.source);
+    imp.busy = ext.busy = false;
+    render();
+  }, "primary");
+  start.disabled = pick.querySelector("select").disabled = imp.busy;
+  return stack(
+    t("sExtImport"),
+    t("sExtImportNote"),
+    h("div", { class: "ext-source" }, pick, start),
+    ext.result && h("small", { role: "status", text: t("sExtResult", ext.result) }),
+  );
+}
 /** The extensions that are here, each with a switch, its options and a way to remove it. */
 function extensionCard() {
   return [
+    extensionSource(),
     row(t("sExtAdd"), t("sExtNote"), btn(t("sExtLoad"), () => run("loadExtension"))),
     S.extensions.length
       ? h(
@@ -320,7 +388,6 @@ let copied = 0;
 function sections() {
   const P = S.prefs;
   const multi = S.profiles.length > 1;
-  const pname = (id) => S.profiles.find((p) => p.id === id)?.name || id;
   const langs = [["system", t("sSystemLang", S.systemLangName)], ...Object.entries(I18N.NAMES)];
   const idle = [[0, t("sNever")], [10, t("sMinutes", 10)], [30, t("sMinutes", 30)], [60, t("sHour")], [
     120,
@@ -401,6 +468,11 @@ function sections() {
             ),
           ),
         ),
+        row(
+          t("sTabPosition"),
+          t("sTabPositionNote"),
+          radios(P.verticalTabs, [[false, t("sHorizontal")], [true, t("sVertical")]], (v) => set("verticalTabs", v)),
+        ),
         row(t("sMotion"), t("sMotionNote"), toggle(P.still, (v) => set("still", v), t("sMotion"))),
         row(
           t("sBar"),
@@ -431,7 +503,7 @@ function sections() {
     {
       id: "privacy",
       title: t("sPrivacy"),
-      cards: [[
+      cards: [...mediaCard(), [
         stack(
           t("sClearData"),
           t("sClearDataNote") + " " + t("sCookieNote"),
@@ -473,7 +545,7 @@ function sections() {
           "div",
           { class: "head", "data-find": (t("sPerms") + " " + t("sPermsNote")).toLowerCase() },
           h("div", { class: "lbl" }, h("b", { text: t("sPerms") }), h("small", { text: t("sPermsNote") })),
-          S.perms.length && btn(t("sForgetAll"), () => run("forgetAllPerms")),
+          !!S.perms.length && btn(t("sForgetAll"), () => run("forgetAllPerms")),
         ),
         S.perms.length
           ? h(
@@ -491,7 +563,7 @@ function sections() {
                   "div",
                   { class: "what" },
                   h("b", { text: site(p.origin) }),
-                  h("small", { text: t("sPermName", p.permission) + (multi ? " · " + pname(p.profile) : "") }),
+                  h("small", { text: permissionName(p) }),
                 ),
                 h(
                   "div",
@@ -608,6 +680,18 @@ function sections() {
       id: "agents",
       title: t("sAgents"),
       cards: [[
+        row(t("sDeskAccess"), t("sDeskAccessNote"), recheck()),
+        ...S.agents.desks.map((desk) => {
+          const control = toggle(
+            desk.allowed,
+            (allowed) => run("setDeskAccess", { key: desk.key, allowed }),
+            t("sAllowAgent", desk.name),
+          );
+          control.dataset.desk = desk.key;
+          const note = !desk.allowed ? t("sUserOnly") : desk.working ? t("agentInControl") : t("sAgentAllowed");
+          return row(desk.name, desk.profile + " · " + note, control);
+        }),
+      ], [
         row(
           t("sIdle"),
           t("sIdleNote"),
@@ -814,20 +898,29 @@ addEventListener("keydown", (e) => {
     $("#q").select();
   }
 });
-async function refresh() {
+async function refresh(manual = false) {
+  if (imp.busy) return;
+  const previous = S;
   try {
-    S = await api.get();
-    render();
+    const next = await api.get();
+    if (S !== previous || imp.busy) return;
+    // Leave an edit or a selection alone when switching back without any changes.
+    if (JSON.stringify(next) !== JSON.stringify(S)) {
+      S = next;
+      render();
+    }
+    if (manual) toast(t("sRechecked"));
   } catch (e) {
     toast(String(e.message || e), true);
   }
 }
-// Things change elsewhere too (a site asks, a profile is added in the overview): look again whenever the page is shown.
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && S) refresh();
-});
-if (api) refresh();
-else {
+if (api) {
+  api.onActive(() => refresh());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refresh();
+  });
+  refresh();
+} else {
   t = I18N.make(navigator.language);
   I18N.apply(t, document);
   document.body.replaceChildren(h("div", { id: "off", text: t("sOpenFromMenu") }));

@@ -87,6 +87,25 @@ function attach(profile, ses) {
 }
 const loadEverywhere = (x) => Promise.all([...sessions].map((s) => loadOne(x, s)));
 
+/** A standalone extension import leaves existing versions and the user's enable switches alone. */
+async function importExtensions(entries, { skipInstalled = false } = {}) {
+  let extensions = 0, skipped = 0, failed = 0;
+  for (const x of entries) {
+    if (skipInstalled && list.some((e) => e.id === x.id)) {
+      skipped++;
+      continue;
+    }
+    try {
+      await addExtension(x.dir, { copy: true, enabled: x.enabled, id: x.id });
+      if (x.enabled && errors.has(x.id)) failed++;
+      else extensions++;
+    } catch {
+      failed++;
+    }
+  }
+  return { extensions, skipped, failed };
+}
+
 /** Adds an extension from `dir`. `copy` keeps a copy of our own (an import); otherwise the folder is used in place. */
 async function addExtension(dir, { copy = false, enabled = true, id } = {}) {
   const info = describe(dir);
@@ -126,6 +145,8 @@ function removeExtension(id) {
   save();
   ui.push();
 }
+const enabledExtensionCount = () => list.reduce((n, x) => n + Number(x.enabled), 0);
+
 /** The address of an extension's own page, `kind` "popup" or "options", once it is loaded. */
 const pageOf = (id, kind) => {
   const x = list.find((e) => e.id === id), eid = loadedIds.get(id);
@@ -149,9 +170,11 @@ const extensionsInfo = () =>
 module.exports = {
   loadExtensions,
   attach,
+  importExtensions,
   addExtension,
   setEnabled,
   removeExtension,
   pageOf,
   extensionsInfo,
+  enabledExtensionCount,
 };

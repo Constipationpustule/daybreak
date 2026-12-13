@@ -130,6 +130,9 @@ input:focus, input:focus-visible {
   background: var(--fill-2);
   border-radius: 50%;
 }
+body:not(.vertical) .dot.plain .burst {
+  display: none;
+}
 .fav {
   position: relative;
   flex: none;
@@ -521,29 +524,20 @@ body:not(.loading) #progress::after {
 /* ---- the edge around an agent's page ---- */
 #frame {
   position: fixed;
-  inset: 84px 0 0 0;
+  inset: var(--page-top, 84px) 0 0 var(--rail, 0px);
+  border-radius: calc(var(--page-r, 12px) + 4px);
   overflow: hidden;
   background: var(--bg);
 }
-/* The page sits 4px inside this. The edge is only ever a ring (masked to the 4px the page leaves), so a page that has
-   not drawn yet shows the plain background, never a slab of colour. */
-@property --turn {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
+/* Keep the handoff ring in the four pixels outside the page. */
 #frame::before {
   content: "";
   position: absolute;
   inset: 0;
-  padding: 4px;
+  box-sizing: border-box;
+  border: 4px solid var(--edge-you);
   border-radius: inherit;
   opacity: 0;
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
   transition: opacity 0.4s;
 }
 @keyframes spin {
@@ -997,22 +991,19 @@ body:not(.loading) #progress::after {
 .card:focus-visible .thumb {
   box-shadow: var(--focus);
 }
-/* The agent's Desk glows blue at its edges, like the real thing. */
-.thumb::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 3;
+/* The thumbnail has the same light as the full-size Desk. */
+.thumb .agent-light {
+  display: none;
+  --depth: 10cqw;
+  inset: 1px;
   border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.3s;
+  z-index: 1;
 }
-.card.agent .thumb::after {
-  opacity: 1;
+.card.agent .agent-light {
+  display: block;
 }
-.card.wait .thumb::after {
-  opacity: 1;
+.thumb .agent-light::after {
+  display: none;
 }
 .mini {
   background: var(--bg);
@@ -1490,16 +1481,6 @@ body:not(.loading) #progress::after {
     transform: scale(0.94) translateY(6px);
   }
 }
-@keyframes tabin {
-  from {
-    max-width: 0;
-    padding-inline: 0;
-    opacity: 0;
-  }
-  to {
-    max-width: 220px;
-  }
-}
 @keyframes exit {
   to {
     opacity: 0;
@@ -1507,14 +1488,7 @@ body:not(.loading) #progress::after {
   }
 }
 .tab {
-  transition: background 0.15s, color 0.15s;
-  animation: tabin 0.22s var(--out);
-}
-.tab.leaving {
-  overflow: hidden;
-}
-#tabs.still .tab {
-  animation: none;
+  transition: background-color 140ms, color 140ms;
 }
 .tab .x,
 .icon,
@@ -1602,7 +1576,6 @@ body:not(.loading) #progress::after {
 /* ---- Desk highlights ---- */
 :root {
   --spring: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --edge: color-mix(in srgb, var(--blue) 86%, var(--bg));
   --edge-you: color-mix(in srgb, var(--amber) 78%, var(--bg));
 }
 .card:hover .thumb {
@@ -1612,12 +1585,13 @@ body:not(.loading) #progress::after {
 .card.current .thumb, .card.current:hover .thumb {
   box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--ring);
 }
-.thumb::after {
-  box-shadow:
-    inset 0 0 0 1.5px color-mix(in srgb, var(--blue) 70%, transparent),
-    inset 0 0 14px 1px color-mix(in srgb, var(--blue) 20%, transparent);
-}
 .card.wait .thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
   box-shadow:
     inset 0 0 0 1.5px color-mix(in srgb, var(--amber) 75%, transparent),
     inset 0 0 14px 1px color-mix(in srgb, var(--amber) 18%, transparent);
@@ -1939,45 +1913,16 @@ body.over #frame {
   --beam: #8db6ff;
   --expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
-/* The edge round an agent's page: light that flows. Two soft highlights of different hues travel round the ring,
-   speeding up and easing off on every lap, and the whole ring breathes a little. */
-body.agent #frame::before {
-  opacity: 1;
-  background:
-    conic-gradient(
-      from var(--turn),
-      transparent 0deg,
-      color-mix(in srgb, #7fd6ff 85%, transparent) 38deg,
-      #fff 52deg,
-      color-mix(in srgb, #7fd6ff 70%, transparent) 70deg,
-      transparent 120deg,
-      transparent 190deg,
-      color-mix(in srgb, #a98bff 80%, transparent) 232deg,
-      color-mix(in srgb, #e3dcff 90%, transparent) 248deg,
-      transparent 300deg
-    ),
-    linear-gradient(135deg, var(--edge), color-mix(in srgb, var(--edge) 70%, #6d5dfc));
-  animation: flow 3.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite, glowing 2.4s ease-in-out infinite alternate;
-}
-/* Handed over or taken: the ring turns warm and holds still, so it reads as "your turn" at a glance. */
+/* The blue wash leaves with the pointer as soon as control changes. */
 body.user #frame::before, body.wait #frame::before {
   opacity: 1;
-  background: var(--edge-you);
 }
 body.wait #frame::before {
-  animation: glowing 1.2s ease-in-out infinite alternate;
-}
-@keyframes flow {
-  to {
-    --turn: 360deg;
-  }
+  animation: glowing 1.25s ease-in-out 2 alternate;
 }
 @keyframes glowing {
-  from {
-    filter: brightness(1) saturate(1);
-  }
   to {
-    filter: brightness(1.18) saturate(1.25);
+    opacity: 0.72;
   }
 }
 /* Loading: a beam, not a block. A field in focus gets a fine blue ring. */
@@ -2046,7 +1991,7 @@ body.wait #frame::before {
     opacity: 0.22;
   }
 }
-#busy .burst .d, .card.agent .cbar .burst .d {
+#busy .burst .d, .card.agent:hover .cbar .burst .d {
   animation: tick 1.4s linear infinite;
 }
 .burst .d:nth-child(2) {
@@ -2069,38 +2014,6 @@ body.wait #frame::before {
 }
 #busy b {
   display: inline-block;
-}
-/* A working Desk: a band of light crosses its picture now and then. */
-.card.agent .view::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 42%;
-  z-index: 1;
-  pointer-events: none;
-  transform: translateX(-120%);
-  animation: scan 3.6s var(--expo) infinite;
-  background: linear-gradient(
-    100deg,
-    transparent,
-    color-mix(in srgb, var(--beam) 20%, transparent) 42%,
-    rgba(255, 255, 255, 0.2) 50%,
-    color-mix(in srgb, var(--beam) 20%, transparent) 58%,
-    transparent
-  );
-}
-@keyframes scan {
-  0% {
-    transform: translateX(-120%);
-  }
-  60%, 100% {
-    transform: translateX(360%);
-  }
-}
-.flying .view::after {
-  display: none;
 }
 /* A soft light follows the pointer over a card. */
 .card:not(.add) .thumb::before {
@@ -2135,7 +2048,7 @@ body.wait #frame::before {
   }
 }
 #attention li::before {
-  animation: ping 2.4s ease-out infinite;
+  animation: ping 1.8s ease-out 2;
 }
 #attention li {
   animation: rise 0.4s var(--expo) backwards;
@@ -2158,10 +2071,6 @@ body.board #frame {
 }
 body.board #frame::before {
   display: none;
-}
-/* The edge is one even ring: its outer corners (under the toolbar) are rounded to match the page's inner ones, as the window's own corners are at the bottom. */
-#frame {
-  border-radius: calc(var(--page-r, 12px) + 4px) calc(var(--page-r, 12px) + 4px) 0 0;
 }
 
 /* ---- bookmarks, sound, and what a site asks for ---- */
@@ -2273,35 +2182,71 @@ html.still *, html.still *::before, html.still *::after {
   transition: none !important;
 }
 
-/* ---- a private Desk: a deeper, cooler toolbar and the incognito mark, so it is never mistaken for your own ---- */
-:root {
-  --private: #5d5a72;
-}
-.incognito {
-  width: 70%;
-  height: 70%;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-body.private #strip, body.private #toolbar {
-  background: color-mix(in srgb, var(--private) 24%, var(--bg));
-  transition: background 0.35s var(--expo);
+/* The private toolbar stays distinct, even when the site and the OS use the same theme. */
+body.private :is(#strip, #toolbar) {
+  color-scheme: dark;
+  --bg: #202125;
+  --fg: #efeff1;
+  --mut: #c4c4ce;
+  --faint: #aaaab5;
+  --fill: #323338;
+  --fill-2: #3c3d44;
+  --fill-3: #53535a;
+  --soft: #2a2b30;
+  --line: #ffffff21;
+  --hair: #ffffff14;
+  --blue: #a0baff;
+  color: var(--fg);
 }
 body.private #address {
-  background: color-mix(in srgb, var(--private) 10%, var(--bg));
+  background: #151619;
+}
+body.private #address:focus-within {
+  box-shadow: inset 0 0 0 1.5px #928ba9;
 }
 body.private #chip {
-  background: color-mix(in srgb, var(--private) 22%, var(--bg));
-  color: color-mix(in srgb, var(--private) 70%, var(--fg));
+  color: #d0c9e3;
+  background: #bdb1eb13;
+}
+body.private #chip:hover {
+  background: #bdb1eb24;
+}
+body.private #who {
+  background: transparent;
+  color: #cbc8d4;
+}
+body.private #who:hover {
+  background: var(--fill);
+}
+.avatar.incognito::before, .card.private .blank::before {
+  content: "";
+  width: 70%;
+  height: 70%;
+  mask: url("private.svg") center / contain no-repeat;
+  background: currentColor;
 }
 body.private #chip::before {
-  width: 14px;
-  height: 14px;
-  border-radius: 0;
   background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 7.4h10.8M4.6 7.2l1.1-3.6h4.6l1.1 3.6'/%3E%3Ccircle cx='5.1' cy='10.7' r='1.9'/%3E%3Ccircle cx='10.9' cy='10.7' r='1.9'/%3E%3Cpath d='M7 10.4c.6-.4 1.4-.4 2 0'/%3E%3C/svg%3E")
-    center / contain no-repeat;
+}
+.card.private .thumb {
+  background: #202125;
+}
+.card.private .view {
+  background: none;
+  box-shadow: none;
+}
+.card.private .mini {
+  visibility: hidden;
+}
+.card.private .blank {
+  color: #c3bdd8;
+  background: none;
+  padding-bottom: 12%;
+}
+.card.private .blank::before {
+  width: 36px;
+  height: 36px;
+}
+.card.private .big {
+  display: none;
 }

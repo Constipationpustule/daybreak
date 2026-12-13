@@ -1,0 +1,58 @@
+/* The page and its miniature use the same travelling wash. Only the gradient moves.
+   The mask stays put so the centre of the page is clear. */
+.agent-light {
+  --depth: clamp(48px, 12vmin, 144px);
+  --light: 54 109 255;
+  --fade: #000, rgb(0 0 0 / 76%) 30%, rgb(0 0 0 / 24%) 70%, transparent;
+  position: absolute;
+  inset: 4px;
+  border-radius: 14px;
+  overflow: hidden;
+  pointer-events: none;
+  mask:
+    linear-gradient(to bottom, var(--fade)) top / 100% var(--depth) no-repeat,
+    linear-gradient(to top, var(--fade)) bottom / 100% var(--depth) no-repeat,
+    linear-gradient(to right, var(--fade)) left / var(--depth) 100% no-repeat,
+    linear-gradient(to left, var(--fade)) right / var(--depth) 100% no-repeat;
+}
+.agent-light::before, .agent-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.agent-light::before {
+  bottom: -100%;
+  background: linear-gradient(
+    rgb(var(--light) / 56%),
+    rgb(var(--light) / 46%) 15%,
+    rgb(var(--light) / 13%) 36%,
+    rgb(var(--light) / 3%) 50%,
+    rgb(var(--light) / 13%) 64%,
+    rgb(var(--light) / 46%) 85%,
+    rgb(var(--light) / 56%)
+  ) 0 0 / 100% 50%;
+  animation: tide 4.2s linear infinite;
+}
+.agent-light::after {
+  background: radial-gradient(circle, rgb(255 255 255 / 16%) 0.7px, transparent 1px) center / 8px 8px;
+}
+@keyframes tide {
+  to {
+    transform: translateY(-50%);
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .agent-light {
+    --light: 78 132 255;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-light::before {
+    animation: none;
+    background: rgb(var(--light) / 20%);
+  }
+}
+html.still .agent-light::before {
+  animation: none;
+  background: rgb(var(--light) / 20%);
+}

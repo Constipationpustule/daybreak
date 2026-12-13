@@ -11,6 +11,13 @@ const visits = {};
 const history = new Map();
 /** "profile url" -> { profile, url, title, fav, at } */
 const bookmarks = new Map();
+const bookmarkLists = new Map();
+function bookmarksFor(profile) {
+  if (!bookmarkLists.has(profile)) {
+    bookmarkLists.set(profile, [...bookmarks.values()].filter((b) => b.profile === profile).reverse());
+  }
+  return bookmarkLists.get(profile);
+}
 let saveTimer;
 
 function loadPlaces() {
@@ -94,6 +101,7 @@ function importPlaces(profile, { history: pages = [], bookmarks: marks = [] }) {
     const k = profile + " " + b.url;
     if (!bookmarks.has(k)) bookmarks.set(k, { profile, url: b.url, title: b.title, fav: "", at: b.at });
   }
+  bookmarkLists.delete(profile);
   saveHistory();
   writeJson("bookmarks.json", [...bookmarks.values()]);
 }
@@ -105,6 +113,7 @@ const markKey = (t) => {
 function toggleBookmark(t) {
   const k = markKey(t);
   if (!k) return;
+  bookmarkLists.delete(spaces.get(t.space).profile);
   if (bookmarks.has(k)) bookmarks.delete(k);
   else {
     bookmarks.set(k, {
@@ -176,6 +185,8 @@ const searchUrl = (text) => ENGINES[prefs.engine] + encodeURIComponent(text);
 /** The start page, carrying a profile's most visited sites and bookmarks in its address. */
 function newTabUrl(profile) {
   const p = profileOf(profile);
+  const options = { search: ENGINES[prefs.engine], lang: lang(), still: prefs.still };
+  if (p.private) return NEWTAB + "#" + enc({ private: true, ...options });
   const site = (u) => {
     try {
       return new URL(u).host;
@@ -185,11 +196,9 @@ function newTabUrl(profile) {
   };
   const top = Object.values(visits).filter((v) => v.profile === p.id).sort((a, b) => b.n - a.n || b.at - a.at)
     .slice(0, 12).map(({ url, title, host, fav }) => ({ url, title, host, fav }));
-  const marks = [...bookmarks.values()].filter((b) => b.profile === p.id).slice(-12).reverse()
+  const marks = bookmarksFor(p.id).slice(0, 12)
     .map(({ url, title, fav }) => ({ url, title, host: site(url), fav }));
-  const search = ENGINES[prefs.engine], still = prefs.still;
-  return NEWTAB + "#" +
-    enc({ profile: p.name, color: p.color, private: !!p.private, top, marks, search, lang: lang(), still });
+  return NEWTAB + "#" + enc({ profile: p.name, color: p.color, top, marks, ...options });
 }
 const historyUrl = (profile) => {
   const items = [...history.values()].filter((h) => h.profile === profile).slice(-500).reverse()
@@ -215,6 +224,7 @@ function command(t, u) {
 
 module.exports = {
   bookmarks,
+  bookmarksFor,
   loadPlaces,
   visited,
   forget,

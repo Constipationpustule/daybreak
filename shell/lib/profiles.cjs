@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 const { HIDDEN, readJson, writeJson, tabs, spaces, ui } = require("./shared.cjs");
 const { prefs, T, downloadDir, userAsked } = require("./prefs.cjs");
+const { media, devices, loadDecisions, canUseDevice } = require("./permissions.cjs");
 
 const PALETTE = ["#5b7cfa", "#e5484d", "#12a594", "#f76b15", "#8e4ec6", "#d6409f", "#3e9b4f", "#978365"];
 const profiles = [{ id: "Default", name: "Personal", color: PALETTE[0] }];
@@ -36,9 +37,10 @@ const ALLOWED = new Set(["fullscreen", "pointerLock", "clipboard-sanitized-write
   ASKED = new Set(["media", "geolocation", "notifications"]);
 /** "profile origin permission" -> "allow" | "block" */
 const perms = new Map();
-/** The question on screen, if any: { id, key, origin, what, done, timer } */
+/** The question on screen, if any: { id, keys, origin, what, done, timer } */
 let asking = null, askSeq = 0;
-const savePerms = () => writeJson("perms.json", [...perms].filter(([k]) => !k.startsWith(PRIVATE.id + " ")));
+const savedPermissions = () => [...perms].filter(([key]) => !key.startsWith(PRIVATE.id + " "));
+const savePerms = () => writeJson("perms.json", savedPermissions());
 
 /** What has been downloaded since the browser started, newest first, for the list in the toolbar. */
 const downloads = [];
@@ -53,9 +55,7 @@ function loadProfiles() {
     saved.every((p) => p && typeof p.id === "string" && /^[A-Za-z0-9]+$/.test(p.id) && typeof p.name === "string");
   if (valid) profiles.splice(0, profiles.length, ...saved);
   else profiles[0].name = T("defaultProfile");
-  for (const e of (!HIDDEN && readJson("perms.json")) || []) {
-    if (Array.isArray(e) && typeof e[0] === "string" && (e[1] === "allow" || e[1] === "block")) perms.set(e[0], e[1]);
-  }
+  if (!HIDDEN) loadDecisions(perms, readJson("perms.json"));
 }
 
 /** The session (cookies, storage, cache) of a profile, made the first time it is needed. */
@@ -76,15 +76,24 @@ function sessionOf(id) {
   // A site asks "may I?" before it asks for real. Undecided, a camera, microphone or location on a page of the user's
   // own answers yes here, so the site goes on to ask for real (and the user is asked then); a plain no would read as
   // "blocked" and most sites would give up without asking.
-  s.setPermissionCheckHandler((wc, permission, origin) => {
+  s.setPermissionCheckHandler((wc, permission, origin, details) => {
     if (ALLOWED.has(permission)) return true;
-    if (!ASKED.has(permission)) return false;
-    let o = "";
+    if (!ASKED.has(permission) || !ownTab(wc)) return false;
+    let originKey;
     try {
-      o = new URL(origin).origin;
-    } catch {}
-    const had = perms.get(`${p.id} ${o} ${permission}`);
-    return had ? had === "allow" : permission !== "notifications" && !!ownTab(wc);
+      originKey = p.id + " " + new URL(origin).origin + " ";
+    } catch {
+      return false;
+    }
+    if (permission === "media") {
+      const kinds = devices([details?.mediaType]);
+      // Chromium also checks for any available media device before it knows which one it needs.
+      return (kinds.length ? kinds : media).some((kind) =>
+        canUseDevice(perms.get(originKey + kind), mediaStatus(kind))
+      );
+    }
+    const had = perms.get(originKey + permission);
+    return had ? had === "allow" : permission !== "notifications";
   });
   return s;
 }
@@ -128,28 +137,36 @@ function download(item, tab) {
 function ownTab(wc) {
   const t = tabs.get(wc?.id);
   const sp = t && spaces.get(t.space);
-  return t && sp && !sp.muted && !sp.look ? { t, sp } : null;
+  if (!sp || sp.muted) return null;
+  // A Desk created from the menu is also tracked by the daemon, as a completed user-owned Desk.
+  if (sp.look && (sp.look.by !== "user" || sp.look.state !== "done")) return null;
+  return { t, sp };
 }
-/** What macOS itself must allow Daybreak for each kind of request. */
-const SYSTEM = { camera: ["camera"], mic: ["microphone"], camera_mic: ["camera", "microphone"] };
-/** A site may use the camera or microphone only if macOS lets Daybreak: asked here the first time; if it was turned
- *  off, the user is told so and shown where to turn it on. */
-async function systemAllows(what) {
-  if (process.platform !== "darwin" || HIDDEN) return true;
-  for (const kind of SYSTEM[what] || []) {
-    let state = systemPreferences.getMediaAccessStatus(kind);
+// Always consult the running app's access. Reading the status never opens a system prompt.
+function mediaStatus(kind) {
+  if (process.platform !== "darwin" || HIDDEN) return "granted";
+  return systemPreferences.getMediaAccessStatus(kind);
+}
+function systemMedia() {
+  if (process.platform !== "darwin" || HIDDEN) return null;
+  return Object.fromEntries(media.map((kind) => [kind, mediaStatus(kind)]));
+}
+function openMediaAccess(kind) {
+  if (!media.includes(kind) || process.platform !== "darwin" || HIDDEN) return;
+  userAsked();
+  const pane = kind === "camera" ? "Camera" : "Microphone";
+  return desktop.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_" + pane);
+}
+async function systemAllows(kinds) {
+  for (const kind of kinds) {
+    let state = mediaStatus(kind);
     if (state === "not-determined") {
       userAsked();
       state = (await systemPreferences.askForMediaAccess(kind)) ? "granted" : "denied";
     }
     if (state !== "granted") {
       ui.notice(T("systemMediaOff", kind));
-      userAsked();
-      desktop.openExternal(
-        `x-apple.systempreferences:com.apple.preference.security?Privacy_${
-          kind === "camera" ? "Camera" : "Microphone"
-        }`,
-      );
+      await openMediaAccess(kind);
       return false;
     }
   }
@@ -164,18 +181,21 @@ function permit(wc, permission, done, details = {}) {
     origin = new URL(details.requestingUrl || wc.getURL()).origin;
   } catch {}
   if (!t || !/^https:|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin)) return done(false);
-  const kinds = details.mediaTypes || [];
-  const what = permission === "media"
-    ? (kinds.includes("video") ? (kinds.includes("audio") ? "camera_mic" : "camera") : "mic")
-    : permission === "geolocation"
-    ? "location"
-    : "notifications";
-  const key = `${sp.profile} ${origin} ${permission}`;
-  const had = perms.get(key);
-  if (had) return had === "allow" ? systemAllows(what).then(done) : done(false);
+  const kinds = permission === "media" ? devices(details.mediaTypes || []) : [];
+  if (permission === "media" && !kinds.length) return done(false);
+  const wanted = kinds.length ? kinds : [permission];
+  const key = (name) => `${sp.profile} ${origin} ${name}`;
+  if (wanted.some((name) => perms.get(key(name)) === "block")) return done(false);
+  const missing = wanted.filter((name) => !perms.has(key(name)));
+  const finish = (yes) => {
+    if (yes && kinds.length) systemAllows(kinds).then((ok) => done(ok && !!ownTab(wc)), () => done(false));
+    else done(yes);
+  };
+  if (!missing.length) return finish(true);
   if (!ui.shows(t) || asking) return done(false);
+  const what = missing.length > 1 ? "camera_mic" : missing[0];
   const id = ++askSeq;
-  asking = { id, key, origin, what, done, timer: setTimeout(() => answer(id, null), 30000) };
+  asking = { id, keys: missing.map(key), origin, what, done: finish, timer: setTimeout(() => answer(id, null), 30000) };
   ui.push();
 }
 /** `yes` true or false is remembered for the site; null (dismissed, or the user moved on) is a no for this once. */
@@ -185,11 +205,10 @@ function answer(id, yes) {
   asking = null;
   clearTimeout(a.timer);
   if (yes !== null) {
-    perms.set(a.key, yes ? "allow" : "block");
+    for (const key of a.keys) perms.set(key, yes ? "allow" : "block");
     savePerms();
   }
-  if (yes) systemAllows(a.what).then(a.done);
-  else a.done(false);
+  a.done(!!yes);
   ui.push();
 }
 /** Whatever a site is asking right now goes unanswered (a no, for this once). */
@@ -252,6 +271,9 @@ module.exports = {
   sessionOf,
   perms,
   savePerms,
+  savedPermissions,
+  openMediaAccess,
+  systemMedia,
   answer,
   dismiss,
   question,

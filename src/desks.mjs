@@ -7,6 +7,7 @@ const stopped = { ownership: "user", locked: true };
 
 export function nextControl(s, event) {
   if (event === "stop") return stopped;
+  if (s.agentBlocked) return null;
   if (event === "toggle") return s.ownership === "agent" ? taken : running;
   if (s.locked) return null;
   switch (event) {

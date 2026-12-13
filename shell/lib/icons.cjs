@@ -37,8 +37,23 @@ async function fetchIcon(ses, u) {
   }
 }
 
-/** The first of a page's icons that loads (its own /favicon.ico last), as { data, url }, or null. */
-async function findIcon(ses, page, urls) {
+function cachedIcon(ses, url) {
+  if (icons.has(url)) return icons.get(url);
+  const pending = fetchIcon(ses, url);
+  if (icons.size >= 500) {
+    const oldest = icons.keys().next().value;
+    icons.delete(oldest);
+    iconData.delete(oldest);
+  }
+  icons.set(url, pending);
+  pending.then((data) => {
+    if (data && icons.get(url) === pending) iconData.set(url, data);
+  });
+  return pending;
+}
+
+/** Private pages use their in-memory session only. Never put their URLs or images in the shared icon cache. */
+async function findIcon(ses, page, urls, cache) {
   let origin;
   try {
     origin = new URL(page).origin;
@@ -46,21 +61,9 @@ async function findIcon(ses, page, urls) {
     return null;
   }
   if (!/^https?:/.test(origin)) return null;
+  const load = cache ? cachedIcon : fetchIcon;
   for (const u of [...urls.filter((x) => /^(https?:|data:image\/)/.test(x)), origin + "/favicon.ico"]) {
-    let d = icons.get(u);
-    if (d === undefined) {
-      d = fetchIcon(ses, u);
-      if (icons.size > 500) {
-        const old = icons.keys().next().value;
-        icons.delete(old);
-        iconData.delete(old);
-      }
-      icons.set(u, d);
-      d.then((v) => {
-        if (v && icons.has(u)) iconData.set(u, v);
-      });
-    }
-    const data = await d;
+    const data = await load(ses, u);
     if (data) return { data, url: /^https?:/.test(u) ? u : "" };
   }
   return null;

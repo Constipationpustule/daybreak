@@ -9,21 +9,13 @@ document.documentElement.lang = LANG;
 I18N.apply(t, document);
 document.title = t("newTab");
 if (data.still) document.documentElement.classList.add("still");
-if (data.profile) {
+if (data.profile && !data.private) {
   const w = document.getElementById("who");
   w.hidden = false;
   const i = w.querySelector("i");
   i.textContent = data.profile[0].toUpperCase();
   i.style.background = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : "#5b7cfa";
   w.querySelector("span").textContent = data.profile;
-}
-// A private Desk says so, and what that means, where the most visited sites would be.
-if (data.private) {
-  document.documentElement.classList.add("private");
-  const note = document.createElement("p");
-  note.className = "private-note";
-  note.textContent = t("privateNote");
-  document.querySelector("main").append(note);
 }
 // The time of day, said plainly, and the date in small print.
 function clock() {
@@ -35,8 +27,6 @@ function clock() {
     time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   document.getElementById("stamp").innerHTML = `${day} · ${date} · <b>${time}</b>`;
 }
-clock();
-setInterval(clock, 15000);
 function tiles(box, list) { // not a variable called `top`: that name is the window's own
   const sites = document.getElementById(box);
   for (const s of Array.isArray(list) ? list : []) {
@@ -64,10 +54,28 @@ function tiles(box, list) { // not a variable called `top`: that name is the win
   }
   return sites.children.length;
 }
-const m = tiles("marks", data.marks), v = tiles("top", data.top);
-document.getElementById("marksHead").hidden = !m;
-document.getElementById("topHead").hidden = !v || !m;
-document.getElementById("none").hidden = m + v > 0;
+if (data.private) {
+  document.documentElement.classList.add("private");
+  document.title = document.getElementById("hello").textContent = t("privateDesk");
+  document.getElementById("stamp").hidden = true;
+  document.getElementById("privacy").hidden = false;
+} else {
+  // A background start page does not need a running clock.
+  let timer;
+  const syncClock = () => {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    clock();
+    timer = setTimeout(syncClock, 60000 - Date.now() % 60000);
+  };
+  document.addEventListener("visibilitychange", syncClock);
+  if (document.hidden) clock();
+  else syncClock();
+  const m = tiles("marks", data.marks), v = tiles("top", data.top);
+  document.getElementById("marksHead").hidden = !m;
+  document.getElementById("topHead").hidden = !v || !m;
+  document.getElementById("none").hidden = m + v > 0;
+}
 const search = /^https:\/\//.test(data.search || "") ? data.search : "https://www.bing.com/search?q=";
 document.querySelector("form").addEventListener("submit", (e) => {
   e.preventDefault();

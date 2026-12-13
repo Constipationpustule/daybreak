@@ -99,13 +99,16 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     return want == null ? list.find((p) => p.isDefault) : list.find((p) => p.id === want) ||
       list.find((p) => [p.id, p.name].some((x) => x.toLowerCase() === String(want).toLowerCase()));
   };
+  const visibleDesks = () => [...spaces.values()].filter((s) => !s.agentBlocked);
   const broadcast = () => {
-    const list = [...spaces.values()].map(pub);
+    const list = visibleDesks().map(pub);
     for (const r of runners) if (r.connected) r.send({ spaces: list });
   };
   const guard = (s) =>
     !s
       ? err("Task space not found", "DAYBREAK_TASK_SPACE_NOT_FOUND")
+      : s.agentBlocked
+      ? err("Agent access is off for this Desk", "DAYBREAK_TASK_SPACE_ACCESS_DENIED")
       : s.ownership === "user"
       ? err("Task space is not assigned to the agent", "DAYBREAK_TASK_SPACE_INACTIVE")
       : s.ownership !== "agent"
@@ -130,6 +133,23 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     });
   }
 
+  // Revoke control before waiting on queued SDK work. Enabling access never restarts a stopped script.
+  function setDeskAccess(s, allowed) {
+    if (!s || allowed === !s.agentBlocked) return;
+    s.agentBlocked = !allowed;
+    if (allowed) {
+      s.locked = s.previousLock;
+      delete s.previousLock;
+    } else {
+      s.previousLock = !!s.locked;
+      Object.assign(s, nextControl(s, "stop"));
+      s.status = "";
+      for (const id of s.tabs.keys()) unwatchPage(id);
+      stopScripts(s, say("用户已禁止 Agent 操作此工作台。", "The user disabled agent access for this Desk."));
+    }
+    broadcast();
+  }
+
   /** Match Desks to the tab strip. A grouped tab belongs to its group; a popup joins its opener; a tab dragged out leaves. */
   async function sync() {
     const tabs = (await call("state")).filter((t) => t.targetId);
@@ -140,6 +160,13 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     for (const t of tabs) {
       const now = byGroup.get(t.groupId);
       const was = spaceOf(t.targetId);
+      if (t.agentBlocked) {
+        if (!now) {
+          was?.tabs.delete(t.targetId);
+          continue;
+        }
+        setDeskAccess(now, false);
+      }
       const prev = was?.tabs.get(t.targetId);
       const s = now ||
         (was && !prev.grouped
@@ -243,7 +270,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     return s;
   }
   const changeControl = async (s, event, name) => {
-    if (!s) return guard(s);
+    if (!s || (s.agentBlocked && event !== "stop")) return guard(s);
     const next = nextControl(s, event);
     if (!next) {
       return s.locked ? err("manual_takeover", "DAYBREAK_TASK_SPACE_USER_IN_CONTROL") : guard(s);
@@ -267,7 +294,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     async listTaskSpaces() {
       await sync();
       return {
-        taskSpaces: [...spaces.values()].map((s) => ({ ...pub(s), recentTabTitles: tabsOf(s).map((t) => t.title) })),
+        taskSpaces: visibleDesks().map((s) => ({ ...pub(s), recentTabTitles: tabsOf(s).map((t) => t.title) })),
       };
     },
     async listProfiles() {
@@ -327,7 +354,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     /** The agent's pointer moved or pressed: the Electron build draws it over the page. */
     async cursor(id, m) {
       const s = spaces.get(id);
-      if (shell && s?.ownership === "agent" && s.groupId != null) call("cursor", s.groupId, m).catch(() => {});
+      if (shell && !guard(s) && s.groupId != null) call("cursor", s.groupId, m).catch(() => {});
       return "ok";
     },
     async listTabs(id) {
@@ -467,10 +494,10 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
   /** A small picture of the page a Desk is on. A tab that is not drawing may never answer, so this gives up quietly. */
   async function shoot(s) {
     const tab = shown(s);
-    if (!tab || disposed || spaces.get(s.id) !== s) return;
+    if (!tab || s.agentBlocked || disposed || spaces.get(s.id) !== s) return;
     const { targetId, url } = tab;
     const current = () => {
-      if (disposed || spaces.get(s.id) !== s) return false;
+      if (s.agentBlocked || disposed || spaces.get(s.id) !== s) return false;
       const selected = shown(s);
       return selected?.targetId === targetId && selected.url === url;
     };
@@ -519,6 +546,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       call("panel", {
         hint: `${join(app, "daybreak")} skill`,
         spaces: [...spaces.values()].filter((s) => s.tabs.size).map((s) => {
+          if (s.agentBlocked || s.profileId === "Private") return { id: s.id, state: look(s), thumb: null };
           const t = shown(s);
           return {
             id: s.id,
@@ -538,7 +566,9 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     await send();
     if (shooting) return;
     shooting = true;
-    const desks = [...spaces.values()].filter((s) => s.ownership === "agent" || !thumbs.has(s.id));
+    const desks = [...spaces.values()].filter((s) =>
+      !s.agentBlocked && s.profileId !== "Private" && (s.ownership === "agent" || !thumbs.has(s.id))
+    );
     capturePreviews(desks, shoot).then(() => serial(() => disposed ? undefined : send())).finally(() => {
       shooting = false;
     });
@@ -560,7 +590,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
   }
   const inControl = (pageId) => {
     const s = pageId && spaceOf(pageId);
-    return !!s && s.ownership === "agent";
+    return !!s && !s.agentBlocked && s.ownership === "agent";
   };
   const reachable = (targetId) => inControl(pageOf(targetId));
   state.frameOwner ??= new Map();
@@ -700,7 +730,16 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
   cdp.onEvent = (m) => {
     if (m.method === "Target.targetCreated" || m.method === "Target.targetInfoChanged") noteTarget(m.params.targetInfo);
     if (m.method === "Runtime.bindingCalled" && m.sessionId === ext) {
-      return void serial(() => onUser(JSON.parse(m.params.payload))).catch((e) => log("control failed:", e.message));
+      const action = JSON.parse(m.params.payload);
+      if (shell && action.type === "deskAccess") {
+        const desk = [...spaces.values()].find((s) => s.groupId === action.groupId);
+        if (!action.on) setDeskAccess(desk, false);
+        return void serial(async () => {
+          setDeskAccess(desk, action.on);
+          await sync();
+        }).catch((e) => log("Desk access update failed:", e.message));
+      }
+      return void serial(() => onUser(action)).catch((e) => log("control failed:", e.message));
     }
     if (m.method === "Target.detachedFromTarget" && m.params.sessionId === ext) ext = undefined;
     const channel = sessionOwner.get(m.sessionId);
@@ -774,7 +813,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       c.end(JSON.stringify({ exit: r.stopReason ? 1 : code ?? 1 }) + "\n");
     });
     c.on("close", () => r.kill());
-    r.send({ start: { script: req.script, cwd: req.cwd, spaces: [...spaces.values()].map(pub) } });
+    r.send({ start: { script: req.script, cwd: req.cwd, spaces: visibleDesks().map(pub) } });
     setTimeout(prewarm, 50);
   }
   function connect(c) {
@@ -795,7 +834,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
               reloads: state.reloads || [],
               rss: process.memoryUsage().rss,
               browserPid: state.browserPid,
-              spaces: [...spaces.values()].map((s) => ({
+              spaces: visibleDesks().map((s) => ({
                 ...pub(s),
                 status: s.status,
                 tabs: tabsOf(s).map(({ title, url }) => ({ title, url })),

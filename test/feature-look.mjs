@@ -1,7 +1,7 @@
 // Drives the Electron build with its window hidden through what a person does in the toolbar and the overview (address
 // suggestions, find in page, tabs, downloads, the control bar), checks each, and saves pictures of the interface.
 // Run: node test/feature-look.mjs <output folder>
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createCipheriv, createHash, pbkdf2Sync } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
@@ -16,7 +16,14 @@ const DOWN = mkdtempSync(join(tmpdir(), "daybreak-down-"));
 const CHROME = mkdtempSync(join(tmpdir(), "daybreak-chrome-"));
 function fakeChrome(host) {
   const root = join(CHROME, "Google", "Chrome"), prof = join(root, "Default");
-  mkdirSync(join(prof, "Extensions", "a".repeat(32), "1.0"), { recursive: true });
+  const versions = join(prof, "Extensions", "a".repeat(32));
+  const ext = join(versions, "1.10_0");
+  mkdirSync(ext, { recursive: true });
+  mkdirSync(join(versions, "1.9_0"));
+  writeFileSync(
+    join(versions, "1.9_0", "manifest.json"),
+    JSON.stringify({ manifest_version: 3, name: "Old", version: "1.9" }),
+  );
   writeFileSync(join(root, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Work" } } } }));
   writeFileSync(
     join(prof, "Bookmarks"),
@@ -45,13 +52,12 @@ function fakeChrome(host) {
   add.run(host.split(":")[0], "imported", enc("yes"), t(Date.now() + 864e5));
   add.run(host.split(":")[0], "stale", enc("old"), t(Date.now() - 864e5));
   c.close();
-  const ext = join(prof, "Extensions", "a".repeat(32), "1.0");
   writeFileSync(
     join(ext, "manifest.json"),
     JSON.stringify({
       manifest_version: 3,
       name: "Page Marker",
-      version: "1.0",
+      version: "1.10",
       action: { default_popup: "popup.html" },
       content_scripts: [{ matches: ["<all_urls>"], js: ["mark.js"], run_at: "document_end" }],
     }),
@@ -274,6 +280,19 @@ await check("a site that wants the camera is let ask, the user is asked, and the
   await sleep(500);
   assert.equal(await ev(pg, camera), "stream 1");
 });
+await check("a camera grant does not silently allow a microphone", async () => {
+  const pg = await session(base + "/camera");
+  const both = `navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(() => "stream", e => e.name)`;
+  await ev(pg, `void (${both})`);
+  await until(() => ev(ui, `state.ask?.what === "microphone"`), 4000);
+  await ev(ui, `document.querySelector('#ask .pill.ghost').click()`);
+  await until(
+    () => ev(pg, `navigator.permissions.query({ name: 'microphone' }).then(s => s.state === 'denied')`),
+    4000,
+  );
+  assert.equal(await ev(pg, both), "NotAllowedError");
+  assert.equal(await ev(pg, `navigator.permissions.query({ name: 'camera' }).then(s => s.state)`), "granted");
+});
 await check("a page that cannot be reached is explained, with its address still in the field", async () => {
   await go("http://127.0.0.1:1/nowhere");
   await until(async () => (await active()) === "Can’t reach this page");
@@ -299,6 +318,202 @@ await check("Settings open in a tab of their own, and only that tab can change t
     "a website gets nothing",
   );
   await shot(st, "f9-settings.png");
+});
+await check("vertical tabs reorder, resize and collapse without replacing the page", async () => {
+  const width = await ev(ui, "innerWidth");
+  const waitWidth = async (left) => {
+    await until(
+      () => ev(ui, `state.strip.left === ${left} && document.querySelector("#tabRail").offsetWidth === ${left}`),
+      4000,
+    );
+    await until(() => ev(st, `innerWidth === ${width - left}`), 4000);
+  };
+  const ids = () => ev(ui, "state.tabs.map(x => x.id)");
+  const before = await ids();
+  const drag = async (x, y, dx, dy) => {
+    for (const type of ["mousePressed", "mouseMoved", "mouseReleased"]) {
+      await cdp.send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1,
+      }, ui);
+      if (type === "mousePressed") {
+        x += dx;
+        y += dy;
+      }
+    }
+  };
+  try {
+    // Chromium defers successive viewport updates in a hidden window.
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, st);
+    await ev(st, "document.querySelector('#appearance .radios button:last-child').click()");
+    await waitWidth(240);
+    assert.deepEqual(
+      await ev(
+        ui,
+        `["#toolbar","#bookmarkBar","#frame","#tabs"].map(s => {
+      const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top];
+    })`,
+      ),
+      [[240, 0], [240, 46], [240, 81], [12, 90]],
+    );
+    assert.equal(await ev(st, "innerHeight"), await ev(ui, "innerHeight - 81"));
+    assert.equal(await ev(ui, "document.querySelector('#tabs').getAttribute('aria-orientation')"), "vertical");
+    const y = await ev(ui, "document.querySelector('.tab.on').getBoundingClientRect().top + 16");
+    await drag(74, y, 0, -36);
+    await until(() => ev(ui, "state.tabs.at(-2).id === state.active"), 4000);
+    assert.deepEqual(await ids(), [...before.slice(0, -2), before.at(-1), before.at(-2)]);
+    await drag(238, 160, 40, 0);
+    await waitWidth(280);
+    const toggle = "document.querySelector('#railToggle').click()";
+    await ev(ui, toggle);
+    await waitWidth(56);
+    assert.deepEqual(
+      await ev(
+        ui,
+        `["#toolbar","#bookmarkBar","#frame","#tabs"].map(s => {
+      const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top];
+    })`,
+      ),
+      [[108, 0], [56, 46], [56, 81], [12, 168]],
+    );
+    assert.equal(await ev(ui, "document.querySelector('.tab.on .title').offsetWidth"), 0);
+    const controls = () =>
+      ev(
+        ui,
+        `['#railToggle','#spaceBtn','#searchTabs'].map(s => {
+      const r = document.querySelector(s).getBoundingClientRect();
+      return [r.x + r.width/2, r.y + r.height/2];
+    })`,
+      );
+    assert.deepEqual(await controls(), [[28, 69], [28, 107], [28, 137]]);
+    await ev(ui, toggle);
+    await waitWidth(280);
+    await ev(ui, "browser.send('resizeTabs',240)");
+    await waitWidth(240);
+    assert.deepEqual(await controls(), [[214, 23], [120, 63], [182, 23]]);
+    assert.equal(
+      await ev(
+        ui,
+        `(() => {
+      const changes = new MutationObserver(() => {});
+      changes.observe(document.querySelector('#tabs'), {attributes:true,childList:true,subtree:true});
+      const copy = structuredClone(state);
+      copy.nav.back = !state.nav.back;
+      render(copy);
+      const count = changes.takeRecords().length;
+      changes.disconnect();
+      return count;
+    })()`,
+      ),
+      0,
+    );
+  } finally {
+    await ev(st, "settings.set('verticalTabs', false)");
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false }, st);
+    await until(() => ev(ui, "state.strip.left === 0 && !document.body.classList.contains('vertical')"), 4000);
+  }
+});
+await check("sidebar motion is interruptible, respects reduced motion and leaves page geometry alone", async () => {
+  await ev(st, "settings.set('verticalTabs',true)");
+  await until(() => ev(ui, "state.strip.left === 240"));
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, ui);
+  const motion = (value) =>
+    cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value }],
+    }, ui);
+  try {
+    await motion("no-preference");
+    const exercise = `(() => {
+      const initial = state;
+      const frame = document.getElementById("frame");
+      const strip = document.getElementById("tabs");
+      const current = strip.querySelector(".on");
+      const other = state.tabs.find(tab => tab.id !== state.active);
+      const marker = () => strip.getAnimations({subtree:true}).filter(a => a.effect.pseudoElement === "::before");
+      const page = frame.getBoundingClientRect();
+      render({...initial, active:other.id});
+      const moving = marker().length;
+      const next = frame.getBoundingClientRect();
+      render(initial);
+      const latest = marker().every(a => a.effect.target === current);
+      const compact = {...initial, strip:{...initial.strip, left:56, collapsed:true}};
+      render(compact);
+      const folding = strip.getAnimations().length;
+      render({...initial, still:true});
+      const stopped = strip.getAnimations({subtree:true}).length;
+      render(initial);
+      return [moving, folding, latest, stopped, page.x === next.x && page.width === next.width,
+        strip.querySelector(".on") === current, document.getElementById("deskLabel").textContent === initial.space.name];
+    })()`;
+    assert.deepEqual(await ev(ui, exercise), [1, 1, true, 0, true, true, true]);
+    await motion("reduce");
+    assert.deepEqual(await ev(ui, exercise), [0, 0, true, 0, true, true, true]);
+  } finally {
+    await cdp.send("Emulation.setEmulatedMedia", { features: [] }, ui);
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false }, ui);
+    await ev(st, "settings.set('verticalTabs',false)");
+    await until(() => ev(ui, "!state.strip.left"));
+  }
+});
+await check("the sidebar searches only open tabs and clears the query after a keyboard selection", async () => {
+  const settingsId = await ev(ui, "state.active");
+  const typeQuery = (query) =>
+    ev(
+      ui,
+      `(() => {
+    const q = document.querySelector("#tabQuery");
+    q.value = ${JSON.stringify(query)};
+    q.dispatchEvent(new Event("input"));
+    return document.querySelectorAll("#tabResults .sug").length;
+  })()`,
+    );
+  try {
+    await ev(st, "settings.set('verticalTabs',true)");
+    await until(() => ev(ui, "state.strip.left === 240"));
+    await ev(ui, "document.querySelector('#searchTabs').click()");
+    await until(() => ev(ui, "state.over && document.activeElement.id === 'tabQuery'"), 5000);
+    await ev(ui, "window.firstSearchResult = document.querySelector('#tabResults .sug')");
+    assert.equal(await typeQuery("no match anywhere"), 0);
+    await typeQuery("");
+    assert.equal(await ev(ui, "firstSearchResult === document.querySelector('#tabResults .sug')"), true);
+    await ev(ui, "delete window.firstSearchResult");
+    assert.equal(await typeQuery("SETTINGS"), 1);
+    assert.ok(await typeQuery(HOST) > 0);
+    await ev(ui, `document.querySelector('#tabQuery').dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown"}))`);
+    const target = await ev(ui, "Number(document.querySelector('#tabResults .on').id.split('-')[1])");
+    await ev(ui, `document.querySelector('#tabQuery').dispatchEvent(new KeyboardEvent("keydown",{key:"Enter"}))`);
+    await until(
+      () => ev(ui, `state.active === ${target} && !state.over && !document.querySelector('#tabQuery').value`),
+      5000,
+    );
+  } finally {
+    await ev(ui, `browser.send('selectTab', ${settingsId})`);
+    await ev(st, "settings.set('verticalTabs',false)");
+    await until(() => ev(ui, `state.active === ${settingsId} && !state.strip.left`));
+  }
+});
+await check("Settings rechecks access on return and on demand without losing import options", async () => {
+  const file = join(CHROME, "Google", "Chrome", "Local State");
+  const recheck = `document.querySelector("#profiles .recheck").click()`;
+  await ev(st, `document.querySelector(".igrid .check").click()`);
+  try {
+    chmodSync(file, 0);
+    await ev(st, recheck);
+    await until(() => ev(st, `!!document.querySelector(".ilocked") && !S.imports.length`), 4000);
+    chmodSync(file, 0o600);
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, st);
+    await ev(st, `document.dispatchEvent(new Event("visibilitychange"))`);
+    await until(() => ev(st, `!document.querySelector(".ilocked") && S.imports.length === 1`), 4000);
+    assert.equal(await ev(st, `document.querySelector(".igrid .check").getAttribute("aria-checked")`), "false");
+    await ev(st, `document.querySelector(".igrid .check").click()`);
+  } finally {
+    chmodSync(file, 0o600);
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false }, st);
+  }
 });
 await check("an agent can never be handed the settings tab", async () => {
   const br = await session("/shell/bridge.html");
@@ -362,12 +577,49 @@ await check(
     await sleep(1500);
     assert.equal(await ev(ui, `state.space.profile.private`), true);
     assert.match(await ev(ui, `document.body.className`), /\bprivate\b/);
+    assert.equal(await ev(ui, `document.querySelector("#chip").textContent`), "Private Desk");
+    const start = await session("private%22%3Atrue");
+    assert.equal(await ev(start, `document.querySelector("h1").textContent`), "Private Desk");
+    assert.match(
+      await ev(start, `getComputedStyle(document.querySelector("h1"), "::before").maskImage`),
+      /private.svg/,
+    );
+    assert.equal(
+      await ev(start, `document.getAnimations().some(a => a.effect.getTiming().iterations === Infinity)`),
+      false,
+    );
+    assert.ok(
+      await ev(
+        start,
+        `(document.querySelector("#privacy summary").click(), document.querySelector("#privacy details").open)`,
+      ),
+    );
+    assert.equal(
+      await ev(start, `document.querySelector("#none").hidden && !document.querySelector("#privacy").hidden`),
+      true,
+    );
     await go(base + "/setcookie");
-    await go(base + "/cookie");
+    await go(base + "/cookie?private");
     assert.equal(await title(), "seen=1");
     assert.equal(await ev(ui, `state.canStar`), false, "nothing to bookmark into");
     assert.equal(await ev(ui, `state.extensions`), 0);
+    const privatePage = await session(base + "/cookie?private");
+    await ev(privatePage, `void Notification.requestPermission()`);
+    await until(() => ev(ui, `state.ask?.what === "notifications"`), 4000);
+    assert.match(await ev(ui, `document.querySelector("#ask small").textContent`), /last private Desk/);
+    await ev(ui, `document.querySelector("#ask .pill.ghost").click()`);
+    await until(() => ev(ui, "state.ask === null"), 4000);
+    assert.equal(await ev(st, `settings.get().then(s => s.perms.some(p => p.profile === 'Private'))`), false);
     await shot(ui, "f11-private.png");
+    await ev(ui, `browser.send('togglePanel')`);
+    const card = await until(() => ev(ui, `state.panel?.cards.find(c => c.current)`));
+    assert.equal(card.tabCount, 1);
+    assert.equal(card.shot, null);
+    assert.deepEqual(card.tabs, []);
+    assert.doesNotMatch(JSON.stringify(card), /127\.0\.0\.1|seen=1/);
+    assert.equal(await ev(ui, `document.querySelector(".card.current .host").textContent`), "Preview hidden");
+    await ev(ui, `browser.send('togglePanel')`);
+    await until(() => ev(ui, "!state.panel"));
     await ev(ui, `browser.send('closeTab')`);
     await sleep(1200);
     assert.equal(await ev(ui, `!!state.space.profile.private`), false, "back on your own Desk");
@@ -375,8 +627,12 @@ await check(
     assert.equal(await title(), "none", "your own profile never saw it");
     await ev(ui, `browser.send('newSpace', 'Private')`);
     await sleep(1500);
-    await go(base + "/cookie");
+    await go(base + "/cookie?fresh");
     assert.equal(await title(), "none", "a new private Desk starts empty");
+    const reopened = await session(base + "/cookie?fresh");
+    await ev(reopened, `void Notification.requestPermission()`);
+    await until(() => ev(ui, `state.ask?.what === "notifications"`), 4000);
+    await ev(ui, `document.querySelector("#ask .pill.ghost").click()`);
     await ev(ui, `browser.send('closeTab')`);
     await sleep(800);
     await ev(ui, `browser.send('history')`);
@@ -439,6 +695,28 @@ await check("an extension can be switched off and removed", async () => {
   assert.equal((await ev(st, `settings.get()`)).extensions.length, 0);
   assert.equal(await ev(ui, `state.extensions`), 0);
   await ev(st, `settings.run('deleteProfile', ${JSON.stringify(work)})`);
+  await ev(ui, `browser.send('closeTab')`);
+  await sleep(300);
+});
+await check("Settings imports only extensions and respects previously disabled copies", async () => {
+  await ev(ui, `browser.send('settings','extensions')`);
+  st = await until(() => session("/ui/settings.html"));
+  const button = "document.querySelector('#extensions .ext-source button')";
+  await until(() => ev(st, `!!${button}`));
+  const before = await ev(st, "settings.get()");
+  await ev(st, `${button}.click()`);
+  await until(() => ev(st, "extensionImport.result?.extensions === 1"), 5000);
+  const after = await ev(st, "settings.get()");
+  assert.deepEqual(after.profiles, before.profiles);
+  assert.equal(after.extensions[0].version, "1.10");
+  const id = JSON.stringify(after.extensions[0].id);
+  await ev(st, `settings.run("setExtension", { id: ${id}, on: false })`);
+  await ev(st, `${button}.click()`);
+  await until(() => ev(st, "extensionImport.result?.skipped === 1"), 5000);
+  const { extensions } = await ev(st, "settings.get()");
+  assert.equal(extensions.length, 1);
+  assert.equal(extensions[0].enabled, false);
+  await ev(st, `settings.run("removeExtension", ${id})`);
   await ev(ui, `browser.send('closeTab')`);
   await sleep(300);
 });
@@ -561,6 +839,33 @@ await check("New Tab leaves the overview with the address ready for typing", asy
   await ev(ui, `browser.send('newTab')`);
   await waitForUi(`!state.panel && state.tabs.length === ${before + 1} && document.activeElement.id === 'url'`);
 });
+await check("a narrow sidebar scrolls the selected tab into view and keeps New Tab reachable", async () => {
+  await ev(ui, "browser.send('settings','appearance')");
+  st = await until(() => session("/ui/settings.html"));
+  await until(() => ev(st, "typeof window.settings?.set === 'function'"));
+  try {
+    await ev(st, "settings.set('verticalTabs',true)");
+    await waitForUi("state.strip.left > 0 && state.active === state.tabs.at(-1).id");
+    const fits = `(() => {
+      const rect = s => document.querySelector(s).getBoundingClientRect();
+      const list = rect('#tabs'), active = rect('.tab.on'), add = rect('#newTab');
+      return active.top >= list.top && active.bottom <= list.bottom &&
+        list.bottom <= add.top && add.bottom <= innerHeight &&
+        rect('#spaceBtn').right < rect('#back').left && rect('#who').right <= innerWidth;
+    })()`;
+    await waitForUi(fits);
+    const count = await ev(ui, "state.tabs.length");
+    await ev(ui, "document.querySelector('#newTab').click()");
+    await waitForUi(`state.tabs.length === ${count + 1} && ${fits}`);
+    await ev(ui, "document.querySelector('.tab.on .x').click()");
+    await waitForUi(`state.tabs.length === ${count} && ${fits}`);
+  } finally {
+    await ev(st, "settings.set('verticalTabs',false)");
+    await waitForUi("!state.strip.left");
+    await ev(ui, "browser.send('closeTab')");
+    await waitForUi("!state.tabs.some(t => t.title === 'Settings')");
+  }
+});
 await check("both profile menus fit when a long name makes the toolbar wrap", async () => {
   await ev(ui, `browser.send('addProfile', 'Wide profile name '.repeat(2))`);
   await ev(ui, `document.querySelector('#spaceBtn').click()`);
@@ -592,16 +897,26 @@ await check("a page that finishes loading under the overview fills in its previe
     response.writeHead(200, { "content-type": "text/html" });
     response.end("<title>Ready</title><body bgcolor=blue>");
   }
-  await waitForUi(`(() => {
+  try {
+    // Page load, compositor capture and decoding run in separate processes. Wait for the actual new image.
+    await until(() =>
+      ev(
+        ui,
+        `(async () => {
     const image = document.querySelector('.current .shot:not([hidden])');
-    if (!image?.naturalWidth) return false;
+    if (!image || state.tabs.find(t => t.id === state.active)?.title !== "Ready") return false;
+    await image.decode();
     const ctx = document.createElement('canvas').getContext('2d');
     ctx.drawImage(image, 0, 0, 1, 1);
     const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
     return b > 220 && r + g + b < 300;
-  })()`);
-  await ev(ui, `document.querySelector('#boardBtn').click()`);
-  await waitForUi("!state.panel");
+  })()`,
+      )
+    );
+  } finally {
+    await ev(ui, `document.querySelector('#boardBtn').click()`);
+    await waitForUi("!state.panel");
+  }
 });
 await check("choosing a Desk during the opening animation works on the first click", async () => {
   // Let the hidden test window run the same animations as the visible app.
@@ -630,6 +945,178 @@ await check("choosing a Desk during the opening animation works on the first cli
   await waitForUi(`!state.panel && state.space.key === ${Number(key)} && !document.querySelector('.flying')`);
   assert.equal(await ev(ui, `document.querySelector('#chip').textContent`), "honest");
 });
+let pointer;
+const honest = [...state.spaces.values()].find((s) => s.name === "honest");
+const openAgent = async () => {
+  await ev(ui, `browser.send('openSpace', ${honest.groupId})`);
+  await waitForUi(`!state.panel && state.space.key === ${honest.groupId}`);
+};
+await check("the agent light follows control and leaves the page untouched", async () => {
+  await openAgent();
+  pointer = await until(() => session("/ui/cursor.html"));
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, pointer);
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+  }, pointer);
+  const light = `getComputedStyle(document.querySelector('.agent-light'), '::before').animationName`;
+  await until(() => ev(pointer, `!document.body.hidden && ${light} === "tide"`), 5000);
+  const page = await session(base + "/agent-honest");
+  assert.equal(await ev(page, `document.querySelector('.agent-light, #trail') === null`), true);
+  assert.equal(
+    await ev(page, `navigator.permissions.query({ name: "camera" }).then(p => p.state)`),
+    "denied",
+    "the Agent cannot reuse a site grant from the user's own tab",
+  );
+  await ev(bar, `document.querySelector('#toggle').click()`);
+  await until(() => ev(pointer, "document.body.hidden && !document.getAnimations().length"), 5000);
+  assert.equal(
+    await ev(
+      ui,
+      `(() => {
+    const edge = getComputedStyle(document.querySelector("#frame"), "::before");
+    return edge.borderBottomLeftRadius === (state.radius + 4) + "px" && edge.borderTopRightRadius === edge.borderBottomLeftRadius;
+  })()`,
+    ),
+    true,
+  );
+  await ev(bar, `document.querySelector('#toggle').click()`);
+  await until(() => ev(pointer, `!document.body.hidden && ${light} === "tide"`), 5000);
+});
+await check("only the arrow dips on arrival, without a flash or a lingering trail", async () => {
+  await openAgent();
+  // Stop only the display clock. The page still gets both mouse events immediately.
+  await cdp.send("Animation.enable", {}, pointer);
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: 0 }, pointer);
+  try {
+    await agent(`const t = await taskSpace('honest'), p = t.page("p1");
+      await p.mouse.move(80, 90);
+      await p.mouse.click(400, 240, { label: "Check the destination" });`);
+    const tail = `document.querySelector('#trail').getAnimations().length`;
+    const pressing = `document.querySelector('#arrow').getAnimations()
+      .some(a => a.effect.getKeyframes().some(frame => frame.transform?.startsWith('scale(')))`;
+    const travel = `document.querySelector('#me').getAnimations()[0]`;
+    await until(() => ev(pointer, `!!${travel}`), 5000);
+    assert.equal(await ev(pointer, tail), 1);
+    assert.equal(await ev(pointer, pressing), false);
+    await ev(pointer, `${travel}.finish()`);
+    await until(() => ev(pointer, pressing), 5000);
+    assert.equal(await ev(pointer, tail), 0);
+    assert.equal(
+      await ev(
+        pointer,
+        `document.querySelector('#me').getAnimations({subtree: true})
+        .some(a => a.effect.getKeyframes().some(frame => 'opacity' in frame))`,
+      ),
+      false,
+    );
+    await shot(pointer, "agent-pointer.png");
+    await agent(`const t = await taskSpace('honest'), p = t.page("p1");
+      await p.mouse.click(180, 70, { label: "First" });
+      await p.mouse.move(510, 180, { label: "Next" });`);
+    await until(() => ev(pointer, `document.querySelector("#label").textContent === "Next" && !!${travel}`));
+    await ev(pointer, `${travel}.finish()`);
+    await until(() => ev(pointer, `!${tail}`));
+    assert.equal(await ev(pointer, pressing), false, "an interrupted click cannot press the next target");
+  } finally {
+    await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 }, pointer);
+    await cdp.send("Animation.disable", {}, pointer);
+  }
+});
+await check("the pointer stays readable at the window edge and respects reduced motion", async () => {
+  await openAgent();
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  }, pointer);
+  const [x, y] = await ev(await session(base + "/agent-honest"), "[innerWidth - 5, innerHeight - 5]");
+  await agent(`const t = await taskSpace('honest'), p = t.page("p1");
+    await p.mouse.move(100, 100, { label: "Find the last row" });
+    await p.mouse.click(${x}, ${y}, { label: "Select the final item" });`);
+  await until(() => ev(pointer, `document.querySelector('#label').textContent === "Select the final item"`), 5000);
+  assert.equal(
+    await ev(
+      pointer,
+      `(() => {
+      const tag = document.querySelector('#label').getBoundingClientRect();
+      const tip = document.querySelector('#me').getBoundingClientRect();
+      return tag.width > 0 && tag.right < tip.x && tag.bottom < tip.y &&
+        tip.x <= innerWidth && tip.y <= innerHeight && document.getAnimations().length === 0;
+    })()`,
+    ),
+    true,
+  );
+  await ev(ui, `browser.send("openSpace", 0)`);
+  await until(() => ev(pointer, "document.body.hidden"), 5000);
+});
+await check("vertical tabs leave the agent pointer aligned with the page and its controls", async () => {
+  await cdp.send("Emulation.clearDeviceMetricsOverride", {}, ui);
+  await ev(ui, "browser.send('settings','appearance')");
+  st = await until(() => session("/ui/settings.html"));
+  await until(() => ev(st, "typeof window.settings?.set === 'function'"));
+  try {
+    await ev(st, "settings.set('verticalTabs',true)");
+    await waitForUi("state.strip.left === 240");
+    await openAgent();
+    await agent(`const t = await taskSpace("honest"); await t.page("p1").mouse.move(170, 85, {label: "Aligned"});`);
+    await until(() => ev(pointer, "document.querySelector('#label').textContent === 'Aligned'"), 5000);
+    const page = await session(base + "/agent-honest");
+    const width = await ev(ui, "innerWidth");
+    for (const left of [240, 56]) {
+      if (left === 56) await ev(ui, "document.querySelector('#railToggle').click()");
+      await waitForUi(`state.strip.left === ${left}`);
+      await until(() => ev(page, `innerWidth === ${width - left - 8}`), 5000);
+      await until(() => ev(pointer, `document.querySelector('#wash').offsetLeft === ${left}`), 5000);
+      assert.deepEqual(
+        await ev(
+          pointer,
+          `(() => {
+        const r = document.querySelector('#me').getBoundingClientRect();
+        return [r.x, r.y, state.barX];
+      })()`,
+        ),
+        [left + 4 + 170, 46 + 4 + 85, (width + left) / 2],
+      );
+    }
+  } finally {
+    await ev(st, "settings.set('verticalTabs',false)");
+    await ev(ui, "browser.send('openSpace',0)");
+  }
+});
+await check(
+  "disabling one Desk stops its running script and blocks takeover without affecting its neighbours",
+  async () => {
+    await ev(ui, "browser.send('settings','agents')");
+    st = await until(() => session("/ui/settings.html"));
+    const control = `document.querySelector('#agents [data-desk="${honest.groupId}"]')`;
+    await until(() => ev(st, `${control}?.getAttribute('aria-checked') === 'true'`), 5000);
+    const page = await session(base + "/agent-honest");
+    const running = agent(`const d=await taskSpace("honest"), p=d.page("p1");
+    await p.evaluate(()=>document.body.dataset.running="yes");
+    await p.waitForTimeout(12000);
+    await p.evaluate(()=>document.body.dataset.running="finished");`);
+    await until(() => ev(page, "document.body.dataset.running === 'yes'"), 5000);
+    await ev(st, `${control}.click()`);
+    await until(() => honest.agentBlocked && honest.ownership === "user", 5000);
+    assert.match(await running, /disabled agent access|禁止 Agent/);
+    assert.equal(await ev(st, `${control}.getAttribute("aria-checked")`), "false");
+    assert.equal(
+      await ev(st, `document.querySelector('#agents [data-desk="0"]').getAttribute("aria-checked")`),
+      "true",
+    );
+    const denied = await agent(
+      `const d=await taskSpace(${honest.id}); await d.page("p1").evaluate(()=>document.body.dataset.running="reclaimed");`,
+    );
+    assert.match(denied, /"exit":1/);
+    assert.equal(await ev(page, "document.body.dataset.running"), "yes");
+    const other = await agent(
+      `const d=await taskSpace("independent"); await d.page("p1").goto("${base}/independent"); console.log(await d.page("p1").title());`,
+    );
+    assert.match(other, /independent/);
+    await ev(st, `${control}.click()`);
+    await until(() => !honest.agentBlocked, 5000);
+    assert.equal(honest.ownership, "user");
+    assert.equal(await ev(page, "document.body.dataset.running"), "yes");
+  },
+);
 console.log(`${passed} checks passed; pictures in ${OUT}`);
 await close();
 site.close();
