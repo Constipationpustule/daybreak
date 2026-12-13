@@ -76,7 +76,9 @@ export async function launch({ out, env = {}, args = [], log = () => {} }) {
   };
   // Our own pages, once they have drawn themselves (a slow machine takes longer to start the browser).
   let ui;
-  await until(async () => (ui ??= await session("/ui/shell.html")) && ev(ui, "!!document.querySelector('#url')"));
+  await until(async () =>
+    (ui ??= await session("/ui/shell.html")) && ev(ui, "state?.tabs.some(t => t.id === state.active)")
+  );
   const bar = await session("/ui/bar.html");
   const close = async () => {
     await core.dispose();

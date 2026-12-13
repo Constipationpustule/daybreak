@@ -89,8 +89,6 @@ async function user(type, match) { // what the user's own controls send
   await sleep(500);
 }
 const ui = () => attachTo((t) => t.type === "page" && t.url.includes("/shell/ui/shell.html"));
-/** Waits for our own page to have drawn `selector`: a slow machine takes longer to start the browser. */
-const drawn = (sid, selector) => until(() => evalIn(sid, `!!document.querySelector(${JSON.stringify(selector)})`));
 const bar = () => attachTo((t) => t.type === "page" && t.url.includes("/shell/ui/bar.html"));
 before(async () => {
   site = http.createServer((q, r) => {
@@ -124,16 +122,20 @@ before(async () => {
   core = createCore({ cdp, state, log() {}, extDir: join(app, "ext"), shell: ELECTRON ? SHELL : null });
   await core.ready;
   if (ELECTRON) {
-    await drawn(await ui(), "#url");
+    // The shell document can exist before its scripts and the first tab are ready.
+    const shell = await until(ui);
+    await until(() => evalIn(shell, "state?.tabs.some(t => t.id === state.active)"));
     await evalIn(
-      await ui(),
+      shell,
       `(document.querySelector('#url').value=${
         JSON.stringify(base + "/login")
       }, document.querySelector('#address').requestSubmit())`,
     );
-    await sleep(800);
   }
-  userTab = (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.url.includes("/login")).targetId;
+  userTab = await until(async () => {
+    const { targetInfos } = await cdp.send("Target.getTargets");
+    return targetInfos.find((t) => t.type === "page" && t.url === base + "/login" && t.title === "/login")?.targetId;
+  });
 });
 after(async () => {
   await core.dispose();
