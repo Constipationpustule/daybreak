@@ -480,7 +480,6 @@ await check("the sidebar searches only open tabs and clears the query after a ke
     assert.equal(await typeQuery("no match anywhere"), 0);
     await typeQuery("");
     assert.equal(await ev(ui, "firstSearchResult === document.querySelector('#tabResults .sug')"), true);
-    await ev(ui, "delete window.firstSearchResult");
     assert.equal(await typeQuery("SETTINGS"), 1);
     assert.ok(await typeQuery(HOST) > 0);
     await ev(ui, `document.querySelector('#tabQuery').dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown"}))`);
@@ -491,6 +490,7 @@ await check("the sidebar searches only open tabs and clears the query after a ke
       5000,
     );
   } finally {
+    await ev(ui, "delete window.firstSearchResult");
     await ev(ui, `browser.send('selectTab', ${settingsId})`);
     await ev(st, "settings.set('verticalTabs',false)");
     await until(() => ev(ui, `state.active === ${settingsId} && !state.strip.left`));
@@ -815,7 +815,7 @@ await check("the selected tab and its close button stay within the strip at eith
   await waitForUi(`state.tabs.length === ${before + 8} && state.active === state.tabs.at(-1).id`);
   const visible = `(() => {
     const rect = selector => document.querySelector(selector).getBoundingClientRect();
-    const strip = rect('#tabs'), tab = rect('.tab.on:not(.leaving)'), close = rect('.tab.on:not(.leaving) .x');
+    const strip = rect('#tabs'), tab = rect('.tab.on'), close = rect('.tab.on .x');
     return strip.left <= tab.left && close.right <= tab.right && tab.right <= strip.right &&
       strip.right <= rect('#newTab').left && rect('#spaceBtn').right <= innerWidth;
   })()`;

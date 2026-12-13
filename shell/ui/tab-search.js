@@ -1,5 +1,5 @@
 // The picker only sees the current Desk's open tabs. Its query and results go away when it closes.
-window.createTabSearch = function ({ readTabs, selectTab, overlaySync, favicon, host }) {
+window.createTabSearch = function ({ readTabs, selectTab, overlaySync, favicon, host, orderChildren }) {
   const picker = document.getElementById("tabPicker");
   const input = document.getElementById("tabQuery");
   const results = document.getElementById("tabResults");
@@ -23,6 +23,7 @@ window.createTabSearch = function ({ readTabs, selectTab, overlaySync, favicon, 
   function result(tab) {
     const cached = cache.get(tab.id);
     if (cached && cached.title === tab.title && cached.url === tab.url && cached.fav === tab.fav) return cached;
+    cached?.row.remove();
     const row = document.createElement("div");
     row.className = "sug";
     row.id = "result-" + tab.id;
@@ -43,18 +44,23 @@ window.createTabSearch = function ({ readTabs, selectTab, overlaySync, favicon, 
   // Keep matching rows and their decoded favicons while typing. Drop the cache when the picker closes.
   function render(keepSelection = false) {
     const query = input.value.trim().toLowerCase();
-    const rows = readTabs().map(result).filter((item) => item.text.includes(query)).map((item) => item.row);
+    const tabs = readTabs();
+    if (keepSelection) {
+      const openIds = new Set(tabs.map((tab) => tab.id));
+      for (const [id, item] of cache) {
+        if (openIds.has(id)) continue;
+        item.row.remove();
+        cache.delete(id);
+      }
+    }
+    const rows = [];
+    for (const tab of tabs) {
+      const item = result(tab);
+      if (item.text.includes(query)) rows.push(item.row);
+      else item.row.remove();
+    }
     empty.hidden = rows.length === 0;
-    let next = results.firstElementChild;
-    for (const row of rows) {
-      if (next === row) next = next.nextElementSibling;
-      else results.insertBefore(row, next);
-    }
-    while (next) {
-      const last = next;
-      next = next.nextElementSibling;
-      last.remove();
-    }
+    orderChildren(results, rows);
     const current = keepSelection && rows.find((row) => row.id === selected?.id);
     highlight(current || rows[0]);
   }

@@ -96,7 +96,7 @@ function favicon(box, url, fav) {
   img(i, fav);
   mark(d, url, !fav);
 }
-let state, shownUrl, lastActive;
+let state, shownUrl;
 let filter = "all", who = "all", query = "", searchOpen = false;
 // No motion when the user asked for none, or when the window is not being drawn (its timers barely run then).
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -129,9 +129,9 @@ function orderChildren(box, items) {
 const tabEls = new Map();
 const tabStrip = $("#tabs");
 const grip = $("#railGrip");
-const newTabButton = $("#newTab");
 const tabSearch = window.createTabSearch({
   readTabs: () => state.tabs,
+  orderChildren,
   selectTab: (id) => send("selectTab", id),
   overlaySync,
   favicon,
@@ -313,9 +313,9 @@ function renderTabs(previous, resized) {
   if (reorder) syncTabOrder();
   if (changed) {
     // A reorder need not reload the other favicons.
-    const old = reorder && sameSpace && new Map(previous.tabs.map((tab) => [tab.id, tab]));
+    const old = reorder ? new Map((sameSpace ? previous.tabs : []).map((tab) => [tab.id, tab])) : null;
     state.tabs.forEach((tb, i) => {
-      const prior = !sameSpace ? null : reorder ? old.get(tb.id) : previous.tabs[i];
+      const prior = old ? old.get(tb.id) : previous.tabs[i];
       if (!prior || !sameTab(prior, tb)) updateTab(tb, prior);
       if (!prior && tb.id !== state.active) selectRow(tb.id, false);
     });
@@ -1414,7 +1414,8 @@ function render(s) {
   d.hidden = !s.counts.done || !!s.counts.wait;
   txt(d, cap(s.counts.done));
   $("#spaceBtn").classList.toggle("busy", s.counts.agent > 0 && w.hidden && d.hidden);
-  if (s.active !== lastActive || s.panel) findClose(true);
+  const switchedTab = previous?.active !== s.active;
+  if (switchedTab || s.panel) findClose(true);
   const star = $("#star");
   star.hidden = !s.canStar;
   star.classList.toggle("on", !!s.starred);
@@ -1425,15 +1426,15 @@ function render(s) {
   const tab = s.tabs.find((tb) => tb.id === s.active);
   const url = tab?.url ?? "";
   // Never replace what the user is typing, unless they have moved to another tab.
-  if (document.activeElement !== $("#url") || s.active !== lastActive) $("#url").value = url;
+  const address = $("#url");
+  if ((switchedTab || document.activeElement !== address) && address.value !== url) address.value = url;
   if (shownUrl !== url || document.body.classList.contains("loading") !== !!tab?.loading) {
     renderAddress(url, tab?.loading);
   }
   shownUrl = url;
-  lastActive = s.active;
 }
 
-newTabButton.addEventListener("click", () => send("newTab"));
+$("#newTab").addEventListener("click", () => send("newTab"));
 $("#spaceBtn").addEventListener("click", () => send("togglePanel"));
 $("#chip").addEventListener("click", () => send("togglePanel"));
 $("#boardBtn").addEventListener("click", () => send("togglePanel"));
