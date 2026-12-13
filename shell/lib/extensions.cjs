@@ -96,13 +96,27 @@ function loadExtensions() {
 function attach(profile, ses, browser) {
   if (profile.private || sessions.has(ses)) return Promise.resolve();
   sessions.add(ses);
-  new ElectronChromeExtensions({ session: ses, ...browser, selectTab: (wc) => telling || browser.selectTab(wc) })
-    .on("browser-action-popup-created", userAsked); // the pop-up may come forward: the user has just pressed its button
+  const api = new ElectronChromeExtensions({
+    session: ses,
+    ...browser,
+    selectTab: (wc) => telling || browser.selectTab(wc),
+  }).on("browser-action-popup-created", userAsked); // the pop-up may come forward: the user has just pressed its button
+  dropLateRequests(api, ses);
   // Registered after the library's own, so it runs once `chrome` is complete.
   for (const type of ["frame", "service-worker"]) ses.registerPreloadScript({ type, filePath: BOTH_NAMES });
   const loaded = Promise.all(list.filter((x) => x.enabled).map((x) => loadOne(x, ses)));
   if (sessions.size === 1) loaded.then(followStore);
   return loaded;
+}
+/**
+ * A worker that was still starting when its extension was switched off goes on to ask for events. The library throws
+ * at that, where nothing catches it, and the whole browser stops behind an error box. Such a request is dropped here.
+ */
+function dropLateRequests({ ctx: { router } }, ses) {
+  const add = router.addListener.bind(router);
+  router.addListener = (listener, id, event) => {
+    if (ses.extensions.getExtension(id)) add(listener, id, event);
+  };
 }
 /** The extension a page of the Chrome Web Store is about. */
 const storeItem = (url) =>
