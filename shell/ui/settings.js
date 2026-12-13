@@ -347,6 +347,7 @@ function extensionSource() {
 function extensionCard() {
   return [
     extensionSource(),
+    row(t("sExtStore"), t("sExtStoreNote"), btn(t("sExtStoreOpen"), () => run("openStore"))),
     row(t("sExtAdd"), t("sExtNote"), btn(t("sExtLoad"), () => run("loadExtension"))),
     S.extensions.length
       ? h(
@@ -738,6 +739,7 @@ function sections() {
               ["kNewTab", "⌘T"],
               ["kClose", "⌘W"],
               ["kReopen", "⇧⌘T"],
+              ["kSearchTabs", "⇧⌘A"],
               ["kNext", "⌃⇥"],
               ["kPrev", "⌃⇧⇥"],
               ["kTabN", "⌘1–8"],

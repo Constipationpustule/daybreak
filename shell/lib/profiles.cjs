@@ -58,6 +58,8 @@ function loadProfiles() {
   if (!HIDDEN) loadDecisions(perms, readJson("perms.json"));
 }
 
+/** The name of a profile's session; the window's own pages live in the default profile's, their "_self". */
+const partitionOf = (id) => (id === "Default" ? "_self" : "persist:profile-" + id);
 /** The session (cookies, storage, cache) of a profile, made the first time it is needed. */
 function sessionOf(id) {
   const p = profileOf(id);
@@ -67,7 +69,7 @@ function sessionOf(id) {
     ? session.fromPartition("private") // no "persist:": in memory only
     : p.id === "Default"
     ? session.defaultSession
-    : session.fromPartition("persist:profile-" + p.id);
+    : session.fromPartition(partitionOf(p.id));
   sessions.set(p.id, s);
   ui.sessionMade(p, s);
   // Nothing may open a system panel over the user's work, and a page gets no device access just by asking.
@@ -268,6 +270,7 @@ module.exports = {
   findProfile,
   usedBy,
   loadProfiles,
+  partitionOf,
   sessionOf,
   perms,
   savePerms,

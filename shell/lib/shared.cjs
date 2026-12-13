@@ -56,7 +56,25 @@ const spaces = new Map([[HOME, {
  *  at? A profile's session has just been made (extensions are loaded into it). Say something to the user. */
 const ui = { push() {}, pushSoon() {}, shows: () => false, sessionMade() {}, notice() {} };
 
+const turns = new WeakMap();
+/** DevTools commands to a page, `use(send)`, one caller at a time: a page takes a single debugger of ours. */
+function withDebugger(wc, use) {
+  const turn = (turns.get(wc) || Promise.resolve()).then(async () => {
+    wc.debugger.attach("1.3");
+    try {
+      return await use((method, params) => wc.debugger.sendCommand(method, params));
+    } finally {
+      try {
+        wc.debugger.detach();
+      } catch {}
+    }
+  });
+  turns.set(wc, turn.catch(() => {}));
+  return turn;
+}
+
 module.exports = {
+  withDebugger,
   UI,
   NEWTAB,
   WELCOME,

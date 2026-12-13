@@ -58,13 +58,44 @@ function fakeChrome(host) {
       manifest_version: 3,
       name: "Page Marker",
       version: "1.10",
-      action: { default_popup: "popup.html" },
+      // As an ad blocker asks: leave to filter requests, and to see and open tabs.
+      permissions: ["declarativeNetRequest", "tabs", "storage"],
+      host_permissions: ["<all_urls>"],
+      background: { service_worker: "worker.js" },
+      action: { default_title: "Mark this page" },
       content_scripts: [{ matches: ["<all_urls>"], js: ["mark.js"], run_at: "document_end" }],
     }),
   );
-  writeFileSync(join(ext, "mark.js"), "document.documentElement.dataset.marked = 'yes';");
-  writeFileSync(join(ext, "popup.html"), "<p style='width:200px'>Page Marker</p>");
+  writeFileSync(
+    join(ext, "mark.js"),
+    `document.documentElement.dataset.marked = "yes";
+    if (location.pathname === "/ask-extension") {
+      chrome.runtime.sendMessage("open a tab").then((answer) => {
+        document.documentElement.dataset.answer = JSON.stringify(answer);
+      });
+    }`,
+  );
+  writeFileSync(
+    join(ext, "worker.js"),
+    `chrome.action.setBadgeText({ text: "3" });
+    chrome.action.onClicked.addListener(() => chrome.action.setBadgeText({ text: "hit" }));
+    chrome.runtime.onMessage.addListener((ask, sender, reply) => {
+      (async () => {
+        await chrome.storage.sync.set({ kept: 1 });
+        const made = await chrome.tabs.create({ url: sender.origin + "/opened-by-extension", active: false });
+        const tabs = await chrome.tabs.query({});
+        reply({
+          kept: (await chrome.storage.sync.get("kept")).kept,
+          made: made.id,
+          urls: tabs.map((tab) => tab.url),
+          oneApi: browser === chrome,
+        });
+      })();
+      return true;
+    });`,
+  );
 }
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 let pendingPreview;
 const site = http.createServer((q, r) => {
   if (q.url === "/delayed-preview") {
@@ -77,6 +108,16 @@ const site = http.createServer((q, r) => {
       "content-disposition": "attachment; filename=daybreak-test.bin",
     });
     return r.end(Buffer.alloc(300000));
+  }
+  // A picture only a signed-in visitor is given.
+  if (q.url === "/icon.png") {
+    const signedIn = /seen=1/.test(q.headers.cookie || "");
+    r.writeHead(signedIn ? 200 : 403, { "content-type": "image/png" });
+    return r.end(signedIn ? Buffer.from(PIXEL, "base64") : "");
+  }
+  if (q.url === "/with-icon") {
+    r.writeHead(200, { "content-type": "text/html" });
+    return r.end(`<title>with-icon</title><link rel="icon" href="/icon.png">`);
   }
   if (q.url === "/setcookie") {
     r.writeHead(200, { "content-type": "text/html", "set-cookie": "seen=1; Max-Age=3600; Path=/" });
@@ -160,6 +201,19 @@ await check(
     );
     assert.equal(await ev(ui, `document.querySelector('#omni').hidden`), false);
     assert.match(rows, /^beta\/Search Bing\|beta-page\/Switch to tab/);
+    assert.equal(
+      await ev(
+        ui,
+        `(() => {
+      const rows = document.querySelectorAll("#omni .sug");
+      rows[1].dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+      return document.querySelectorAll("#omni .on").length === 1 && rows[1].matches(".on") &&
+        document.querySelector("#url").value;
+    })()`,
+      ),
+      "beta",
+      "the pointer moves the one highlight and leaves the field as typed",
+    );
     assert.equal(
       await ev(ui, `state.over && document.body.classList.contains('over')`),
       true,
@@ -459,34 +513,73 @@ await check("sidebar motion is interruptible, respects reduced motion and leaves
     await until(() => ev(ui, "!state.strip.left"));
   }
 });
-await check("the sidebar searches only open tabs and clears the query after a keyboard selection", async () => {
+// What the tab search lists, and what it should: the tabs as they stand in the strip, or the one used last first.
+const typeQuery = (query) =>
+  ev(
+    ui,
+    `(() => {
+  const q = document.querySelector("#tabQuery");
+  q.value = ${JSON.stringify(query)};
+  q.dispatchEvent(new Event("input"));
+  return document.querySelectorAll("#tabResults .sug").length;
+})()`,
+  );
+const searchOpen = () => until(() => ev(ui, "state.over && document.activeElement.id === 'tabQuery'"), 5000);
+const listed = `[...document.querySelectorAll("#tabResults .sug")].map((row) => row.id).join()`;
+const inStripOrder = `state.tabs.map((tab) => "result-" + tab.id).join()`;
+const recentFirst = `state.tabs.toSorted((a, b) => b.usedAt - a.usedAt).map((tab) => "result-" + tab.id).join()`;
+const usedLast = `"result-" + state.tabs.filter((tab) => tab.id !== state.active)
+  .reduce((a, b) => (b.usedAt > a.usedAt ? b : a)).id`;
+await check("the open sidebar searches its tabs in place, by any words, and Return goes to the one found", async () => {
   const settingsId = await ev(ui, "state.active");
-  const typeQuery = (query) =>
-    ev(
-      ui,
-      `(() => {
-    const q = document.querySelector("#tabQuery");
-    q.value = ${JSON.stringify(query)};
-    q.dispatchEvent(new Event("input"));
-    return document.querySelectorAll("#tabResults .sug").length;
-  })()`,
-    );
   try {
     await ev(st, "settings.set('verticalTabs',true)");
     await until(() => ev(ui, "state.strip.left === 240"));
     await ev(ui, "document.querySelector('#searchTabs').click()");
-    await until(() => ev(ui, "state.over && document.activeElement.id === 'tabQuery'"), 5000);
+    await searchOpen();
+    assert.equal(
+      await ev(
+        ui,
+        `(() => {
+      const box = document.querySelector("#tabPicker").getBoundingClientRect();
+      return box.left === 0 && box.width === state.strip.left && box.bottom === innerHeight;
+    })()`,
+      ),
+      true,
+      "the search fills the sidebar",
+    );
+    assert.equal(await ev(ui, `${listed} === ${inStripOrder}`), true, "with the results where the tabs stand");
+    assert.equal(
+      await ev(ui, `document.querySelector("#tabResults .on").id === ${usedLast}`),
+      true,
+      "the highlight starts on the tab used before this one",
+    );
     await ev(ui, "window.firstSearchResult = document.querySelector('#tabResults .sug')");
+    const saysNoMatch = () => ev(ui, "!document.querySelector('#noTabs').hidden");
     assert.equal(await typeQuery("no match anywhere"), 0);
+    assert.equal(await saysNoMatch(), true, "an empty list says why");
     await typeQuery("");
+    assert.equal(await saysNoMatch(), false, "and says nothing while there are results");
     assert.equal(await ev(ui, "firstSearchResult === document.querySelector('#tabResults .sug')"), true);
     assert.equal(await typeQuery("SETTINGS"), 1);
+    assert.equal(
+      await ev(ui, "!!document.querySelector('#tabResults .sug.here .burst')"),
+      true,
+      "the tab in front is marked, and a page of ours has its icon",
+    );
+    assert.equal(await typeQuery(`again ${HOST} back`), 1, "words match in any order, in the title or the address");
+    assert.ok(await ev(ui, `CSS.highlights.get("tab-match").size`) >= 3, "and each is marked where it shows");
     assert.ok(await typeQuery(HOST) > 0);
     await ev(ui, `document.querySelector('#tabQuery').dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown"}))`);
     const target = await ev(ui, "Number(document.querySelector('#tabResults .on').id.split('-')[1])");
     await ev(ui, `document.querySelector('#tabQuery').dispatchEvent(new KeyboardEvent("keydown",{key:"Enter"}))`);
     await until(
-      () => ev(ui, `state.active === ${target} && !state.over && !document.querySelector('#tabQuery').value`),
+      () =>
+        ev(
+          ui,
+          `state.active === ${target} && !state.over && !document.querySelector('#tabQuery').value &&
+            !CSS.highlights.has("tab-match")`,
+        ),
       5000,
     );
   } finally {
@@ -494,6 +587,63 @@ await check("the sidebar searches only open tabs and clears the query after a ke
     await ev(ui, `browser.send('selectTab', ${settingsId})`);
     await ev(st, "settings.set('verticalTabs',false)");
     await until(() => ev(ui, `state.active === ${settingsId} && !state.strip.left`));
+  }
+});
+await check("folded or along the top, the tab search floats with the tab used last first", async () => {
+  const floats = async (opener, placed) => {
+    await ev(ui, opener);
+    await searchOpen();
+    assert.equal(await ev(ui, `${listed} === ${recentFirst}`), true);
+    assert.equal(await ev(ui, `state.tabs.find((tab) => tab.id === state.active).usedAt > 0`), true);
+    assert.equal(await ev(ui, `document.querySelector("#tabResults .on").id === ${usedLast}`), true);
+    assert.equal(
+      await ev(
+        ui,
+        `(() => {
+      const box = document.querySelector("#tabPicker").getBoundingClientRect();
+      const button = document.querySelector("#searchTabs").getBoundingClientRect();
+      return ${placed};
+    })()`,
+      ),
+      true,
+    );
+    await ev(ui, "browser.send('searchTabs')");
+    await until(() => ev(ui, "!state.over"));
+  };
+  // Along the top it hangs below its button; beside the folded sidebar it clears the button's column.
+  await floats(
+    "document.querySelector('#searchTabs').click()",
+    "box.top > button.bottom && box.left < button.left && button.right < box.right",
+  );
+  try {
+    await ev(st, "settings.set('verticalTabs',true)");
+    await until(() => ev(ui, "state.strip.left === 240"));
+    await ev(ui, "browser.send('collapseTabs')");
+    await until(() => ev(ui, "state.strip.collapsed"));
+    await floats("browser.send('searchTabs')", "box.left > button.right && box.left >= state.strip.left");
+  } finally {
+    await ev(ui, "state.strip.collapsed && browser.send('collapseTabs')");
+    await ev(st, "settings.set('verticalTabs',false)");
+    await until(() => ev(ui, "!state.strip.left"));
+  }
+});
+await check("a tab can be closed from its row in the search, which stays open", async () => {
+  const front = await ev(ui, "state.active");
+  await ev(ui, "browser.send('newTab')");
+  const spare = await until(() => ev(ui, `state.active !== ${front} && state.active`));
+  await ev(ui, `browser.send('selectTab', ${front})`);
+  await until(() => ev(ui, `state.active === ${front}`));
+  await ev(ui, "browser.send('searchTabs')");
+  await searchOpen();
+  try {
+    assert.equal(await ev(ui, `document.querySelector("#tabResults .on").id`), "result-" + spare);
+    await ev(ui, `document.querySelector("#result-${spare} .x").click()`);
+    await until(() => ev(ui, `!state.tabs.some((tab) => tab.id === ${spare})`));
+    await until(() => ev(ui, `state.over && !document.querySelector("#result-${spare}")`));
+    assert.equal(await ev(ui, `state.active`), front);
+  } finally {
+    await ev(ui, "document.querySelector('#tabPicker').hidePopover()");
+    await until(() => ev(ui, "!state.over"));
   }
 });
 await check("Settings rechecks access on return and on demand without losing import options", async () => {
@@ -602,7 +752,7 @@ await check(
     await go(base + "/cookie?private");
     assert.equal(await title(), "seen=1");
     assert.equal(await ev(ui, `state.canStar`), false, "nothing to bookmark into");
-    assert.equal(await ev(ui, `state.extensions`), 0);
+    assert.equal(await ev(ui, `state.extensions`), null);
     const privatePage = await session(base + "/cookie?private");
     await ev(privatePage, `void Notification.requestPermission()`);
     await until(() => ev(ui, `state.ask?.what === "notifications"`), 4000);
@@ -678,7 +828,7 @@ await check("a Chrome profile moves in: its login, bookmarks, history and extens
     "yes",
     "the extension runs in the page",
   );
-  assert.equal(await ev(ui, `state.extensions`), 1);
+  assert.ok(await ev(ui, `state.extensions`), "the Desk's profile runs extensions");
   assert.equal(await ev(ui, `document.querySelector('#ext').hidden`), false);
   await type("ofte");
   assert.match(await ev(ui, `document.querySelector('#omni').textContent`), /often/, "Chrome's history is offered");
@@ -686,14 +836,84 @@ await check("a Chrome profile moves in: its login, bookmarks, history and extens
   await ev(ui, `browser.send('closeTab')`);
   await sleep(800);
 });
+await check("with an extension that filters requests, a site's icon still arrives with the tab's logins", async () => {
+  await ev(ui, `browser.send('newTab')`);
+  await sleep(500);
+  await go(base + "/setcookie");
+  await go(base + "/with-icon");
+  assert.match(await until(() => ev(ui, `state.tabs.find((tab) => tab.id === state.active).fav`)), /^data:image\//);
+  await ev(ui, `browser.send('closeTab')`);
+  await sleep(300);
+});
+await check("an extension opens a tab in the user's Desk, and is never told where our own pages live", async () => {
+  const before = await ev(ui, `state.tabs.map((tab) => tab.id)`);
+  const front = await ev(ui, `state.active`);
+  // One start page left as it is, and beside it the page that asks.
+  for (const _ of [1, 2]) {
+    await ev(ui, `browser.send('newTab')`);
+    await sleep(500);
+  }
+  await go(base + "/ask-extension");
+  const page = await until(() => session(base + "/ask-extension"));
+  const answer = JSON.parse(await until(() => ev(page, `document.documentElement.dataset.answer`)));
+  assert.equal(answer.kept, 1, "storage.sync keeps what it is given");
+  assert.equal(answer.oneApi, true, "under either name, chrome or browser, an extension gets the same API");
+  await until(() =>
+    ev(ui, `state.tabs.some((tab) => tab.id === ${answer.made} && tab.title === "opened-by-extension")`)
+  );
+  assert.notEqual(await ev(ui, `state.active`), answer.made, "a tab asked for in the background stays there");
+  assert.ok(answer.urls.includes("chrome://newtab/"), "a start page is named as Chrome names it");
+  assert.deepEqual(answer.urls.filter((url) => url.startsWith("file:")), []);
+  for (const id of await ev(ui, `state.tabs.map((tab) => tab.id)`)) {
+    if (!before.includes(id)) await ev(ui, `browser.send('closeTab', ${id})`);
+  }
+  await ev(ui, `browser.send('selectTab', ${front})`);
+  await until(() => ev(ui, `state.active === ${front} && state.tabs.length === ${before.length}`));
+});
+await check(
+  "the extensions button lists an extension under its name with its badge, and pressing it reaches it",
+  async () => {
+    const listed = () =>
+      ev(
+        ui,
+        `[...document.querySelectorAll("#extList .sug")].map((row) =>
+          row.querySelector(".st").textContent + " " + row.querySelector(".badge").textContent)`,
+      );
+    const open = async () => {
+      await ev(ui, `document.querySelector("#ext").click()`);
+      await until(() => ev(ui, `state.over && document.querySelector("#extPanel").matches(":popover-open")`));
+    };
+    // With Settings in front, which is no tab of an extension's, its button still answers.
+    const front = await ev(ui, `state.active`);
+    await ev(ui, `browser.send('settings')`);
+    await until(async () => (await active()) === "Settings");
+    await open();
+    assert.deepEqual(await until(async () => (await listed()).length && listed()), ["Page Marker 3"]);
+    await until(() => ev(ui, `document.querySelector("#extList .dot")?.textContent === "P"`)); // it brought no picture
+    await shot(ui, "f13-extensions.png");
+    await ev(ui, `document.querySelector("#extList .sug").click()`);
+    await until(() => ev(ui, `!state.over`));
+    await open();
+    assert.deepEqual(await until(async () => (await listed())[0]?.endsWith("hit") && listed()), ["Page Marker hit"]);
+    await ev(ui, `document.querySelector("#extPanel").hidePopover()`);
+    await until(() => ev(ui, `!state.over`));
+    await ev(ui, `browser.send('selectTab', ${front})`);
+    await until(() => ev(ui, `state.active === ${front}`));
+  },
+);
 await check("an extension can be switched off and removed", async () => {
   st = await session("/ui/settings.html");
   const id = (await ev(st, `settings.get()`)).extensions[0].id;
+  assert.equal(
+    await ev(st, `[...document.querySelectorAll("button")].some((b) => b.textContent === "Open the store")`),
+    true,
+    "the Chrome Web Store is one press away",
+  );
   await ev(st, `settings.run('setExtension', { id: ${JSON.stringify(id)}, on: false })`);
   assert.equal((await ev(st, `settings.get()`)).extensions[0].enabled, false);
   await ev(st, `settings.run('removeExtension', ${JSON.stringify(id)})`);
   assert.equal((await ev(st, `settings.get()`)).extensions.length, 0);
-  assert.equal(await ev(ui, `state.extensions`), 0);
+  assert.equal(await ev(ui, `state.extensions`), null);
   await ev(st, `settings.run('deleteProfile', ${JSON.stringify(work)})`);
   await ev(ui, `browser.send('closeTab')`);
   await sleep(300);

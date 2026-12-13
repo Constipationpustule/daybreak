@@ -1,20 +1,49 @@
-// Site icons, fetched here with the tab's own logins and handed to the interface as small pictures: a site that refuses
+// Site icons, fetched with the tab's own logins and handed to the interface as small pictures: a site that refuses
 // requests from elsewhere, or only answers when signed in, still gets its icon.
 const { nativeImage } = require("electron");
+const { withDebugger } = require("./shared.cjs");
 
 /** icon address -> Promise of a data: URL (or null), and the ones that arrived. */
 const icons = new Map();
 const iconData = new Map();
 
-async function fetchIcon(ses, u) {
+const LARGEST = 400000;
+/**
+ * The picture is loaded by the tab's own page, as one more of its resources: with its logins, in its session, past
+ * whatever extensions filter requests there. A request made from this process instead brings the whole browser down
+ * as soon as one does (Electron 43). Gives { type, bytes }, or null when the site has no such picture.
+ */
+function download(wc, url) {
+  const loading = withDebugger(wc, async (send) => {
+    const { frameTree } = await send("Page.getFrameTree");
+    const { resource } = await send("Network.loadNetworkResource", {
+      frameId: frameTree.frame.id,
+      url,
+      options: { disableCache: false, includeCredentials: true },
+    });
+    if (!resource.success || resource.httpStatusCode < 200 || resource.httpStatusCode > 299) return null;
+    const type = Object.entries(resource.headers || {}).find(([name]) => name.toLowerCase() === "content-type")?.[1];
+    const parts = [];
+    for (let size = 0, eof = false; !eof && size <= LARGEST;) {
+      const part = await send("IO.read", { handle: resource.stream });
+      parts.push(Buffer.from(part.data, part.base64Encoded ? "base64" : "utf8"));
+      size += parts.at(-1).length;
+      eof = part.eof;
+    }
+    await send("IO.close", { handle: resource.stream });
+    return { type: String(type || "").split(";")[0].trim().toLowerCase(), bytes: Buffer.concat(parts) };
+  });
+  const late = new Promise((_, no) => setTimeout(no, 6000, new Error("no answer")));
+  return Promise.race([loading, late]);
+}
+
+async function fetchIcon(wc, u) {
   if (u.startsWith("data:image/")) return u.length < 60000 ? u : null;
   try {
-    const r = await ses.fetch(u, { signal: AbortSignal.timeout(6000) });
-    if (!r.ok) return null;
-    const type = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    if (/html|json|text\/plain/.test(type)) return null;
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (!buf.length || buf.length > 400000) return null;
+    const got = await download(wc, u);
+    if (!got || /html|json|text\/plain/.test(got.type)) return null;
+    const { type, bytes: buf } = got;
+    if (!buf.length || buf.length > LARGEST) return null;
     const img = nativeImage.createFromBuffer(buf);
     if (!img.isEmpty()) {
       const small = Math.max(img.getSize().width, img.getSize().height) > 64
@@ -37,9 +66,9 @@ async function fetchIcon(ses, u) {
   }
 }
 
-function cachedIcon(ses, url) {
+function cachedIcon(wc, url) {
   if (icons.has(url)) return icons.get(url);
-  const pending = fetchIcon(ses, url);
+  const pending = fetchIcon(wc, url);
   if (icons.size >= 500) {
     const oldest = icons.keys().next().value;
     icons.delete(oldest);
@@ -52,8 +81,8 @@ function cachedIcon(ses, url) {
   return pending;
 }
 
-/** Private pages use their in-memory session only. Never put their URLs or images in the shared icon cache. */
-async function findIcon(ses, page, urls, cache) {
+/** The icon of the page showing in `wc`. Never put a private page's URLs or images in the shared icon cache. */
+async function findIcon(wc, page, urls, cache) {
   let origin;
   try {
     origin = new URL(page).origin;
@@ -63,7 +92,7 @@ async function findIcon(ses, page, urls, cache) {
   if (!/^https?:/.test(origin)) return null;
   const load = cache ? cachedIcon : fetchIcon;
   for (const u of [...urls.filter((x) => /^(https?:|data:image\/)/.test(x)), origin + "/favicon.ico"]) {
-    const data = await load(ses, u);
+    const data = await load(wc, u);
     if (data) return { data, url: /^https?:/.test(u) ? u : "" };
   }
   return null;

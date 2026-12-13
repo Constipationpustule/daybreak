@@ -96,6 +96,23 @@ function favicon(box, url, fav) {
   img(i, fav);
   mark(d, url, !fav);
 }
+/** A tab's icon. Our own pages belong to no site, so they carry the agent mark. */
+function tabIcon(box, url, fav) {
+  favicon(box, url, fav);
+  const blank = box.querySelector(".dot.plain");
+  if (blank && !blank.firstChild) blank.innerHTML = BURST;
+}
+/** The × that closes a tab, wherever the tab is listed. */
+function closeButton(id) {
+  const x = el("button", "x", X);
+  x.title = t("closeTabTip");
+  x.setAttribute("aria-label", t("closeTabAria"));
+  x.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    send("closeTab", id);
+  });
+  return x;
+}
 let state, shownUrl;
 let filter = "all", who = "all", query = "", searchOpen = false;
 // No motion when the user asked for none, or when the window is not being drawn (its timers barely run then).
@@ -131,10 +148,13 @@ const tabStrip = $("#tabs");
 const grip = $("#railGrip");
 const tabSearch = window.createTabSearch({
   readTabs: () => state.tabs,
+  activeTab: () => state.active,
+  inPlace: () => !!state.strip?.left && !state.strip.collapsed,
   orderChildren,
   selectTab: (id) => send("selectTab", id),
+  closeButton,
   overlaySync,
-  favicon,
+  favicon: tabIcon,
   host,
 });
 $("#railToggle").addEventListener("click", () => send("collapseTabs"));
@@ -213,10 +233,9 @@ function makeTab(id) {
   const e = el(
     "div",
     "tab",
-    `<span class="fav"></span><span class="title"></span><button class="snd" hidden><svg viewBox="0 0 20 20"><path d="M4 8v4h2.6l3.4 3V5L6.6 8z"/><path class="w" d="M13 7.5a3.6 3.6 0 0 1 0 5M15 5.5a6.4 6.4 0 0 1 0 9"/><path class="m" d="m13 8 4 4M17 8l-4 4"/></svg></button><button class="x" title="${
-      t("closeTabTip")
-    }" aria-label="${t("closeTabAria")}">${X}</button>`,
+    `<span class="fav"></span><span class="title"></span><button class="snd" hidden><svg viewBox="0 0 20 20"><path d="M4 8v4h2.6l3.4 3V5L6.6 8z"/><path class="w" d="M13 7.5a3.6 3.6 0 0 1 0 5M15 5.5a6.4 6.4 0 0 1 0 9"/><path class="m" d="m13 8 4 4M17 8l-4 4"/></svg></button>`,
   );
+  e.append(closeButton(id));
   e.querySelector(".snd").addEventListener("click", (ev) => {
     ev.stopPropagation();
     send("muteTab", id);
@@ -234,10 +253,6 @@ function makeTab(id) {
   e.addEventListener("contextmenu", (ev) => {
     ev.preventDefault();
     send("tabMenu", id);
-  });
-  e.querySelector(".x").addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    send("closeTab", id);
   });
   e.addEventListener("keydown", (ev) => {
     if (
@@ -280,10 +295,7 @@ function updateTab(tb, prior) {
     txt(e.querySelector(".title"), tb.title);
   }
   if (!prior || prior.url !== tb.url || prior.fav !== tb.fav) {
-    const icon = e.querySelector(".fav");
-    favicon(icon, tb.url, tb.fav);
-    const blank = icon.querySelector(".dot.plain");
-    if (blank && !blank.firstChild) blank.innerHTML = BURST;
+    tabIcon(e.querySelector(".fav"), tb.url, tb.fav);
   }
   if (!prior || prior.sound !== tb.sound) {
     const snd = e.querySelector(".snd");
@@ -304,7 +316,7 @@ function renderTabs(previous, resized) {
   const changed = !sameSpace || !sameList(previous.tabs, state.tabs, sameTab);
   const selected = !sameSpace || previous.active !== state.active;
   if (tabSearch.open()) {
-    if (selected || !state.strip?.left || state.panel || state.ask) tabSearch.close();
+    if (selected || resized || state.panel || state.ask) tabSearch.close();
     else if (changed) tabSearch.refresh();
   }
   if (!changed && !selected && !resized && previous.still === state.still && !state.panel) return;
@@ -384,7 +396,7 @@ function dragTab(e, ev, id) {
 let overlayOn = false;
 function overlaySync() {
   const on = !$("#omni").hidden || !$("#dlMenu").hidden || !$("#ask").hidden ||
-    grip.classList.contains("sizing") || tabSearch.open();
+    grip.classList.contains("sizing") || tabSearch.open() || $("#extPanel").matches(":popover-open");
   if (on === overlayOn) return;
   overlayOn = on;
   document.body.classList.toggle("over", on);
@@ -436,9 +448,19 @@ function omniPaint() {
       e.preventDefault();
       omniGo(it);
     });
+    row.addEventListener("pointermove", () => omniPoint(i));
     row.style.setProperty("--i", i);
     return row;
   }));
+}
+/** The pointer moves the highlight the arrow keys do; unlike them it leaves the field's own text alone. */
+function omniPoint(sel) {
+  if (sel === omni.sel) return;
+  omni.sel = sel;
+  [...$("#omni").children].forEach((row, i) => {
+    row.classList.toggle("on", i === sel);
+    row.setAttribute("aria-selected", i === sel);
+  });
 }
 /** Go where a suggestion leads; with none chosen, to whatever is in the field. */
 function omniGo(it) {
@@ -1421,6 +1443,10 @@ function render(s) {
   star.classList.toggle("on", !!s.starred);
   star.title = s.starred ? t("bookmarkRemove") : t("bookmarkAdd");
   star.setAttribute("aria-pressed", !!s.starred);
+  const add = $("#storeAdd");
+  add.hidden = !s.store;
+  add.disabled = s.store?.state !== "new";
+  if (s.store) txt(add, t({ new: "storeAddBtn", adding: "storeAdding", added: "storeAdded" }[s.store.state]));
   renderAsk(s.panel ? null : s.ask);
   renderDownloads();
   const tab = s.tabs.find((tb) => tb.id === s.active);
@@ -1442,9 +1468,62 @@ $("#back").addEventListener("click", () => send("back"));
 $("#forward").addEventListener("click", () => send("forward"));
 $("#reload").addEventListener("click", () => send("reload"));
 $("#who").addEventListener("click", () => send("profileMenu"));
-$("#ext").addEventListener("click", () => {
-  const r = $("#ext").getBoundingClientRect();
-  send("extMenu", { x: r.left, y: r.bottom, w: r.width });
+// ---- extensions: behind the one button, each extension's own, with its badge -------------------------------------
+const extPanel = $("#extPanel");
+const watched = new Set();
+/** Where the button stands: the panel hangs from it, and so does an extension's pop-up. */
+const extAnchor = () => {
+  const { left: x, top: y, width, height } = $("#ext").getBoundingClientRect();
+  return { x, y, width, height };
+};
+async function renderExtensions() {
+  if (!state.extensions || !extPanel.matches(":popover-open")) return;
+  const { partition, names, tab: tabId } = state.extensions;
+  const { actions } = await extensionActions.list(partition);
+  $("#extList").replaceChildren(...actions.map((action) => {
+    // What an extension has set for this tab alone comes before what it set for all of them.
+    const { title, text, color, iconModified = "" } = { ...action, ...action.tabs[tabId] };
+    const row = el(
+      "button",
+      "sug",
+      `<span class="fav"><img alt=""></span><span class="st"></span><b class="badge"></b>`,
+    );
+    const name = names[action.id] || title, picture = row.querySelector("img");
+    // An extension that brought no picture is known by its initial, as a site is.
+    picture.addEventListener("error", () => {
+      const initial = Object.assign(el("i", "dot"), { textContent: name[0].toUpperCase() });
+      initial.style.setProperty("--h", hue(name));
+      picture.replaceWith(initial);
+    });
+    picture.src = `crx://extension-icon/${action.id}/32/2?` +
+      new URLSearchParams({ tabId, partition, t: iconModified });
+    txt(row.querySelector(".st"), name);
+    row.title = title;
+    txt(row.querySelector(".badge"), text);
+    row.querySelector(".badge").style.background = color || "";
+    row.addEventListener("click", () => {
+      extPanel.hidePopover();
+      extensionActions.press(partition, { eventType: "click", extensionId: action.id, tabId, anchorRect: extAnchor() });
+    });
+    return row;
+  }));
+}
+extPanel.addEventListener("toggle", () => {
+  overlaySync();
+  if (!extPanel.matches(":popover-open")) return;
+  const { x, y, width, height } = extAnchor();
+  extPanel.style.inset = `${y + height + 6}px ${innerWidth - x - width}px auto auto`;
+  const { partition } = state.extensions;
+  if (!watched.has(partition)) {
+    watched.add(partition);
+    extensionActions.watch(partition);
+  }
+  renderExtensions();
+});
+extensionActions.onChange(renderExtensions);
+$("#extManage").addEventListener("click", () => {
+  extPanel.hidePopover();
+  send("settings", "extensions");
 });
 $("#address").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -1483,6 +1562,11 @@ $("#dl").addEventListener("click", (e) => {
   e.stopPropagation();
   dlMenu($("#dlMenu").hidden);
 });
+$("#storeAdd").addEventListener("mousedown", (e) => e.preventDefault());
+$("#storeAdd").addEventListener("click", (e) => {
+  e.stopPropagation();
+  send("addFromStore");
+});
 $("#star").addEventListener("mousedown", (e) => e.preventDefault());
 $("#star").addEventListener("click", (e) => {
   e.stopPropagation();
@@ -1500,7 +1584,11 @@ $("#pretty").addEventListener("mousedown", (e) => {
   e.preventDefault();
   $("#url").focus();
 });
-$("#url").addEventListener("focus", () => setTimeout(() => $("#url").select(), 0));
+// Selecting also focuses, so only a field still in focus is selected: by then the tab search may have taken over.
+$("#url").addEventListener(
+  "focus",
+  ({ target }) => setTimeout(() => document.activeElement === target && target.select(), 0),
+);
 $("#url").addEventListener("keydown", (e) => {
   const u = $("#url");
   deleting = e.key === "Backspace" || e.key === "Delete";
@@ -1624,6 +1712,7 @@ browser.on("focusAddress", () => {
   $("#url").focus();
   $("#url").select();
 });
+browser.on("searchTabs", () => tabSearch.toggle());
 browser.on("openProfiles", () => sheet(true));
 browser.on("panelLeaving", () => {
   cancelFlight?.();

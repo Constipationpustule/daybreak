@@ -2,7 +2,7 @@
 #tabRail {
   display: contents;
 }
-#railToggle, #railGrip, #searchTabs {
+#railToggle, #railGrip {
   display: none;
 }
 #deskMark, #deskLabel, #newTab :is(span, kbd) {
@@ -286,7 +286,7 @@ body.vertical #strip {
   gap: 2px;
   isolation: isolate;
 }
-.vertical .tab {
+.vertical .tab, .vertical:not(.collapsed) #tabResults .sug {
   position: relative;
   width: 100%;
   min-width: 0;
@@ -297,11 +297,11 @@ body.vertical #strip {
   border-radius: 9px;
   color: var(--rail-muted);
 }
-.vertical .tab .title {
+.vertical .tab .title, .vertical:not(.collapsed) #tabResults .st {
   font-size: 13px;
   font-weight: 450;
 }
-.vertical .tab.on .title {
+.vertical .tab.on .title, .vertical:not(.collapsed) #tabResults .here .st {
   font-weight: 550;
 }
 .vertical :is(.tab, #tabResults) .dot {
@@ -318,7 +318,7 @@ body.vertical #strip {
   width: 16px;
   height: 16px;
 }
-.vertical .tab.on, .vertical .tab.dragging {
+.vertical .tab.on, .vertical .tab.dragging, .vertical:not(.collapsed) #tabResults .here {
   color: var(--rail-ink);
   background: var(--rail-active);
   box-shadow: inset 0 0 0 1px var(--rail-rule), 0 1px 2px #13244a0b;
@@ -333,7 +333,7 @@ body.vertical #strip {
   background: var(--rail-accent);
   pointer-events: none;
 }
-.vertical .tab .x {
+.vertical :is(.tab, #tabResults) .x {
   color: var(--rail-muted);
   border-radius: 6px;
 }
@@ -343,7 +343,7 @@ body.vertical #strip {
 .vertical .tab:hover .x {
   opacity: 1;
 }
-.vertical .tab .x:hover {
+.vertical :is(.tab, #tabResults) .x:hover {
   background: var(--rail-rule);
 }
 .vertical #newTab {
@@ -415,61 +415,44 @@ body.vertical #strip {
   opacity: 0.66;
 }
 
-/* Search stays within the current Desk, including private Desks. */
-#tabPicker {
-  position: fixed;
-  inset: var(--toolbar-height) auto auto 12px;
-  width: 330px;
-  margin: 0;
-  padding: 8px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  box-shadow: var(--float);
-  color: var(--fg);
-  -webkit-app-region: no-drag;
+/* Tab search in the sidebar. Open, the sidebar itself is the search: the field takes the Desk's row, and the results
+   stand where the tabs do, drawn as tabs (they share the tabs' rules above). Folded, the same list floats beside it. */
+.vertical #tabPicker {
+  --mark: var(--rail-accent);
+  --pick: color-mix(in srgb, var(--rail-muted) 13%, transparent);
 }
-#tabPicker:popover-open {
-  animation: drop 0.16s var(--out);
-}
-.collapsed #tabPicker {
+.vertical.collapsed #tabPicker {
   inset: calc(var(--toolbar-height) + 70px) auto auto calc(var(--rail) + 6px);
 }
-#tabQuery {
-  width: 100%;
-  border: 1px solid var(--line);
-  padding: 10px 12px;
-  border-radius: 9px;
-  background: var(--fill);
-  color: inherit;
-  font: inherit;
-}
-#tabQuery:focus {
-  border-color: color-mix(in srgb, var(--mut) 52%, transparent);
-}
-#tabResults {
-  max-height: min(380px, 100vh - 195px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-#tabResults:not(:empty) {
-  margin-top: 6px;
-}
-#tabResults .sug {
-  cursor: pointer;
-  border-radius: 8px;
-}
-#tabResults .sug.on {
-  color: var(--rail-ink);
+.vertical:not(.collapsed) #tabPicker {
+  --rule: var(--rail-rule);
+  inset: var(--toolbar-height) auto 0 0;
+  width: var(--rail);
+  height: auto;
+  max-height: none;
+  padding: 0 12px 12px;
+  border-radius: 0;
   background: var(--rail-bg);
-  box-shadow: inset 3px 0 var(--rail-accent);
+  box-shadow: inset -1px 0 var(--rail-rule);
+  animation: none;
 }
-#tabResults .st {
-  max-width: 65%;
+.vertical:not(.collapsed) #tabField {
+  height: 36px;
+  padding: 0 8px;
+  font-size: 13px;
 }
-#noTabs {
-  text-align: center;
-  color: var(--mut);
+.vertical:not(.collapsed) #tabResults {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: none;
+  padding: 8px 0 0;
+}
+.vertical:not(.collapsed) #tabResults .sug.on {
+  color: var(--rail-ink);
+}
+.vertical:not(.collapsed) #tabResults .su {
+  display: none;
 }
 .vertical #omni, .vertical #ask {
   min-width: min(320px, 100vw - var(--rail-head) - 132px);

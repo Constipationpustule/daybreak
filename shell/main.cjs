@@ -9,7 +9,6 @@ const {
   ipcMain,
   Menu,
   clipboard,
-  nativeImage,
   nativeTheme,
   dialog,
   shell: desktop,
@@ -38,6 +37,7 @@ const {
   tabs,
   spaces,
   ui,
+  withDebugger,
 } = require("./lib/shared.cjs");
 const { ENGINES, prefs, PREF_OK, loadPrefs, lang, T, systemLang, resolveLang, downloadDir, tilde, userAsked } = require(
   "./lib/prefs.cjs",
@@ -52,6 +52,7 @@ const {
   findProfile,
   usedBy,
   loadProfiles,
+  partitionOf,
   sessionOf,
   perms,
   savePerms,
@@ -88,12 +89,19 @@ const { findIcon, forgetIcons, iconData } = require("./lib/icons.cjs");
 const chrome = require("./lib/chrome.cjs");
 const {
   loadExtensions,
+  storeOffer,
+  addFromStore,
+  tabOpened,
+  tabShown,
+  menuItems,
   attach,
   importExtensions,
   addExtension,
   setEnabled,
   removeExtension,
-  pageOf,
+  optionsOf,
+  runningNames,
+  serveIcons,
   extensionsInfo,
   enabledExtensionCount,
 } = require("./lib/extensions.cjs");
@@ -135,7 +143,7 @@ ui.shows = (t) => !panelOpen && t.space === current && spaces.get(current)?.acti
 const extensionsReady = new Map();
 ui.sessionMade = (p, ses) => {
   ses.setUserAgent(app.userAgentFallback, acceptLanguages()); // the same languages in the header as in the page
-  extensionsReady.set(p.id, attach(p, ses));
+  extensionsReady.set(p.id, attach(p, ses, extensionBrowser(p.id)));
 };
 ui.notice = (text) => shell && !shell.webContents.isDestroyed() && shell.webContents.send("notice", text);
 const saveUi = () => writeJson("ui.json", { barPos, ...prefs });
@@ -225,8 +233,7 @@ async function restore() {
 /** The tab's icon, fetched with its own logins; dropped if the tab has gone to another site meanwhile. */
 async function loadIcon(t, urls) {
   const page = t.url;
-  const profile = spaces.get(t.space)?.profile;
-  const icon = await findIcon(sessionOf(profile), page, urls, !isPrivate(profile));
+  const icon = await findIcon(t.wc, page, urls, !isPrivate(spaces.get(t.space)?.profile));
   if (!icon || !tabs.has(t.id) || !t.url.startsWith(new URL(page).origin)) return;
   t.fav = icon.data;
   t.favUrl = icon.url;
@@ -236,18 +243,8 @@ async function loadIcon(t, urls) {
 // ---- tabs ----------------------------------------------------------------------
 const isNewTab = (u) => u.startsWith(NEWTAB) || u === "about:blank";
 const shownUrl = (u) => (isNewTab(u) || internal(u) ? "" : u);
-async function targetOf(wc) {
-  try {
-    wc.debugger.attach("1.3");
-    return (await wc.debugger.sendCommand("Target.getTargetInfo")).targetInfo.targetId;
-  } catch {
-    return undefined;
-  } finally {
-    try {
-      wc.debugger.detach();
-    } catch {}
-  }
-}
+const targetOf = (wc) =>
+  withDebugger(wc, async (send) => (await send("Target.getTargetInfo")).targetInfo.targetId).catch(() => undefined);
 /** Add a tab to a Desk. `adopt` is a page the browser already made for a popup. */
 async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } = {}) {
   const s = spaces.get(spaceKey);
@@ -270,7 +267,11 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
   view.setVisible(false);
   view.setBackgroundColor("#ffffff");
   if (s.muted && prefs.muteAgents) wc.setAudioMuted(true); // an agent's pages make no sound (unless Settings say otherwise)
-  if (win) win.contentView.addChildView(view, 0);
+  if (win) {
+    win.contentView.addChildView(view, 0);
+    // Extensions see every page as a tab, except Settings, whose powers none of them may reach.
+    if (!settings) tabOpened(wc, win);
+  }
   const touch = () => {
     t.url = wc.getURL();
     t.title = wc.getTitle();
@@ -449,6 +450,39 @@ const ownDesk = () => {
   const s = spaces.get(current);
   return s.look || s.muted || isPrivate(s.profile) ? HOME : current;
 };
+/**
+ * What chrome.tabs and chrome.windows do here. An extension opens its pages in the user's own Desk of its profile,
+ * never in an agent's, and a window it asks for is a tab there: the browser has the one window.
+ */
+const extensionBrowser = (profile) => {
+  const open = async (url, activate) => {
+    const here = spaces.get(current);
+    const own = (s) => s.profile === profile && !s.look && !s.muted;
+    const desk = own(here) ? here : [...spaces.values()].find(own);
+    if (!desk) throw new Error("no Desk of this profile is open");
+    return (await addTab(desk.key, url || newTabUrl(profile), { activate })).wc;
+  };
+  return {
+    createTab: async ({ url, active = true }) => [await open(url, active), win],
+    async createWindow({ url }) {
+      for (const [i, u] of [url].flat().entries()) await open(u, i === 0);
+      return win;
+    },
+    selectTab(wc) {
+      if (tabs.get(wc.id)?.space === current) act.selectTab(wc.id);
+    },
+    removeTab: (wc) => closeTab(wc.id),
+    // A tab's place in its Desk; and of a page of our own, a file on this computer, only what the user sees of it.
+    assignTabDetails(details, wc) {
+      const t = tabs.get(wc.id);
+      if (!t) return;
+      details.index = spaces.get(t.space).tabIds.indexOf(t.id);
+      if (!internal(details.url) && !details.url.startsWith(NEWTAB)) return;
+      const { title, url } = tabInfo(t);
+      Object.assign(details, { title, url: url || "chrome://newtab/" });
+    },
+  };
+};
 const addSpace = (name, profile = "Default") => {
   const s = {
     key: nextSpace++,
@@ -536,6 +570,8 @@ function layout() {
       t.layer = layer;
       raised = false;
       if (on) {
+        t.usedAt = Date.now();
+        tabShown(t.wc);
         win.contentView.addChildView(t.view);
         win.contentView.addChildView(bar);
       } else win.contentView.addChildView(t.view, 0);
@@ -616,6 +652,7 @@ const tabInfo = (t) => ({
   fav: t.fav,
   loading: t.loading,
   sound: sound(t),
+  usedAt: t.usedAt || 0,
 });
 const profileInfo = (id) => {
   const p = profileOf(id);
@@ -719,13 +756,17 @@ function pushNow() {
     palette: PALETTE,
     radius: PAGE_RADIUS,
     still: prefs.still,
+    store: s.look || s.muted || isPrivate(s.profile) ? null : storeOffer(t?.url),
     canStar: !!markKey(t),
     starred: !!markKey(t) && bookmarks.has(markKey(t)),
     engine: prefs.engine,
     ask: question(),
     over: overlay && raised && !!win && win.contentView.children.at(-1) === shell,
     downloads: downloads.map(({ id, name, got, total, state }) => ({ id, name, got, total, state })),
-    extensions: isPrivate(s.profile) ? 0 : enabledExtensionCount(),
+    extensions: !isPrivate(s.profile) && enabledExtensionCount()
+      // Settings is no tab of theirs: with it in front, an extension acts on the tab it last saw (-1).
+      ? { partition: partitionOf(s.profile), names: runningNames(), tab: t && !t.settings ? t.id : -1 }
+      : null,
     panel: panelOpen ? { cards: cards(), hint: panelData.hint || "" } : null,
     mac: process.platform === "darwin",
   });
@@ -771,6 +812,11 @@ async function snap() {
   }
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Hands the keyboard to our own page and says what for: the address field, the tab search. */
+function askShell(what) {
+  shell.webContents.focus();
+  shell.webContents.send(what);
+}
 let panelMoving, panelPending = false;
 // A shortcut arriving mid-transition must wait for the visible panel before changing it again.
 async function setPanel(on, instant) {
@@ -834,53 +880,6 @@ const manageProfiles = async () => {
   shell.webContents.send("openProfiles");
 };
 
-// ---- an extension's pop-up, under the toolbar button, in the profile of the Desk on screen -----------------
-let popup = null;
-function openPopup(id, at) {
-  const u = pageOf(id, "popup");
-  if (!u || !win) return;
-  popup?.destroy();
-  const area = win.getContentBounds();
-  const right = area.x + Math.round((at?.x || 0) + (at?.w || 0));
-  const top = area.y + Math.round(at?.y || strip.top) + 6;
-  const p = new BrowserWindow({
-    parent: win,
-    show: false,
-    frame: false,
-    resizable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    roundedCorners: true,
-    width: 320,
-    height: 120,
-    x: right - 320,
-    y: top,
-    webPreferences: { session: sessionOf(spaces.get(current).profile), sandbox: true, contextIsolation: true },
-  });
-  popup = p;
-  // Sized to what the pop-up draws, as Chrome does (within its limits), and gone as soon as the user looks away.
-  const fit = async () => {
-    const [w, h] = await p.webContents.executeJavaScript(
-      "[document.documentElement.scrollWidth, document.documentElement.scrollHeight]",
-    ).catch(() => [320, 120]);
-    if (p.isDestroyed()) return;
-    const width = Math.min(800, Math.max(25, w)), height = Math.min(600, Math.max(25, h));
-    p.setBounds({ x: right - width, y: top, width, height });
-  };
-  p.webContents.once("did-finish-load", async () => {
-    await fit();
-    if (p.isDestroyed()) return;
-    userAsked();
-    p.show();
-    setTimeout(fit, 250);
-  });
-  p.on("blur", () => !p.isDestroyed() && p.destroy());
-  p.on("closed", () => popup === p && (popup = null));
-  p.loadURL(u).catch(() => p.destroy());
-}
-
 // ---- what the daemon may ask for (the same calls the Chrome extension answers) ------
 const api = {
   async create(title, focused = false, profileId) {
@@ -893,8 +892,7 @@ const api = {
       await switchTo(s.key);
       await setPanel(false);
       showWindow();
-      shell.webContents.focus();
-      shell.webContents.send("focusAddress");
+      askShell("focusAddress");
     }
     return { groupId: s.key, tabId: t.id, profileId: p.id, profileName: p.name };
   },
@@ -1033,8 +1031,7 @@ const act = {
     await setPanel(false);
     const tab = await addTab(current, newTabUrl(spaces.get(current).profile));
     if (tab !== activeTab() || panelOpen) return;
-    shell.webContents.focus();
-    shell.webContents.send("focusAddress");
+    askShell("focusAddress");
   },
   closeTab(id) {
     closeTab(id ?? spaces.get(current).active);
@@ -1121,8 +1118,7 @@ const act = {
         click: () =>
           addTab(current, newTabUrl(s.profile)).then((n) => {
             act.moveTab({ id: n.id, index: s.tabIds.indexOf(id) + 1 });
-            shell.webContents.focus();
-            shell.webContents.send("focusAddress");
+            askShell("focusAddress");
           }),
       },
       { type: "separator" },
@@ -1158,6 +1154,21 @@ const act = {
     toggleBookmark(activeTab());
     if (prefs.verticalTabs) layout();
     push();
+  },
+  /** "Add to Daybreak", on an extension's page in the Chrome Web Store: the user says yes once more, then it is fetched. */
+  async addFromStore() {
+    const t = activeTab(), offer = storeOffer(t?.url);
+    if (offer?.state !== "new") return;
+    const name = t.title.replace(/ - [^-]*$/, "");
+    userAsked();
+    const { response } = await dialog.showMessageBox(win, {
+      type: "question",
+      message: T("storeAdd", name),
+      detail: T("storeAddNote"),
+      buttons: [T("add"), T("cancel")],
+      cancelId: 1,
+    });
+    if (response === 0) addFromStore(offer.id).catch(() => ui.notice(T("storeFailed", name)));
   },
   allBookmarks() {
     const desk = spaces.get(current);
@@ -1294,6 +1305,9 @@ const act = {
   togglePanel() {
     setPanel(!panelOpen);
   },
+  searchTabs() {
+    setPanel(false).then(() => askShell("searchTabs"));
+  },
   panelShown() {
     if (!panelPending) return;
     panelPending = false;
@@ -1381,21 +1395,6 @@ const act = {
       shell.webContents.send("notice", e.message);
       push();
     });
-  },
-  /** The extensions button: each extension that is on, to open its pop-up; then a way to Settings. */
-  extMenu(at) {
-    const s = spaces.get(current);
-    if (isPrivate(s.profile)) return;
-    const icon = (x) => x.icon && nativeImage.createFromDataURL(x.icon).resize({ width: 16, height: 16 });
-    Menu.buildFromTemplate([
-      ...extensionsInfo().filter((x) => x.enabled).map((x) => ({
-        label: x.name,
-        icon: icon(x) || undefined,
-        click: () => (x.popup ? openPopup(x.id, at) : RUN.extensionOptions(x.id)),
-      })),
-      { type: "separator" },
-      { label: T("extManage"), click: () => act.settings("extensions") },
-    ]).popup({ window: win, x: Math.round(at?.x || 0), y: Math.round(at?.y || 0) + 4 });
   },
   /** The menu behind the profile picture, as in Chrome: profiles, then history, downloads and settings. */
   profileMenu() {
@@ -1499,6 +1498,7 @@ function pageMenu(t, p) {
     },
     { label: T("mReload"), click: () => t.wc.reload() },
     { type: "separator" },
+    ...menuItems(t.wc, p).flatMap((item, i, all) => (i === all.length - 1 ? [item, { type: "separator" }] : [item])),
     { label: T("mInspect"), click: () => t.wc.inspectElement(p.x, p.y) },
   );
   Menu.buildFromTemplate(items).popup({ window: win });
@@ -1561,11 +1561,7 @@ function menu() {
         {
           label: L("mOpenLocation"),
           accelerator: "CmdOrCtrl+L",
-          click: async () => {
-            await setPanel(false);
-            shell.webContents.focus();
-            shell.webContents.send("focusAddress");
-          },
+          click: () => setPanel(false).then(() => askShell("focusAddress")),
         },
         ...(process.platform === "darwin" ? [] : [{ type: "separator" }, {
           label: L("mSettings"),
@@ -1659,6 +1655,11 @@ function menu() {
         { role: "zoomOut", label: L("mZoomOut") },
         { type: "separator" },
         { role: "togglefullscreen", label: L("mFull") },
+        {
+          label: L("mSearchTabs"),
+          accelerator: "CmdOrCtrl+Shift+A",
+          click: () => act.searchTabs(),
+        },
         {
           label: L("mNextTab"),
           accelerator: "Ctrl+Tab",
@@ -1973,6 +1974,9 @@ const RUN = {
       return { error: e.message };
     }
   },
+  openStore() {
+    addTab(ownDesk(), "https://chromewebstore.google.com/").catch(() => {});
+  },
   async setExtension(arg) {
     await setEnabled(String(arg?.id), !!arg?.on);
   },
@@ -1980,7 +1984,7 @@ const RUN = {
     removeExtension(String(id));
   },
   extensionOptions(id) {
-    const u = pageOf(String(id), "options");
+    const u = optionsOf(String(id));
     if (u) addTab(ownDesk(), u).catch(() => {});
   },
   copy(text) {
@@ -2036,6 +2040,7 @@ function openWindow() {
   win.contentView.addChildView(shell);
   win.contentView.addChildView(bar);
   for (const v of [shell, bar]) v.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  serveIcons(shell.webContents.session);
   loadOurs();
   win.on("resize", layout);
   // Switching back from System Settings can leave the tab visible the entire time.

@@ -219,7 +219,7 @@ body.mac #strip, body.mac #top {
   opacity: 0.6;
   animation: spin 0.7s linear infinite;
 }
-.tab .x {
+:is(.tab, #tabResults) .x {
   flex: none;
   width: 22px;
   height: 22px;
@@ -229,14 +229,14 @@ body.mac #strip, body.mac #top {
   opacity: 0;
   color: var(--fg);
 }
-.tab:hover .x, .tab.on .x, .tab:focus-within .x {
+.tab:hover .x, .tab.on .x, .tab:focus-within .x, #tabResults .on .x {
   opacity: 0.55;
 }
-.tab .x:hover {
+:is(.tab, #tabResults) .x:hover {
   opacity: 1;
   background: var(--fill-2);
 }
-.tab .x svg {
+:is(.tab, #tabResults) .x svg {
   width: 9px;
   height: 9px;
   stroke-width: 2;
@@ -266,6 +266,10 @@ body.mac #strip, body.mac #top {
   width: 19px;
   height: 19px;
   stroke-width: 1.7;
+}
+/* Lit while its list is open. */
+#searchTabs:has(+ :popover-open) {
+  background: var(--fill);
 }
 #chip {
   -webkit-app-region: no-drag;
@@ -1746,13 +1750,11 @@ body:not(.loading) #progress::after {
   font-size: 13.5px;
   white-space: nowrap;
 }
-.sug:hover {
-  background: var(--soft);
-}
+/* The pointer moves the same highlight the arrow keys do, so a list never shows two. */
 .sug.on {
   background: var(--fill);
 }
-.sug .fav svg {
+.sug .fav > svg {
   width: 16px;
   height: 16px;
   color: var(--faint);
@@ -1778,6 +1780,162 @@ body:not(.loading) #progress::after {
 }
 .sug .tag:empty {
   display: none;
+}
+/* The extensions, behind their one button: each with its own picture and the badge it has set, then the way to
+   Settings. Pressing one opens its pop-up under the same button, or tells the extension it was pressed. */
+#extPanel {
+  position: fixed;
+  width: 280px;
+  margin: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: var(--float);
+  color: var(--fg);
+  -webkit-app-region: no-drag;
+}
+#extPanel:popover-open {
+  animation: drop 0.16s var(--out);
+}
+#extList {
+  max-height: min(360px, 100vh - 200px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#extList:not(:empty) {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--hair);
+}
+#extPanel .sug {
+  width: 100%;
+  border-radius: 8px;
+}
+#extPanel .sug:hover {
+  background: var(--fill);
+}
+#extPanel .st {
+  flex: 1 1 auto;
+}
+#extPanel .badge {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--blue);
+  color: #fff;
+  font: 600 11px/18px inherit;
+  text-align: center;
+}
+#extPanel .badge:empty {
+  display: none;
+}
+#extManage {
+  color: var(--mut);
+}
+/* Tab search stays within the current Desk, including private Desks. One sheet: the field has no box of its own, a
+   hairline parts it from the list. The soft fill is where Return goes; the bar is the tab already in front. With the
+   tabs along the top it hangs below its button at the toolbar's end; the sidebar places it for itself
+   (vertical-tabs.css). */
+#tabPicker {
+  --mark: var(--blue);
+  --pick: var(--fill);
+  --rule: var(--hair);
+  position: fixed;
+  inset: calc(var(--page-top) + 8px) 12px auto auto;
+  width: min(380px, 100vw - 24px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: var(--float);
+  color: var(--fg);
+  -webkit-app-region: no-drag;
+}
+#tabPicker:popover-open {
+  display: flex;
+  flex-direction: column;
+  animation: drop 0.16s var(--out);
+}
+#tabField {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--faint);
+  cursor: text;
+}
+#tabField svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+#tabQuery {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--fg);
+  caret-color: var(--mark);
+  font: inherit;
+}
+#tabQuery::placeholder {
+  color: var(--faint);
+}
+#tabResults {
+  max-height: min(380px, 100vh - 195px);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#tabResults:empty {
+  display: none;
+}
+#tabResults .sug {
+  position: relative;
+  padding-right: 7px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#tabResults .sug.on {
+  background: var(--pick);
+}
+#tabResults .sug.here::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--mark);
+}
+#tabResults .st {
+  flex: 1 1 auto;
+}
+/* A long title gives way first: the site is the shorter of the two and says more when whole. */
+#tabResults .su {
+  flex: none;
+  max-width: 42%;
+  font-size: 12.5px;
+}
+#tabResults ::highlight(tab-match) {
+  color: var(--mark);
+}
+#noTabs {
+  margin: 0;
+  padding: 20px 16px 22px;
+  text-align: center;
+  color: var(--faint);
+  font-size: 13px;
 }
 #find {
   flex: none;
@@ -2108,6 +2266,24 @@ body.board #frame::before {
 }
 #address:has(#star:not([hidden])) #pretty {
   right: 44px;
+}
+/* On an extension's page in the Chrome Web Store: the way to add it here. */
+#storeAdd {
+  -webkit-app-region: no-drag;
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  margin: 0 -6px 0 14px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+#storeAdd:disabled {
+  background: var(--fill-2);
+  color: var(--mut);
+  cursor: default;
+}
+#address:has(#storeAdd:not([hidden])) #pretty {
+  right: 170px;
 }
 .tab .snd {
   flex: none;
