@@ -714,7 +714,7 @@ body:not(.loading) #progress::after {
   transform-origin: top left;
 }
 .menu .head {
-  padding: 8px 12px 6px;
+  padding: 8px 10px 6px;
   color: var(--faint);
   font-size: 12px;
   font-weight: 600;

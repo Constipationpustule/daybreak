@@ -80,7 +80,7 @@ button {
   background: color-mix(in srgb, var(--red) 12%, transparent);
 }
 h2 {
-  margin: 26px 4px 8px;
+  margin: 26px 12px 8px;
   color: var(--faint);
   font: 600 11px/1 ui-monospace, "SF Mono", Menlo, monospace;
   letter-spacing: 0.14em;
