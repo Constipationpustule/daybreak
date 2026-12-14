@@ -33,6 +33,7 @@ const {
   HIDDEN,
   readJson,
   writeJson,
+  keepErrors,
   HOME,
   tabs,
   spaces,
@@ -122,6 +123,7 @@ const acceptLanguages = () => [...new Set([app.getLocale(), ...app.getPreferredS
 app.setName("Daybreak");
 if (HIDDEN && app.dock) app.dock.hide();
 if (process.env.DAYBREAK_PROFILE) app.setPath("userData", process.env.DAYBREAK_PROFILE);
+keepErrors();
 
 let win, shell, bar, agentOverlay, bridge, quitting = false;
 let nextSpace = 1, current = HOME, panelOpen = false, panelData = { spaces: [], hint: "" }, panelTimer, order = [];

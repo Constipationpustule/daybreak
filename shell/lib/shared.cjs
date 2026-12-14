@@ -37,6 +37,26 @@ const writeJson = (name, value) => {
   } catch {}
 };
 
+const ERROR_LOG_LIMIT = 1 << 20;
+/** Keeps what goes wrong in the main process in the data folder (errors.log, started over once it is large). Left to
+ *  itself, Electron answers an error nothing caught with a box that stops the whole browser until it is dismissed. */
+function keepErrors() {
+  // A terminal that has gone away is nothing to report: reporting it would only fail the same way again.
+  process.stderr.on("error", () => {});
+  const keep = (kind) => (error) => {
+    const line = `${new Date().toISOString()} ${kind}: ${error?.stack || error}\n`;
+    try {
+      const file = dataFile("errors.log");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      if (fs.statSync(file, { throwIfNoEntry: false })?.size > ERROR_LOG_LIMIT) fs.rmSync(file);
+      fs.appendFileSync(file, line, { mode: 0o600 });
+      process.stderr.write(line);
+    } catch {}
+  };
+  process.on("uncaughtException", keep("error"));
+  process.on("unhandledRejection", keep("rejection"));
+}
+
 const HOME = 0;
 /** id -> { id, view, wc, space, targetId, title, url, fav, loading, layer } */
 const tabs = new Map();
@@ -87,6 +107,7 @@ module.exports = {
   readJsonFile,
   readJson,
   writeJson,
+  keepErrors,
   HOME,
   tabs,
   spaces,
