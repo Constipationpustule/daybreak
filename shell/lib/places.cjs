@@ -35,6 +35,21 @@ const saveHistory = () => {
   writeJson("history.json", [...history.values()]);
 };
 
+/** Our own corner of a page, where what we ask of it cannot be answered by the page's scripts. */
+const OUR_WORLD = 1000;
+/** The other sites a page fetched from, busiest first. */
+const FETCHED_FROM = `(() => {
+  const count = {};
+  for (const { name } of performance.getEntriesByType("resource")) {
+    const site = new URL(name).origin;
+    if (site.startsWith("http") && site !== location.origin) count[site] = (count[site] || 0) + 1;
+  }
+  return Object.keys(count).sort((a, b) => count[b] - count[a]).slice(0, 6);
+})()`;
+const siteKey = (profile, url) => profile + " " + URL.parse(url)?.host;
+/** The other sites a page of this site fetched from when the user was last there: its next page will want them too. */
+const company = (profile, url) => visits[siteKey(profile, url)]?.near || [];
+
 /** A page of the user's own finished loading. */
 function visited(t) {
   const s = spaces.get(t.space);
@@ -51,6 +66,10 @@ function visited(t) {
   v.title = t.title || u.host;
   v.fav = t.favUrl || v.fav || "";
   v.at = Date.now();
+  t.wc.executeJavaScriptInIsolatedWorld(OUR_WORLD, [{ code: FETCHED_FROM }]).then(
+    (sites) => (v.near = sites),
+    () => {},
+  );
   const key = s.profile + " " + t.url;
   const h = history.get(key) || { profile: s.profile, url: t.url, n: 0 };
   h.n++;
@@ -231,6 +250,7 @@ module.exports = {
   importPlaces,
   markKey,
   toggleBookmark,
+  company,
   suggest,
   toUrl,
   searchUrl,

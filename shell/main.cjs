@@ -79,6 +79,7 @@ const {
   importPlaces,
   markKey,
   toggleBookmark,
+  company,
   suggest,
   toUrl,
   searchUrl,
@@ -147,6 +148,7 @@ ui.shows = (t) => !panelOpen && t.space === current && spaces.get(current)?.acti
 const extensionsReady = new Map();
 ui.sessionMade = (p, ses) => {
   ses.setUserAgent(app.userAgentFallback, acceptLanguages()); // the same languages in the header as in the page
+  ses.on("preconnect", (_, url) => warm(ses, url)); // a page's own hint of where it will fetch from is left to us
   extensionsReady.set(p.id, attach(p, ses, extensionBrowser(p.id)));
 };
 ui.notice = (text) => shell && !shell.webContents.isDestroyed() && shell.webContents.send("notice", text);
@@ -243,6 +245,18 @@ async function loadIcon(t, urls) {
   t.favUrl = icon.url;
   push();
 }
+/**
+ * Opens a connection to the site of `url` before its page is asked for. Finding the site and greeting it can take
+ * longer than fetching the page, a second or more on a slow line; a page that is asked for next finds that done.
+ */
+function warm(ses, url) {
+  const site = /^https?:/.test(url) && URL.parse(url)?.origin;
+  if (site) ses.preconnect({ url: site, numSockets: 1 });
+}
+/** A page of `url` is likely next in this session, or on its way: its site is greeted, and those it fetched from. */
+function expect(ses, profile, url) {
+  for (const site of [url, ...company(profile, url)]) warm(ses, site);
+}
 
 // ---- tabs ----------------------------------------------------------------------
 const isNewTab = (u) => u.startsWith(NEWTAB) || u === "about:blank";
@@ -331,6 +345,16 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
     wc.loadURL(ERRORPAGE + "#" + enc({ ...t.failed, lang: lang() })).catch(() => {});
   });
   wc.on("audio-state-changed", () => push());
+  // A link the pointer rests on is likely the next page.
+  let aim;
+  wc.on("update-target-url", (_, link) => {
+    clearTimeout(aim);
+    if (link) aim = setTimeout(() => wc.isDestroyed() || expect(wc.session, spaces.get(t.space).profile, link), 100);
+  });
+  // A page on its way: what it will fetch from is known from last time, and greeted while the page itself is fetched.
+  for (const step of ["did-start-navigation", "did-redirect-navigation"]) {
+    wc.on(step, (e) => e.isMainFrame && !e.isSameDocument && expect(wc.session, spaces.get(t.space).profile, e.url));
+  }
   // A video (or anything else) going full screen takes the whole window, and gives it back after.
   wc.on("enter-html-full-screen", () => {
     t.full = true;
@@ -1211,7 +1235,13 @@ const act = {
   },
   // ---- the address field
   suggest(text) {
-    shell.webContents.send("suggest", suggest(text, current));
+    const found = suggest(text, current);
+    shell.webContents.send("suggest", found);
+    // Return goes to the site the field is finishing, or to the search engine: both can be greeted now. A half-typed
+    // address is no place to call.
+    const { profile } = spaces.get(current);
+    const next = toUrl(found.complete || text, profile);
+    if (found.complete || next.startsWith(ENGINES[prefs.engine])) expect(sessionOf(profile), profile, next);
   },
   overlay(on) {
     on = !!on && !panelOpen;

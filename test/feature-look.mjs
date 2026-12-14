@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
+import net from "node:net";
 import assert from "node:assert/strict";
 const { launch, sleep, until } = await import("./harness.mjs");
 const OUT = process.argv[2] || mkdtempSync(join(tmpdir(), "daybreak-feature-"));
@@ -97,7 +98,31 @@ function fakeChrome(host) {
 }
 const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 let pendingPreview;
+/** A place pages point to and nothing ever asks anything of: whoever calls there did so ahead of any request. */
+const quiet = async () => {
+  const place = { calls: 0 };
+  const server = net.createServer(() => place.calls++);
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  return Object.assign(place, { origin: `http://127.0.0.1:${server.address().port}` });
+};
+const linked = await quiet(), hinted = await quiet();
+/** A site other pages fetch a picture from. It hangs up after each answer, so calls and requests can be told apart. */
+const pictures = { calls: 0, asked: 0 };
+const pictureSite = http.createServer((_, r) => {
+  pictures.asked++;
+  r.writeHead(200, { "content-type": "image/png", connection: "close" }).end(Buffer.from(PIXEL, "base64"));
+}).on("connection", () => pictures.calls++);
+await new Promise((ok) => pictureSite.listen(0, "127.0.0.1", ok));
 const site = http.createServer((q, r) => {
+  const ahead = {
+    "/link-away": `<a href="${linked.origin}/" style="display:block;padding:60px">far</a>`,
+    "/hint-away": `<link rel="preconnect" href="${hinted.origin}">`,
+    "/with-picture": `<img src="http://127.0.0.1:${pictureSite.address().port}/pixel.png">`,
+  }[q.url];
+  if (ahead) {
+    r.writeHead(200, { "content-type": "text/html" });
+    return r.end(`<title>${q.url.slice(1)}</title>${ahead}`);
+  }
   if (q.url === "/delayed-preview") {
     pendingPreview = r;
     return;
@@ -1022,6 +1047,26 @@ await check("no page is marked as driven by automation, and the language header 
       (await ev(pg, `navigator.languages`)).join(","),
     );
   }
+});
+await check("a link the pointer rests on is connected to before it is clicked", async () => {
+  await go(base + "/link-away");
+  const pg = await session(base + "/link-away");
+  assert.equal(linked.calls, 0);
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 80, y: 80 }, pg);
+  await until(() => linked.calls === 1, 5000);
+  assert.equal(await active(), "link-away"); // greeted, not gone to
+});
+await check("a page's own hint of where it will fetch from is followed", async () => {
+  await go(base + "/hint-away");
+  await until(() => hinted.calls === 1, 5000);
+});
+await check("the sites a page fetched from are greeted again as soon as the user goes back to its site", async () => {
+  await go(base + "/with-picture");
+  await until(() => pictures.asked === 1, 5000);
+  await sleep(500); // the picture's site has hung up by now
+  await go(base + "/mine-honest"); // this page fetches nothing from there
+  await until(() => pictures.calls === 2, 5000);
+  assert.equal(pictures.asked, 1);
 });
 // Use the smallest supported window with enough tabs to overflow it.
 const waitForUi = (expression) =>
