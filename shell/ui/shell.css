@@ -23,6 +23,10 @@
   --float: 0 0 8px rgba(0, 0, 0, 0.1), 0 12px 32px rgba(0, 0, 0, 0.12);
 
   --out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* How far under the toolbar's edge everything that drops from it hangs, so the lists share one line. */
+  --hang: 4px;
+  /* How long such a thing takes to leave. */
+  --leave: 0.1s;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -1731,14 +1735,13 @@ body:not(.loading) #progress::after {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(100% + 6px);
+  top: calc(100% + 6px + var(--hang));
   z-index: 7;
   padding: 6px;
   border-radius: 16px;
   background: var(--bg);
   box-shadow: var(--float);
   cursor: default;
-  animation: drop 0.12s ease-out;
 }
 .sug {
   display: flex;
@@ -1785,6 +1788,7 @@ body:not(.loading) #progress::after {
    Settings. Pressing one opens its pop-up under the same button, or tells the extension it was pressed. */
 #extPanel {
   position: fixed;
+  inset: calc(var(--toolbar-height) + var(--hang)) auto auto auto;
   width: 280px;
   margin: 0;
   padding: 6px;
@@ -1794,9 +1798,6 @@ body:not(.loading) #progress::after {
   box-shadow: var(--float);
   color: var(--fg);
   -webkit-app-region: no-drag;
-}
-#extPanel:popover-open {
-  animation: drop 0.16s var(--out);
 }
 #extList {
   max-height: min(360px, 100vh - 200px);
@@ -1844,7 +1845,8 @@ body:not(.loading) #progress::after {
   --pick: var(--fill);
   --rule: var(--hair);
   position: fixed;
-  inset: calc(var(--page-top) + 8px) 12px auto auto;
+  inset: calc(var(--toolbar-height) + var(--hang)) 12px auto auto;
+  flex-direction: column;
   width: min(380px, 100vw - 24px);
   margin: 0;
   padding: 0;
@@ -1858,8 +1860,6 @@ body:not(.loading) #progress::after {
 }
 #tabPicker:popover-open {
   display: flex;
-  flex-direction: column;
-  animation: drop 0.16s var(--out);
 }
 #tabField {
   flex: none;
@@ -2014,6 +2014,7 @@ body:not(.loading) #progress::after {
   transition: transform 0.2s linear;
 }
 #dlMenu {
+  top: calc(100% + 7px + var(--hang));
   width: 320px;
 }
 .menu .dlrow {
@@ -2211,8 +2212,25 @@ body.wait #frame::before {
 #attention li {
   animation: rise 0.4s var(--expo) backwards;
 }
-.menu {
-  animation: rise 0.2s var(--expo);
+/* Whatever hangs under a control arrives from it and leaves the way it came, quicker than it arrived. */
+#omni, #ask, .menu, #extPanel, #tabPicker {
+  transition:
+    opacity 0.16s var(--out),
+    translate 0.16s var(--out),
+    display 0.16s allow-discrete,
+    overlay 0.16s allow-discrete;
+}
+:is(#omni, #ask, .menu)[hidden], :is(#extPanel, #tabPicker):not(:popover-open) {
+  opacity: 0;
+  translate: 0 -6px;
+  pointer-events: none;
+  transition-duration: var(--leave);
+}
+@starting-style {
+  #omni, #ask, .menu, #extPanel:popover-open, #tabPicker:popover-open {
+    opacity: 0;
+    translate: 0 -6px;
+  }
 }
 .cbar {
   animation: rise 0.4s var(--expo) 0.12s backwards;
@@ -2317,7 +2335,7 @@ body.board #frame::before {
 #ask {
   position: absolute;
   left: 0;
-  top: calc(100% + 6px);
+  top: calc(100% + 6px + var(--hang));
   z-index: 7;
   width: 340px;
   padding: 16px;
@@ -2325,7 +2343,6 @@ body.board #frame::before {
   background: var(--bg);
   box-shadow: var(--float);
   cursor: default;
-  animation: rise 0.28s var(--expo);
 }
 #ask p {
   margin: 0;

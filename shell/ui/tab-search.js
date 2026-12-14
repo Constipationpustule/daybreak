@@ -1,4 +1,5 @@
-// Finds a tab of the current Desk by any words of its title or address. Its query and results go away when it closes.
+// Finds a tab of the current Desk by any words of its title or address. Each opening starts with no query; what it
+// showed stays in place while it leaves.
 window.createTabSearch = function (
   { readTabs, activeTab, inPlace, selectTab, closeButton, overlaySync, favicon, host, orderChildren },
 ) {
@@ -71,7 +72,7 @@ window.createTabSearch = function (
     CSS.highlights.set("tab-match", new Highlight(...ranges));
   }
 
-  // Keep matching rows and their decoded favicons while typing. Drop the cache when the picker closes.
+  // Keep matching rows and their decoded favicons while typing. The cache is dropped as the picker next opens.
   function render(keepSelection = false) {
     const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
     const tabs = readTabs(), here = activeTab();
@@ -104,16 +105,13 @@ window.createTabSearch = function (
 
   picker.addEventListener("toggle", () => {
     overlaySync();
-    if (open()) {
-      render();
-      input.focus();
-    } else {
-      input.value = "";
-      results.replaceChildren();
-      cache.clear();
-      CSS.highlights.delete("tab-match");
-      highlight(null);
-    }
+    if (!open()) return;
+    input.value = "";
+    results.replaceChildren();
+    cache.clear();
+    highlight(null);
+    render();
+    input.focus();
   });
   // A click in the list, on a row or its close button, leaves the caret in the field.
   results.addEventListener("mousedown", (e) => e.preventDefault());

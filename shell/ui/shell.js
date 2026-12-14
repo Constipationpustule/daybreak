@@ -393,12 +393,19 @@ function dragTab(e, ev, id) {
 }
 
 // ---- what hangs below the toolbar, over the page: the main process puts this page on top while any of it shows -------
-let overlayOn = false;
+let overlayOn = false, lowering;
+const LEAVE = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--leave")) * 1000;
 function overlaySync() {
   const on = !$("#omni").hidden || !$("#dlMenu").hidden || !$("#ask").hidden ||
     grip.classList.contains("sizing") || tabSearch.open() || $("#extPanel").matches(":popover-open");
   if (on === overlayOn) return;
   overlayOn = on;
+  clearTimeout(lowering);
+  // What hung there takes a moment to leave, and the page comes back on top only once it has.
+  if (on) setOverlay(true);
+  else lowering = setTimeout(setOverlay, LEAVE, false);
+}
+function setOverlay(on) {
   document.body.classList.toggle("over", on);
   send("overlay", on);
 }
@@ -1511,8 +1518,8 @@ async function renderExtensions() {
 extPanel.addEventListener("toggle", () => {
   overlaySync();
   if (!extPanel.matches(":popover-open")) return;
-  const { x, y, width, height } = extAnchor();
-  extPanel.style.inset = `${y + height + 6}px ${innerWidth - x - width}px auto auto`;
+  const { x, width } = extAnchor();
+  extPanel.style.right = `${innerWidth - x - width}px`;
   const { partition } = state.extensions;
   if (!watched.has(partition)) {
     watched.add(partition);

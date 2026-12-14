@@ -230,7 +230,8 @@ await check("choosing an open tab switches to it instead of loading the page aga
   await sleep(500);
   assert.equal(await active(), "beta-page");
   assert.equal((await tabs()).split("|").length, 3);
-  assert.equal(await ev(ui, `document.querySelector('#omni').hidden && !state.over`), true, "the page is back on top");
+  // The page is back on top once the list has left.
+  await until(() => ev(ui, `document.querySelector('#omni').hidden && !state.over`));
 });
 await check("the address finishes itself from history, and Enter goes there", async () => {
   await type(HOST.slice(0, 5));
@@ -577,8 +578,7 @@ await check("the open sidebar searches its tabs in place, by any words, and Retu
       () =>
         ev(
           ui,
-          `state.active === ${target} && !state.over && !document.querySelector('#tabQuery').value &&
-            !CSS.highlights.has("tab-match")`,
+          `state.active === ${target} && !state.over`,
         ),
       5000,
     );
@@ -593,6 +593,11 @@ await check("folded or along the top, the tab search floats with the tab used la
   const floats = async (opener, placed) => {
     await ev(ui, opener);
     await searchOpen();
+    assert.equal(
+      await ev(ui, `!document.querySelector("#tabQuery").value && !CSS.highlights.has("tab-match")`),
+      true,
+      "each opening starts with no query",
+    );
     assert.equal(await ev(ui, `${listed} === ${recentFirst}`), true);
     assert.equal(await ev(ui, `state.tabs.find((tab) => tab.id === state.active).usedAt > 0`), true);
     assert.equal(await ev(ui, `document.querySelector("#tabResults .on").id === ${usedLast}`), true);

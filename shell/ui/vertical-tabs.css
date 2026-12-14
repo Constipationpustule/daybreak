@@ -434,7 +434,7 @@ body.vertical #strip {
   border-radius: 0;
   background: var(--rail-bg);
   box-shadow: inset -1px 0 var(--rail-rule);
-  animation: none;
+  transition: none;
 }
 .vertical:not(.collapsed) #tabField {
   height: 36px;
@@ -453,6 +453,9 @@ body.vertical #strip {
 }
 .vertical:not(.collapsed) #tabResults .su {
   display: none;
+}
+.vertical #dlMenu {
+  top: calc(100% + 6px + var(--hang));
 }
 .vertical #omni, .vertical #ask {
   min-width: min(320px, 100vw - var(--rail-head) - 132px);
