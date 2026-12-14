@@ -1,50 +1,26 @@
-/* The website wears what the browser's own pages wear: near-white or near-black, grey pills, hairlines instead of
-   borders, and the horizon from the icon with a point of light travelling along it. Blue is the agent, amber is you. */
+/* Daybreak. The first screen is a painted sky at sunrise (before sunrise, in the dark theme) with the browser set in
+   it; below, the page is quiet paper, and each picture of the browser sits on a wash of the same dawn colours.
+   Blue is the agent, amber is you. */
 :root {
-  --bg: #f7f7f8;
-  --fg: #111113;
-  --mut: #5c5c62;
-  --faint: #6c6c73;
-  --fill: #ececee;
-  --card: rgba(255, 255, 255, 0.72);
-  --card-2: #fff;
-  --line: rgba(0, 0, 0, 0.09);
-  --blue: #2f6fed;
-  --amber: #c97a00;
-  --green: #108a50;
-  --rim: rgba(47, 111, 237, 0.42);
-  --glow: rgba(47, 111, 237, 0.2);
-  --haze: rgba(120, 160, 255, 0.22);
-  --core: #2f6fed;
-  --beam: rgba(47, 111, 237, 0.4);
-  --bloom: rgba(47, 111, 237, 0.2);
-  --lift: 0 0 0 1px var(--line), 0 30px 80px -34px rgba(20, 30, 70, 0.4);
+  color-scheme: light dark;
+  --bg: light-dark(#f7f5f1, #090a12);
+  --fg: light-dark(#17171b, #f4f3f1);
+  --mut: light-dark(#55555e, #b4b3bb);
+  --faint: light-dark(#73737d, #8d8c97);
+  --fill: light-dark(#ebe8e2, #1c1d28);
+  --card: light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.05));
+  --card-2: light-dark(#fff, rgba(255, 255, 255, 0.09));
+  --line: light-dark(rgba(23, 23, 27, 0.1), rgba(255, 255, 255, 0.11));
+  --blue: light-dark(#2f6fed, #7ea4ff);
+  --amber: light-dark(#b96d00, #ffb340);
+  --green: light-dark(#108a50, #3fcf8e);
+  --dawn: light-dark(#c2501a, #ffac7c);
+  --lift: 0 0 0 1px var(--line), 0 34px 70px -36px light-dark(rgba(40, 30, 70, 0.5), rgba(0, 0, 0, 0.95));
   --focus: 0 0 0 3px color-mix(in srgb, var(--blue) 45%, transparent);
   --out: cubic-bezier(0.22, 1, 0.36, 1);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", Roboto, "Helvetica Neue", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
-  color-scheme: light dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0a0a0b;
-    --fg: #f5f5f6;
-    --mut: #b2b2b7;
-    --faint: #8e8e95;
-    --fill: #1f1f22;
-    --card: rgba(255, 255, 255, 0.05);
-    --card-2: rgba(255, 255, 255, 0.09);
-    --line: rgba(255, 255, 255, 0.1);
-    --blue: #6b97ff;
-    --amber: #ffb340;
-    --green: #3fcf8e;
-    --rim: rgba(190, 210, 255, 0.85);
-    --glow: rgba(72, 118, 255, 0.5);
-    --haze: rgba(40, 70, 200, 0.34);
-    --core: #fff;
-    --beam: rgba(255, 255, 255, 0.55);
-    --bloom: rgba(160, 190, 255, 0.22);
-    --lift: 0 0 0 1px var(--line), 0 30px 90px -30px rgba(0, 0, 0, 0.9);
-  }
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 * {
   box-sizing: border-box;
@@ -54,21 +30,13 @@
 }
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 84px;
+  scroll-padding-top: 92px;
 }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
-  font:
-    16px/1.6 -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    "PingFang SC",
-    Roboto,
-    "Helvetica Neue",
-    system-ui,
-    sans-serif;
+  font: 16px/1.65 var(--sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -113,10 +81,10 @@ svg {
   height: 0;
 }
 .wrap {
-  width: min(1120px, 100% - 48px);
+  width: min(1200px, 100% - 48px);
   margin-inline: auto;
 }
-code, kbd, pre {
+code, pre {
   font-family: var(--mono);
 }
 p code, li code, dd code {
@@ -125,6 +93,12 @@ p code, li code, dd code {
   background: var(--fill);
   font-size: 0.86em;
   overflow-wrap: anywhere;
+}
+/* Code set out in a block of its own is not a word in a sentence, wherever the block stands. */
+pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
 }
 kbd {
   min-width: 26px;
@@ -136,75 +110,78 @@ kbd {
   background: var(--card-2);
   box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 var(--line);
   color: var(--fg);
-  font-size: 12.5px;
-  font-weight: 600;
+  font: 600 12.5px/1 var(--sans);
   white-space: nowrap;
 }
 
-/* ---- the bar at the top ---- */
+/* ---- the bar at the top: a strip of frosted glass that floats over the sky, and then over the page ---- */
 .top {
   position: sticky;
   top: 12px;
   z-index: 10;
-  width: fit-content;
-  max-width: calc(100% - 24px);
-  height: 48px;
-  margin: 12px auto 0;
-  padding: 0 6px 0 14px;
+  width: min(1200px, 100% - 48px);
+  height: 56px;
+  margin: 24px auto 0;
+  padding: 0 8px 0 16px;
   display: flex;
   align-items: center;
   gap: 2px;
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  box-shadow: inset 0 0 0 1px var(--line), 0 12px 32px -18px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(18px) saturate(1.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  font-size: 14px;
-  font-weight: 600;
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  box-shadow:
+    inset 0 0 0 1px light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.12)),
+    0 12px 32px -16px light-dark(rgba(30, 30, 80, 0.35), rgba(0, 0, 0, 0.8));
+  backdrop-filter: blur(22px) saturate(1.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  font-size: 14.5px;
+  font-weight: 550;
 }
 .brand {
+  margin-right: auto;
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-right: 10px;
+  gap: 10px;
   border-radius: 12px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 .brand img {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
 }
 .top a:not(.brand, .pill) {
-  height: 34px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 13px;
   display: inline-flex;
   align-items: center;
-  border-radius: 17px;
+  border-radius: 18px;
   color: var(--mut);
   transition: background 0.15s, color 0.15s;
 }
 .top a:not(.brand, .pill):hover {
-  background: var(--fill);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
   color: var(--fg);
 }
 .top .pill {
   height: 36px;
-  margin-left: 8px;
-  padding: 0 16px;
+  margin-left: 10px;
+  padding: 0 17px;
   font-size: 14px;
 }
 
 /* ---- pills ---- */
 .pill {
-  height: 48px;
-  padding: 0 24px;
+  height: 50px;
+  padding: 0 26px;
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  border-radius: 24px;
+  border-radius: 25px;
   background: var(--fg);
   color: var(--bg);
   font-size: 15.5px;
-  font-weight: 600;
+  font-weight: 650;
   white-space: nowrap;
   transition: opacity 0.15s, transform 0.25s var(--out);
 }
@@ -219,175 +196,124 @@ kbd {
   height: 16px;
   stroke-width: 2;
 }
-.pill.quiet {
-  background: var(--card);
-  color: var(--fg);
-  box-shadow: inset 0 0 0 1px var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
 .pill.small {
   height: 32px;
   padding: 0 14px;
   font-size: 13px;
 }
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.more::after {
+  content: "→";
+  transition: translate 0.25s var(--out);
+}
+.more:hover::after {
+  translate: 4px 0;
+}
 
-/* ---- the first screen: the sky, then the browser rising over the horizon ---- */
+/* ---- the first screen: the sky at daybreak, the words in it, and the browser below them ---- */
 .hero {
-  position: relative;
-  margin-top: -60px;
-  padding-top: 148px;
+  --fg: light-dark(#101a3c, #fff);
+  --mut: light-dark(#2b3763, rgba(255, 255, 255, 0.84));
+  --faint: light-dark(#46527e, rgba(255, 255, 255, 0.68));
+  /* How far the picture of the land reaches above the window: its first ridge is 230 of its 1600 units down, and
+     should come out just above the window whatever the picture's size. */
+  --land: max(100%, 900px);
+  --rise: calc(max(100vw - 24px, 900px) * 0.144 - 16px);
+  margin: -68px 12px 0;
   overflow: clip;
+  border-radius: clamp(22px, 3vw, 36px);
+  background: light-dark(#5b5db0, #0d0e2c);
+  color: var(--fg);
   text-align: center;
-  background: radial-gradient(90% 60% at 50% 0%, color-mix(in srgb, var(--haze) 40%, transparent), transparent 70%);
 }
-.halo {
-  position: relative;
-  width: 88px;
-  height: 88px;
-  margin: 0 auto 30px;
+/* The scene comes in two layers, so that the hills stay level with the window however tall the words above are:
+   the sky behind the words, running on down behind the hills, and the land behind the window. */
+.sky {
+  margin-bottom: calc(-1 * var(--rise));
+  padding: calc(68px + clamp(44px, 6.4vw, 92px)) 0 var(--rise);
+  background: #b3c9f8 url("sky-light.webp") center bottom / cover no-repeat;
 }
-.halo img {
-  position: relative;
-  width: 100%;
-  filter: drop-shadow(0 14px 26px color-mix(in srgb, var(--blue) 40%, transparent));
+.motto {
+  width: fit-content;
+  height: 34px;
+  margin-inline: auto;
+  padding: 0 15px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 17px;
+  background: light-dark(rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 0 0 1px light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.18));
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  font-size: 13.5px;
+  font-weight: 600;
 }
-.halo::before, .halo::after {
+/* The sun, half up. */
+.motto::before, .label::before {
   content: "";
-  position: absolute;
-  inset: 2px;
-  border-radius: 24px;
-  box-shadow: 0 0 0 1px var(--rim);
-  opacity: 0;
-}
-.eyebrow {
-  color: var(--mut);
-  font: 600 12px/1 var(--mono);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  width: 14px;
+  height: 7px;
+  border-radius: 7px 7px 0 0;
+  background: light-dark(#f0803c, #ffb27e);
 }
 h1, h2 {
-  color: color-mix(in srgb, var(--fg) 46%, transparent);
   font-weight: 650;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.032em;
   text-wrap: balance;
 }
+/* Chinese headlines break at their punctuation, never in the middle of a phrase. */
 :lang(zh-CN) :is(h1, h2) {
-  letter-spacing: -0.015em;
-}
-/* The lit half of a heading stays in one piece when the line breaks. */
-:is(h1, h2) em {
-  display: inline-block;
-  color: var(--fg);
-  font-style: normal;
+  letter-spacing: -0.012em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 h1 {
-  margin-top: 20px;
-  font-size: clamp(40px, 7.2vw, 84px);
-  line-height: 1.06;
+  margin-top: 22px;
+  font-size: clamp(38px, 5.9vw, 80px);
+  line-height: 1.1;
 }
 .lede {
-  max-width: 640px;
-  margin-top: 22px;
   color: var(--mut);
-  font-size: clamp(17px, 1.6vw, 19.5px);
-  line-height: 1.6;
+  font-size: clamp(16.5px, 1.5vw, 18.5px);
+  line-height: 1.65;
   text-wrap: pretty;
 }
 .hero .lede {
-  margin-inline: auto;
+  max-width: 620px;
+  margin: 22px auto 0;
 }
 .actions {
-  margin-top: 34px;
+  margin-top: 30px;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 14px 26px;
 }
 .fine {
   margin-top: 18px;
   color: var(--faint);
   font-size: 13.5px;
 }
-.caps {
-  margin-top: 30px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-.caps li {
-  height: 32px;
-  padding: 0 14px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: 16px;
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--mut);
-  font-size: 13px;
-  font-weight: 500;
-}
-.caps li::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--blue);
-  box-shadow: 0 0 8px var(--blue);
-}
 .stage {
   position: relative;
-  margin-top: 76px;
-  padding-bottom: 40px;
+  padding: clamp(36px, 5vw, 68px) 0 clamp(32px, 5vw, 68px);
 }
-/* The lit edge of a sphere far larger than the window. Below it the page is ground; above it, dawn. */
-.sky {
-  position: absolute;
-  left: 50%;
-  top: 9%;
-  width: 260vmax;
-  aspect-ratio: 1;
-  translate: -50% 0;
-  border-radius: 50%;
-  pointer-events: none;
-  background: var(--bg);
-  box-shadow:
-    0 -1.5px 0 var(--rim),
-    0 -24px 80px -8px var(--glow),
-    0 -140px 260px -60px var(--haze),
-    inset 0 50px 90px -50px var(--glow);
-}
-.sky i, .sky i::before, .sky i::after {
-  position: absolute;
-  border-radius: 50%;
-}
-.sky i {
-  inset: 0;
-  opacity: 0;
-}
-/* The light runs on the curve itself: a ring as thick as the rim, lit over a few degrees, inside a soft bloom. Drawn
-   with gradients and masks only, since a blur filter on a circle this size would be slow. */
-.sky i::before, .sky i::after {
+.stage::before, .dawn::after {
   content: "";
-}
-.sky i::after {
-  inset: -1.5px;
-  background: conic-gradient(
-    from -4deg,
-    transparent,
-    var(--beam) 2deg,
-    var(--core) 4deg,
-    var(--beam) 6deg,
-    transparent 8deg
-  );
-  mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1.2px));
-}
-.sky i::before {
-  inset: -14px;
-  background: conic-gradient(from -4deg, transparent, var(--bloom) 4deg, transparent 8deg);
-  mask: radial-gradient(closest-side, transparent calc(100% - 28px), #000 calc(100% - 14px), transparent 100%);
+  position: absolute;
+  inset: calc(-1 * var(--rise)) 0 0;
+  background: url("land-light.webp") center top / var(--land) auto no-repeat;
+  /* The sun's light is cut off where the picture ends, so it is faded out before then. */
+  mask: linear-gradient(transparent, #000 14%);
+  pointer-events: none;
 }
 
 /* ---- pictures of the browser ---- */
@@ -401,37 +327,91 @@ h1 {
   box-shadow: var(--lift);
 }
 .shot figcaption {
-  margin-top: 16px;
-  color: var(--faint);
-  font-size: 13.5px;
+  margin-top: 18px;
+  color: var(--mut);
+  font-size: 14px;
   text-align: center;
   text-wrap: pretty;
 }
 .stage .shot {
-  width: min(1080px, 100% - 48px);
+  width: min(1040px, 100% - 28px);
   margin-inline: auto;
+}
+/* A picture of the browser sits on a wash of colour, with a little grain so that the colour has some tooth. */
+.tray {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(14px, 4.6vw, 64px);
+  border-radius: clamp(20px, 3vw, 36px);
+  background:
+    radial-gradient(120% 150% at 0 0, var(--w1), transparent 64%),
+    radial-gradient(120% 150% at 100% 0, var(--w2), transparent 64%),
+    var(--w3);
+}
+.tray::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--grain);
+  mix-blend-mode: soft-light;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.dusk {
+  --w1: light-dark(#c4cdff, #2a3190);
+  --w2: light-dark(#ffcdbb, #8a3a5c);
+  --w3: light-dark(#e8dcf6, #1d1845);
+}
+/* The window runs off the bottom of its tray where the rest of it would be empty. */
+.tray.cut {
+  padding-bottom: 0;
+}
+.tray.cut picture {
+  display: block;
+  margin-bottom: -10.4%;
 }
 
 /* ---- sections ---- */
 section {
-  padding-block: clamp(72px, 11vw, 136px);
+  padding-block: clamp(56px, 7vw, 100px);
 }
 .head {
-  max-width: 760px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 18px clamp(32px, 6vw, 88px);
+}
+.label {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--dawn);
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
 }
 h2 {
-  margin-top: 18px;
-  font-size: clamp(31px, 4.6vw, 54px);
-  line-height: 1.1;
+  color: color-mix(in srgb, var(--fg) 50%, transparent);
+  font-size: clamp(30px, 4.1vw, 52px);
+  line-height: 1.16;
+}
+/* The half of a heading that carries the point is the lit half, and it stays in one piece when the line breaks. */
+h2 em {
+  display: inline-block;
+  color: var(--fg);
+  font-style: normal;
 }
 .head + * {
-  margin-top: clamp(36px, 5vw, 60px);
+  margin-top: clamp(36px, 5vw, 64px);
 }
 .points {
-  margin-top: clamp(36px, 5vw, 56px);
+  margin-top: clamp(36px, 5vw, 60px);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: 28px 40px;
+  gap: 28px clamp(24px, 4vw, 56px);
 }
 .points li {
   padding-top: 18px;
@@ -440,12 +420,13 @@ h2 {
   font-size: 15px;
 }
 h3 {
-  font-size: 16.5px;
+  font-size: 17px;
   font-weight: 650;
   line-height: 1.35;
   letter-spacing: -0.01em;
 }
 .points h3 {
+  min-height: 26px;
   margin-bottom: 6px;
   display: flex;
   flex-wrap: wrap;
@@ -454,21 +435,44 @@ h3 {
   color: var(--fg);
 }
 
-/* ---- who is in control: the browser's own two-way switch, and the picture that goes with each side ---- */
+/* ---- who is in control: the tray takes the colour of whoever has the page ---- */
+.control {
+  --w1: light-dark(#bcd2ff, #17307f);
+  --w2: light-dark(#d7d3ff, #2b2470);
+  --w3: light-dark(#dfe8ff, #0f1740);
+  padding-top: clamp(14px, 2.6vw, 30px);
+  text-align: center;
+}
+.control::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  background:
+    radial-gradient(120% 150% at 0 0, light-dark(#ffd9a3, #7a4a08), transparent 64%),
+    radial-gradient(120% 150% at 100% 0, light-dark(#ffc9b0, #7c2f2a), transparent 64%),
+    light-dark(#ffe9cf, #3a2408);
+  transition: opacity 0.6s var(--out);
+}
+.control:has(.you :checked)::before {
+  opacity: 1;
+}
 .seg {
   padding: 4px;
   display: inline-flex;
-  border-radius: 23px;
-  background: var(--fill);
+  border-radius: 24px;
+  background: light-dark(rgba(255, 255, 255, 0.55), rgba(0, 0, 0, 0.32));
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .seg label {
   position: relative;
-  height: 38px;
+  height: 40px;
   padding: 0 18px 0 14px;
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  border-radius: 19px;
+  border-radius: 20px;
   color: var(--mut);
   font-size: 14.5px;
   font-weight: 600;
@@ -483,8 +487,8 @@ h3 {
   cursor: pointer;
 }
 .seg label:has(:checked) {
-  background: var(--card-2);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  background: light-dark(#fff, rgba(255, 255, 255, 0.16));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
   color: var(--fg);
 }
 .seg label:has(:focus-visible) {
@@ -500,12 +504,12 @@ h3 {
   background: var(--amber);
 }
 .swap {
-  margin-top: 24px;
+  margin-top: clamp(14px, 2.6vw, 30px);
   display: grid;
 }
 .swap .shot {
   grid-area: 1 / 1;
-  transition: opacity 0.4s var(--out), scale 0.5s var(--out), visibility 0.4s;
+  transition: opacity 0.45s var(--out), scale 0.6s var(--out), visibility 0.45s;
 }
 .control:has(.you :checked) .shot.agent, .control:has(.agent :checked) .shot.you {
   opacity: 0;
@@ -513,41 +517,49 @@ h3 {
   visibility: hidden;
 }
 
-/* ---- what an agent can use, and what it cannot reach ---- */
+/* ---- one panel, two sides: what an agent can use, and behind the line what it cannot reach ---- */
 .walls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: 16px;
-}
-.card {
-  padding: 28px;
-  border-radius: 26px;
-  background: var(--card);
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  overflow: hidden;
+  border-radius: clamp(20px, 3vw, 32px);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.card h3 {
+.walls > div {
+  padding: clamp(24px, 4vw, 44px);
+  background: var(--card);
+}
+.walls .shut {
+  border: 0 dashed color-mix(in srgb, var(--fg) 26%, transparent);
+  border-width: 0 0 0 1.5px;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 9px, color-mix(in srgb, var(--fg) 5%, transparent) 9px 10px),
+    var(--fill);
+}
+.walls h3 {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 18px;
+  font-size: 19px;
 }
-.card h3 svg {
+.walls h3 svg {
   flex: none;
   width: 22px;
   height: 22px;
   color: var(--blue);
 }
-.card.shut h3 svg {
+.walls .shut h3 svg {
   color: var(--faint);
 }
 .walls li {
-  margin-top: 14px;
-  padding-top: 14px;
+  margin-top: 16px;
+  padding-top: 16px;
   display: flex;
   align-items: baseline;
   gap: 12px;
   border-top: 1px solid var(--line);
-  font-weight: 500;
+  font-size: 16.5px;
+  font-weight: 550;
 }
 .walls li::before {
   content: "";
@@ -556,7 +568,7 @@ h3 {
   height: 7px;
   border-radius: 50%;
   background: var(--blue);
-  translate: 0 -1px;
+  translate: 0 -2px;
 }
 .walls .shut li {
   color: var(--mut);
@@ -566,14 +578,75 @@ h3 {
   height: 2px;
   border-radius: 1px;
   background: var(--faint);
-  translate: 0 -4px;
+  translate: 0 -5px;
 }
 
-/* ---- two pictures side by side ---- */
-.pair {
+/* ---- your own tabs: two close looks at the window, and four things in words ---- */
+.bento {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  gap: 28px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+}
+.tile {
+  grid-column: span 3;
+  padding: 26px;
+  border-radius: 26px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--mut);
+  font-size: 15px;
+}
+.tile h3 {
+  min-height: 26px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+}
+.tile.look {
+  grid-column: span 6;
+  padding: 0;
+  overflow: hidden;
+}
+.tile.look figcaption {
+  padding: 24px 28px 28px;
+}
+/* A close look shows one corner of the window at twice the size, the rest of it running off the tile. */
+.crop {
+  --pad: clamp(18px, 3vw, 36px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  background:
+    radial-gradient(120% 150% at 0 0, var(--w1), transparent 64%),
+    radial-gradient(120% 150% at 100% 0, var(--w2), transparent 64%),
+    var(--w3);
+}
+.crop img {
+  position: absolute;
+  top: var(--pad);
+  left: var(--pad);
+  width: 200%;
+  max-width: none;
+  border-radius: 1.2121% / 1.7778%;
+  box-shadow: var(--lift);
+}
+.crop.right img {
+  left: auto;
+  right: var(--pad);
+}
+.morning {
+  --w1: light-dark(#bfe3f2, #12405a);
+  --w2: light-dark(#d5efd9, #1c4a3a);
+  --w3: light-dark(#e0f0ee, #0d2a33);
+}
+.noon {
+  --w1: light-dark(#ffe2a8, #6a4a10);
+  --w2: light-dark(#ffd0c0, #73302c);
+  --w3: light-dark(#fff0d6, #2e2210);
 }
 
 /* ---- the private Desk keeps its dark grey toolbar in either theme, and so does its section ---- */
@@ -581,47 +654,64 @@ h3 {
   --fg: #eeeef0;
   --mut: #b6b6bc;
   --faint: #a8a8b0;
+  --dawn: #c9c9d2;
   --line: rgba(255, 255, 255, 0.1);
   --fill: #2e2f34;
   --card-2: #34353a;
   --lift: 0 0 0 1px var(--line), 0 30px 80px -30px rgba(0, 0, 0, 0.8);
-  padding: clamp(28px, 5vw, 64px);
+  padding: clamp(28px, 5vw, 68px);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   align-items: center;
-  gap: clamp(32px, 5vw, 64px);
+  gap: clamp(32px, 5vw, 68px);
   border-radius: clamp(24px, 3vw, 36px);
-  background: #191a1d;
+  background: #17181b;
   color: var(--fg);
 }
 .private h2 {
-  font-size: clamp(29px, 3.6vw, 44px);
+  margin-top: 16px;
+  font-size: clamp(29px, 3.6vw, 46px);
 }
 .private .lede {
+  margin-top: 18px;
   font-size: 16.5px;
+}
+.private .crop {
+  --w1: #2b2c36;
+  --w2: #25262d;
+  --w3: #1f2025;
+  aspect-ratio: 4 / 3;
+  border-radius: 22px;
+}
+.private .crop img {
+  width: 175%;
 }
 .notes {
   margin-top: 26px;
 }
 .notes li {
-  padding: 13px 0;
+  padding: 14px 0;
   border-top: 1px solid var(--line);
   color: var(--mut);
   font-size: 15px;
 }
+.notes b {
+  color: var(--fg);
+  font-weight: 650;
+}
 
-/* ---- extensions: what works, what does not, and what was tried ---- */
+/* ---- extensions: how to add one, what works, what does not, and what was tried ---- */
 .split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-  align-items: start;
-  gap: clamp(28px, 4vw, 56px);
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  align-items: center;
+  gap: clamp(28px, 4vw, 64px);
 }
-.split > * {
+.split .notes {
   margin-top: 0;
 }
-.say + .split {
-  margin-top: 16px;
+.split .tile.look {
+  grid-column: auto;
 }
 .compat {
   margin-top: clamp(40px, 5vw, 64px);
@@ -629,8 +719,16 @@ h3 {
   grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: 16px;
 }
-.compat h3 {
-  font-size: 16.5px;
+.card {
+  padding: clamp(24px, 3vw, 34px);
+  border-radius: 26px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.card h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .compat h3::before {
   content: "";
@@ -668,13 +766,13 @@ h3 {
 
 /* ---- what you say to an agent, and what it runs ---- */
 .say {
-  padding: 10px 10px 10px 22px;
+  padding: 12px 12px 12px 24px;
   display: flex;
   align-items: center;
   gap: 14px;
-  border-radius: 22px;
+  border-radius: 28px;
   background: var(--card-2);
-  box-shadow: inset 0 0 0 1px var(--line), 0 24px 60px -34px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 1px var(--line), 0 30px 60px -36px light-dark(rgba(40, 30, 70, 0.45), rgba(0, 0, 0, 0.9));
 }
 .say svg {
   flex: none;
@@ -684,18 +782,22 @@ h3 {
 }
 .say q {
   flex: 1;
-  font-size: clamp(16px, 1.7vw, 19px);
+  font-size: clamp(16.5px, 1.9vw, 21px);
   font-weight: 550;
   quotes: none;
 }
+.say + .split {
+  margin-top: 16px;
+  align-items: start;
+}
 pre {
-  padding: 20px 22px;
+  padding: 22px 24px;
   overflow-x: auto;
-  border-radius: 18px;
+  border-radius: 22px;
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
   font-size: 13.5px;
-  line-height: 1.65;
+  line-height: 1.7;
   tab-size: 2;
 }
 pre i {
@@ -715,6 +817,10 @@ pre i {
   grid-template-columns: subgrid;
   align-items: baseline;
   border-top: 1px solid var(--line);
+}
+.commands > div:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 .commands dt {
   font: 600 13.5px/1.6 var(--mono);
@@ -740,15 +846,12 @@ pre i {
 /* ---- installing ---- */
 .ways {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
   align-items: start;
   gap: 16px;
 }
-.ways .card {
-  padding: clamp(24px, 3vw, 36px);
-}
 .ways h3 {
-  font-size: 21px;
+  font-size: 22px;
 }
 .ways .card > p {
   margin-top: 10px;
@@ -783,33 +886,36 @@ pre i {
 }
 .steps b {
   color: var(--fg);
-  font-weight: 600;
+  font-weight: 650;
 }
+/* A command to copy is shown whole, on as many lines as it needs, with the button under its last, short line. */
 .run {
+  position: relative;
   margin-top: 14px;
-  padding-right: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   border-radius: 18px;
   background: var(--fill);
 }
 .run pre {
-  flex: 1;
-  min-width: 0;
   background: none;
   box-shadow: none;
   color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.run button {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
 }
 .ways .pill {
-  margin-top: 22px;
+  margin-top: 24px;
 }
 
 /* ---- plain words about limits ---- */
 .honest {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-  gap: 28px 40px;
+  gap: 28px clamp(24px, 4vw, 56px);
 }
 .honest li {
   padding-top: 18px;
@@ -818,10 +924,52 @@ pre i {
   font-size: 15px;
 }
 
+/* ---- the last word, under the same sky ---- */
+.dawn {
+  --fg: light-dark(#101a3c, #fff);
+  --faint: light-dark(#35406c, rgba(255, 255, 255, 0.76));
+  --land: 100%;
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  overflow: hidden;
+  padding: clamp(52px, 8vw, 104px) 24px clamp(150px, 21vw, 280px);
+  border-radius: clamp(24px, 3vw, 36px);
+  background: #b3c9f8 url("sky-light.webp") center bottom / cover no-repeat;
+  color: var(--fg);
+  text-align: center;
+}
+/* Here the land is as wide as the band, and its first ridge stands a ninth of that width above the bottom edge. */
+.dawn::after {
+  inset: calc(100% - 25.4cqw) 0 auto;
+  z-index: -1;
+  aspect-ratio: 1600 / 1310;
+}
+@media (prefers-color-scheme: dark) {
+  .sky, .dawn {
+    background-image: url("sky-dark.webp");
+    background-color: #101850;
+  }
+  .stage::before, .dawn::after {
+    background-image: url("land-dark.webp");
+  }
+}
+.dawn h2 {
+  color: inherit;
+  font-size: clamp(34px, 5.6vw, 72px);
+}
+.dawn .pill {
+  margin-top: clamp(26px, 3.4vw, 40px);
+}
+footer p a, .fine a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+
 /* ---- the end of the page ---- */
 footer {
   padding: 56px 0 72px;
-  border-top: 1px solid var(--line);
   color: var(--faint);
   font-size: 13.5px;
 }
@@ -832,17 +980,10 @@ footer .wrap {
 }
 footer .brand {
   color: var(--fg);
-  font-size: 15px;
-  font-weight: 600;
 }
 footer p {
   margin-top: 12px;
   max-width: 62ch;
-}
-footer p a, .fine a, .notes a, .lede a {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  text-underline-offset: 3px;
 }
 footer nav {
   display: flex;
@@ -852,30 +993,34 @@ footer nav {
   color: var(--mut);
   font-weight: 500;
 }
-footer nav a:hover, footer p a:hover, .fine a:hover, .notes a:hover, .lede a:hover {
+footer nav a:hover, footer p a:hover, .fine a:hover {
   color: var(--fg);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 860px) {
   .top a:not(.brand, .pill, .lang) {
     display: none;
   }
-  .hero {
-    padding-top: 124px;
+  /* The English headline is too long for its two set lines here, and is left to find three of its own. */
+  :lang(en) h1 br {
+    display: none;
   }
-  .halo {
-    width: 72px;
-    height: 72px;
+  .head {
+    grid-template-columns: 1fr;
   }
-  .stage {
-    margin-top: 56px;
+  .tile, .tile.look {
+    grid-column: 1 / -1;
   }
-  .stage .shot {
-    width: calc(100% - 28px);
+  .crop img {
+    width: 250%;
+  }
+  .walls .shut {
+    border-width: 1.5px 0 0;
   }
   .say {
     padding: 16px;
     flex-wrap: wrap;
+    border-radius: 22px;
   }
   .say q {
     flex-basis: calc(100% - 40px);
@@ -887,41 +1032,36 @@ footer nav a:hover, footer p a:hover, .fine a:hover, .notes a:hover, .lede a:hov
     grid-template-columns: 1fr;
   }
 }
+@media (min-width: 861px) and (max-width: 1100px) {
+  .tile:not(.look) {
+    grid-column: span 6;
+  }
+}
 
 /* ---- motion, for those who have not asked for less of it ---- */
 @media (prefers-reduced-motion: no-preference) {
-  .halo::before, .halo::after {
-    animation: ring 3.6s var(--out) infinite;
+  /* One sequence when the page opens: the words settle, then the window comes up under them. */
+  .lead > * {
+    animation: settle 0.9s var(--out) both;
   }
-  .halo::after {
-    animation-delay: 1.8s;
+  .lead > :nth-child(n+3) {
+    animation-delay: 0.1s;
   }
-  .sky i {
-    animation: orbit 16s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-    will-change: transform;
+  .stage .shot {
+    animation: ascend 1.2s 0.18s var(--out) both;
   }
-  .hero > :not(.stage), .stage .shot {
-    animation: arrive 0.9s var(--out) both;
-    animation-delay: calc(var(--i, 0) * 70ms);
+  .tile, .card {
+    transition: translate 0.4s var(--out);
   }
-  /* Each block comes up as it scrolls into view, where the browser can tie an animation to scrolling. */
+  .tile:hover, .ways .card:hover {
+    translate: 0 -3px;
+  }
+  /* A window on its tray keeps moving up into place as its section scrolls into view. Nothing is hidden meanwhile. */
   @supports (animation-timeline: view()) {
-    section :is(
-        .head,
-        .shot:not(.swap *, .private *),
-        .points li,
-        .card,
-        .control,
-        .say,
-        .split > pre,
-        .commands,
-        .keys,
-        .honest li,
-        .private
-      ) {
-      animation: rise linear both;
+    .tray .shot {
+      animation: lift linear both;
       animation-timeline: view();
-      animation-range: entry 0% entry 42%;
+      animation-range: entry 0% cover 34%;
     }
   }
 }
@@ -933,38 +1073,21 @@ footer nav a:hover, footer p a:hover, .fine a:hover, .notes a:hover, .lede a:hov
     transition: none !important;
   }
 }
-@keyframes ring {
-  0% {
-    transform: scale(0.94);
-    opacity: 0.7;
-  }
-  100% {
-    transform: scale(1.75);
-    opacity: 0;
-  }
-}
-@keyframes orbit {
-  0% {
-    transform: rotate(-24deg);
-    opacity: 0;
-  }
-  12%, 88% {
-    opacity: 1;
-  }
-  100% {
-    transform: rotate(24deg);
-    opacity: 0;
-  }
-}
-@keyframes arrive {
+@keyframes settle {
   from {
     opacity: 0;
-    translate: 0 22px;
+    translate: 0 18px;
   }
 }
-@keyframes rise {
+@keyframes ascend {
   from {
     opacity: 0;
-    translate: 0 32px;
+    translate: 0 64px;
+  }
+}
+@keyframes lift {
+  from {
+    translate: 0 44px;
+    scale: 0.975;
   }
 }

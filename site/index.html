@@ -8,8 +8,8 @@
       name="description"
       content="Daybreak 是一款可以和 AI Agent 一起用的 macOS 浏览器。你在自己的标签页里工作，Agent 在独立的工作台里查资料、填表、下载文件，碰到登录或需要确认的步骤，你可以直接接手。免费开源。"
     >
-    <meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f7f5f1" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#090a12" media="(prefers-color-scheme: dark)">
     <meta property="og:title" content="Daybreak · 你和 AI Agent 共用的 macOS 浏览器">
     <meta property="og:description" content="天亮之前，都办好了。免费开源，用你的登录状态，在后台运行。">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -40,7 +40,7 @@
     </svg>
 
     <nav class="top" aria-label="页面导航">
-      <a class="brand" href="#top"><img src="icon.svg" alt="" width="26" height="26">Daybreak</a>
+      <a class="brand" href="#top"><img src="icon.svg" alt="" width="28" height="28">Daybreak</a>
       <a href="#desks">工作台</a>
       <a href="#control">接管</a>
       <a href="#extensions">扩展</a>
@@ -51,32 +51,27 @@
     </nav>
 
     <header class="hero" id="top">
-      <div class="halo"><img src="icon.svg" alt="Daybreak 图标" width="88" height="88"></div>
-      <p class="eyebrow" style="--i: 1">天亮之前，都办好了。</p>
-      <h1 style="--i: 2">你和 AI Agent<br><em>共用的浏览器</em></h1>
-      <p class="lede" style="--i: 3">
-        Daybreak 是一款可以和 AI Agent 一起用的 macOS 浏览器。你在自己的标签页里工作，Agent
-        在独立的工作台里查资料、填表、下载文件。碰到登录或需要确认的步骤，你可以直接接手。
-      </p>
-      <div class="actions" style="--i: 4">
-        <a class="pill" href="https://github.com/Constipationpustule/daybreak/releases/latest">
-          <svg aria-hidden="true"><use href="#download" /></svg>下载 macOS 版
-        </a>
-        <a class="pill quiet" href="https://github.com/Constipationpustule/daybreak">在 GitHub 查看源码</a>
+      <div class="sky">
+        <div class="wrap lead">
+          <p class="motto">天亮之前，都办好了。</p>
+          <h1>你和 AI Agent<br>共用的浏览器</h1>
+          <p class="lede">
+            Daybreak 是一款可以和 AI Agent 一起用的 macOS 浏览器。你在自己的标签页里工作，Agent
+            在独立的工作台里查资料、填表、下载文件。碰到登录或需要确认的步骤，你可以直接接手。
+          </p>
+          <div class="actions">
+            <a class="pill" href="https://github.com/Constipationpustule/daybreak/releases/latest">
+              <svg aria-hidden="true"><use href="#download" /></svg>下载 macOS 版
+            </a>
+            <a class="more" href="https://github.com/Constipationpustule/daybreak">在 GitHub 查看源码</a>
+          </div>
+          <p class="fine">
+            免费开源，MIT 许可证 · 安装包适用于 Apple 芯片的 Mac · 也可以<a href="#install">从源码安装</a>
+          </p>
+        </div>
       </div>
-      <p class="fine" style="--i: 5">
-        免费开源，MIT 许可证 · 安装包适用于 Apple 芯片的 Mac · 也可以<a href="#install">从源码安装</a>
-      </p>
-      <ul class="caps" style="--i: 6" aria-label="Agent 能做的事">
-        <li>读网页</li>
-        <li>点击和填表</li>
-        <li>下载文件</li>
-        <li>截图</li>
-        <li>多任务并行</li>
-      </ul>
       <div class="stage">
-        <div class="sky"><i></i></div>
-        <figure class="shot" style="--i: 7">
+        <figure class="shot">
           <picture>
             <source media="(prefers-color-scheme: dark)" srcset="shots/agent-zh-dark.webp">
             <img
@@ -93,25 +88,27 @@
     <main>
       <section class="wrap" id="desks">
         <div class="head">
-          <p class="eyebrow">01 · 工作台</p>
+          <p class="label">工作台</p>
           <h2>每个任务，<em>一个工作台</em></h2>
           <p class="lede">
             按 <kbd>⌥S</kbd>
             打开总览。正在进行的任务和需要你处理的步骤分开显示，点击任意工作台，就能回到它的标签页。
           </p>
         </div>
-        <figure class="shot">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="shots/overview-zh-dark.webp">
-            <img
-              src="shots/overview-zh-light.webp"
-              width="2640"
-              height="1800"
-              loading="lazy"
-              alt="工作台总览：六个工作台，两个任务进行中，一个等你处理，一个已完成，隐私工作台隐藏了预览"
-            >
-          </picture>
-        </figure>
+        <div class="tray dusk cut">
+          <figure class="shot">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="shots/overview-zh-dark.webp">
+              <img
+                src="shots/overview-zh-light.webp"
+                width="2640"
+                height="1800"
+                loading="lazy"
+                alt="工作台总览：六个工作台，两个任务进行中，一个等你处理，一个已完成，隐私工作台隐藏了预览"
+              >
+            </picture>
+          </figure>
+        </div>
         <ul class="points">
           <li>
             <h3>在后台运行</h3>
@@ -131,13 +128,13 @@
 
       <section class="wrap" id="control">
         <div class="head">
-          <p class="eyebrow">02 · 手动接管</p>
+          <p class="label">手动接管</p>
           <h2>看得见它在做什么，<em>随时接手</em></h2>
           <p class="lede">
             蓝色边框表示 Agent 正在操作，跟着指针的点阵尾迹就能看到它移到了哪里。橙色圆角边框表示它在等你。
           </p>
         </div>
-        <div class="control">
+        <div class="tray control">
           <div class="seg" role="radiogroup" aria-label="谁在操作">
             <label class="agent"><input type="radio" name="who" checked><i></i>Agent 正在操作</label>
             <label class="you"><input type="radio" name="who"><i></i>等你处理</label>
@@ -191,7 +188,7 @@
 
       <section class="wrap" id="logins">
         <div class="head">
-          <p class="eyebrow">03 · 登录状态与边界</p>
+          <p class="label">登录状态与边界</p>
           <h2>用你的登录状态，<em>读不到你的 Cookie</em></h2>
           <p class="lede">
             同一个 Profile 里的工作台共用一套登录：你在自己的标签页里登录过的网站，Agent
@@ -236,73 +233,75 @@
 
       <section class="wrap" id="tabs">
         <div class="head">
-          <p class="eyebrow">04 · 你自己的标签页</p>
+          <p class="label">你自己的标签页</p>
           <h2>你自己的标签页，<em>照常用</em></h2>
           <p class="lede">
             标签页可以放在上方，也可以竖在左边。切换时，原有的标签页、顺序和当前页面都会保留。
           </p>
         </div>
-        <div class="pair">
-          <figure class="shot">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="shots/vertical-tabs-zh-dark.webp">
-              <img
-                src="shots/vertical-tabs-zh-light.webp"
-                width="2640"
-                height="1800"
-                loading="lazy"
-                alt="展开的垂直标签栏，左侧六个标签，右侧是本周设计评审页面"
-              >
-            </picture>
-            <figcaption>垂直标签页：拖动排序，拖动右边缘调整宽度，或收起到只剩网站图标。</figcaption>
+        <div class="bento">
+          <figure class="tile look">
+            <div class="crop morning">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="shots/vertical-tabs-zh-dark.webp">
+                <img
+                  src="shots/vertical-tabs-zh-light.webp"
+                  width="2640"
+                  height="1800"
+                  loading="lazy"
+                  alt="展开的垂直标签栏，左侧六个标签，右侧是本周设计评审页面"
+                >
+              </picture>
+            </div>
+            <figcaption>
+              <h3>垂直标签页</h3>
+              右键点击任意标签页，选择「垂直显示标签页」，或在「设置 → 外观 →
+              标签页位置」切换。可以拖动排序，拖动右边缘调整宽度，或收起到只剩网站图标。
+            </figcaption>
           </figure>
-          <figure class="shot">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="shots/tab-search-zh-dark.webp">
-              <img
-                src="shots/tab-search-zh-light.webp"
-                width="2640"
-                height="1800"
-                loading="lazy"
-                alt="在侧栏顶部输入“设计”，列表里只剩标题匹配的两个标签页"
-              >
-            </picture>
-            <figcaption>找标签：输入标题或网址里的任意几个词，↑ ↓ 选择，回车切换。</figcaption>
+          <figure class="tile look">
+            <div class="crop noon">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="shots/tab-search-zh-dark.webp">
+                <img
+                  src="shots/tab-search-zh-light.webp"
+                  width="2640"
+                  height="1800"
+                  loading="lazy"
+                  alt="在侧栏顶部输入“设计”，列表里只剩标题匹配的两个标签页"
+                >
+              </picture>
+            </div>
+            <figcaption>
+              <h3>找标签 <kbd>⇧⌘A</kbd></h3>
+              输入标题或网址里的任意几个词，↑ ↓
+              选择，回车切换。只查当前工作台的标签；直接按回车，回到上一个用过的标签页。
+            </figcaption>
           </figure>
-        </div>
-        <ul class="points">
-          <li>
-            <h3>垂直标签页</h3>
-            右键点击任意标签页，选择「垂直显示标签页」，或在「设置 → 外观 → 标签页位置」切换。
-          </li>
-          <li>
-            <h3>找标签 <kbd>⇧⌘A</kbd></h3>
-            只查当前工作台的标签。直接按回车，回到上一个用过的标签页。
-          </li>
-          <li>
+          <div class="tile">
             <h3>书签栏 <kbd>⌘⇧B</kbd></h3>
             在自己的普通工作台保存第一枚书签后，书签栏会显示在地址栏下方。
-          </li>
-          <li>
+          </div>
+          <div class="tile">
             <h3>从其他浏览器导入</h3>
             把这台 Mac 上 Chrome、Edge、Brave、Arc 或 Chromium
             的登录状态、书签、历史和扩展搬过来。只读取，不改动原浏览器；保存的密码不会导入。
-          </li>
-          <li>
+          </div>
+          <div class="tile">
             <h3>按 Profile 分开</h3>
             一个 Profile 是一套登录状态。浏览记录、书签和地址栏建议也按 Profile 分开。
-          </li>
-          <li>
+          </div>
+          <div class="tile">
             <h3>外观随你</h3>
             浅色和深色主题，中文和英文界面。开启「减弱动态效果」后，侧栏收放和标签切换会立即完成。
-          </li>
-        </ul>
+          </div>
+        </div>
       </section>
 
       <section class="wrap" id="private">
         <div class="private">
           <div>
-            <p class="eyebrow">05 · 隐私工作台</p>
+            <p class="label">隐私工作台</p>
             <h2>隐私工作台，<em>不记历史</em></h2>
             <p class="lede">
               按 <kbd>⌘⇧P</kbd> 新建隐私工作台。深灰色工具栏和帽子眼镜图标会一直保留。
@@ -313,7 +312,7 @@
               <li>下载的文件仍会保留，网站和网络管理员仍可能看到访问记录。</li>
             </ul>
           </div>
-          <figure class="shot">
+          <figure class="crop">
             <img
               src="shots/private-zh.webp"
               width="2640"
@@ -326,40 +325,42 @@
       </section>
 
       <section class="wrap" id="extensions">
+        <div class="head">
+          <p class="label">扩展</p>
+          <h2>Chrome 扩展，<em>能用一部分</em></h2>
+          <p class="lede">
+            Daybreak 建立在 Electron 上，Chrome 的扩展接口只有一部分可用，做不到和 Chrome
+            完全一致。下面是目前的实际情况。
+          </p>
+        </div>
         <div class="split">
-          <div class="head">
-            <p class="eyebrow">06 · 扩展</p>
-            <h2>Chrome 扩展，<em>能用一部分</em></h2>
-            <p class="lede">
-              Daybreak 建立在 Electron 上，Chrome 的扩展接口只有一部分可用，做不到和 Chrome
-              完全一致。下面是目前的实际情况。
-            </p>
-            <ul class="notes">
-              <li>
-                <b>从 Chrome 应用商店添加</b>　打开扩展的商店页面，地址栏右侧会出现「添加到
-                Daybreak」。这样添加的扩展会自动更新。
-              </li>
-              <li>
-                <b>从 Chrome 导入</b>　在「设置 → 扩展」选择 Chrome 和对应的 Profile，点「导入扩展」。不会读取登录
-                Cookie、书签和历史。
-              </li>
-              <li>
-                <b>加载文件夹</b>　点「选择文件夹」加载已解压的扩展。暂不支持直接打开
-                <code>.crx</code> 文件。
-              </li>
-            </ul>
-          </div>
-          <figure class="shot">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="shots/extensions-zh-dark.webp">
-              <img
-                src="shots/extensions-zh-light.webp"
-                width="2640"
-                height="1800"
-                loading="lazy"
-                alt="点开工具栏上的扩展按钮，列出三个扩展和它们的角标，底部是“管理扩展…”"
-              >
-            </picture>
+          <ul class="notes">
+            <li>
+              <b>从 Chrome 应用商店添加</b>　打开扩展的商店页面，地址栏右侧会出现「添加到
+              Daybreak」。这样添加的扩展会自动更新。
+            </li>
+            <li>
+              <b>从 Chrome 导入</b>　在「设置 → 扩展」选择 Chrome 和对应的 Profile，点「导入扩展」。不会读取登录
+              Cookie、书签和历史。
+            </li>
+            <li>
+              <b>加载文件夹</b>　点「选择文件夹」加载已解压的扩展。暂不支持直接打开
+              <code>.crx</code> 文件。
+            </li>
+          </ul>
+          <figure class="tile look">
+            <div class="crop right dusk">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="shots/extensions-zh-dark.webp">
+                <img
+                  src="shots/extensions-zh-light.webp"
+                  width="2640"
+                  height="1800"
+                  loading="lazy"
+                  alt="点开工具栏上的扩展按钮，列出三个扩展和它们的角标，底部是“管理扩展…”"
+                >
+              </picture>
+            </div>
             <figcaption>
               点工具栏上的扩展按钮，会列出每个带按钮的扩展和它设置的角标。图中是三个示例扩展。
             </figcaption>
@@ -408,7 +409,7 @@
 
       <section class="wrap" id="agents">
         <div class="head">
-          <p class="eyebrow">07 · 交给 Agent</p>
+          <p class="label">交给 Agent</p>
           <h2>对你的 Agent <em>说一句话</em></h2>
           <p class="lede">
             安装时会装好供 Agent 使用的 <code>daybreak</code> 命令和配套技能。Agent 按技能说明，通过
@@ -463,7 +464,7 @@ EOF</code></pre>
 
       <section class="wrap" id="install">
         <div class="head">
-          <p class="eyebrow">08 · 安装</p>
+          <p class="label">安装</p>
           <h2>装上，<em>试一次</em></h2>
           <p class="lede">需要 macOS。代码全部开源，不放心安装包的话可以从源码安装，效果一样。</p>
         </div>
@@ -484,7 +485,7 @@ EOF</code></pre>
                 在终端运行一次下面这条命令，安装供 Agent 使用的 <code>daybreak</code>
                 命令和配套技能。命令会放在 <code>~/.local/bin</code>。
                 <div class="run">
-                  <pre><code id="setup">/Applications/Daybreak.app/Contents/Resources/daybreak/daybreak install</code></pre>
+                  <pre><code id="setup">/Applications/Daybreak.app/<wbr>Contents/Resources/<wbr>daybreak/daybreak install</code></pre>
                   <button class="pill small" data-copy="setup" data-done="已复制" hidden>复制</button>
                 </div>
               </li>
@@ -516,7 +517,7 @@ cd daybreak
 
       <section class="wrap" id="limits">
         <div class="head">
-          <p class="eyebrow">09 · 安全与隐私</p>
+          <p class="label">安全与隐私</p>
           <h2>装之前，<em>先知道这些</em></h2>
         </div>
         <ul class="honest">
@@ -531,12 +532,24 @@ cd daybreak
           <li>本软件按原样提供，不附带任何担保。</li>
         </ul>
       </section>
+
+      <section class="wrap">
+        <div class="dawn">
+          <h2>天亮之前，都办好了。</h2>
+          <a class="pill" href="https://github.com/Constipationpustule/daybreak/releases/latest">
+            <svg aria-hidden="true"><use href="#download" /></svg>下载 macOS 版
+          </a>
+          <p class="fine">
+            免费开源，MIT 许可证 · <a href="https://github.com/Constipationpustule/daybreak">在 GitHub 查看源码</a>
+          </p>
+        </div>
+      </section>
     </main>
 
     <footer>
       <div class="wrap">
         <div>
-          <a class="brand" href="#top"><img src="icon.svg" alt="" width="26" height="26">Daybreak</a>
+          <a class="brand" href="#top"><img src="icon.svg" alt="" width="28" height="28">Daybreak</a>
           <p>
             Daybreak 免费开源，使用 MIT 许可证。它参考
             <a href="https://github.com/citrolabs/ego-lite">ego lite</a> 改编而来：网页操作 SDK 和 Agent 使用说明基于

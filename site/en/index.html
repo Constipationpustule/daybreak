@@ -8,8 +8,8 @@
       name="description"
       content="Daybreak is a macOS browser you use together with AI agents. You work in your own tabs while agents look things up, fill in forms and download files in Desks of their own, and you take over whenever a step needs you. Free and open source."
     >
-    <meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f7f5f1" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#090a12" media="(prefers-color-scheme: dark)">
     <meta property="og:title" content="Daybreak · The macOS browser you share with your AI agents">
     <meta
       property="og:description"
@@ -42,7 +42,7 @@
     </svg>
 
     <nav class="top" aria-label="On this page">
-      <a class="brand" href="#top"><img src="../icon.svg" alt="" width="26" height="26">Daybreak</a>
+      <a class="brand" href="#top"><img src="../icon.svg" alt="" width="28" height="28">Daybreak</a>
       <a href="#desks">Desks</a>
       <a href="#control">Taking over</a>
       <a href="#extensions">Extensions</a>
@@ -53,34 +53,29 @@
     </nav>
 
     <header class="hero" id="top">
-      <div class="halo"><img src="../icon.svg" alt="Daybreak icon" width="88" height="88"></div>
-      <p class="eyebrow" style="--i: 1">Done before daybreak</p>
-      <h1 style="--i: 2">The browser you share<br><em>with your AI agents</em></h1>
-      <p class="lede" style="--i: 3">
-        Daybreak is a macOS browser you use together with AI agents. You work in your own tabs while agents look things
-        up, fill in forms and download files in Desks of their own. When a step needs a sign-in or your confirmation,
-        you take over.
-      </p>
-      <div class="actions" style="--i: 4">
-        <a class="pill" href="https://github.com/Constipationpustule/daybreak/releases/latest">
-          <svg aria-hidden="true"><use href="#download" /></svg>Download for macOS
-        </a>
-        <a class="pill quiet" href="https://github.com/Constipationpustule/daybreak">View the source on GitHub</a>
+      <div class="sky">
+        <div class="wrap lead">
+          <p class="motto">Done before daybreak.</p>
+          <h1>The browser you share<br>with your AI agents</h1>
+          <p class="lede">
+            Daybreak is a macOS browser you use together with AI agents. You work in your own tabs while agents look
+            things up, fill in forms and download files in Desks of their own. When a step needs a sign-in or your
+            confirmation, you take over.
+          </p>
+          <div class="actions">
+            <a class="pill" href="https://github.com/Constipationpustule/daybreak/releases/latest">
+              <svg aria-hidden="true"><use href="#download" /></svg>Download for macOS
+            </a>
+            <a class="more" href="https://github.com/Constipationpustule/daybreak">View the source on GitHub</a>
+          </div>
+          <p class="fine">
+            Free and open source under the MIT licence · The installer is for Apple silicon Macs · Or
+            <a href="#install">install from source</a>
+          </p>
+        </div>
       </div>
-      <p class="fine" style="--i: 5">
-        Free and open source under the MIT licence · The installer is for Apple silicon Macs · Or
-        <a href="#install">install from source</a>
-      </p>
-      <ul class="caps" style="--i: 6" aria-label="What agents do">
-        <li>Reads pages</li>
-        <li>Clicks and fills forms</li>
-        <li>Downloads files</li>
-        <li>Takes screenshots</li>
-        <li>Many tasks at once</li>
-      </ul>
       <div class="stage">
-        <div class="sky"><i></i></div>
-        <figure class="shot" style="--i: 7">
+        <figure class="shot">
           <picture>
             <source media="(prefers-color-scheme: dark)" srcset="../shots/agent-en-dark.webp">
             <img
@@ -97,25 +92,27 @@
     <main>
       <section class="wrap" id="desks">
         <div class="head">
-          <p class="eyebrow">01 · Desks</p>
+          <p class="label">Desks</p>
           <h2>Every task gets <em>a Desk of its own</em></h2>
           <p class="lede">
             Press <kbd>⌥S</kbd> to see every Desk. Tasks in progress and steps that need you are shown apart, and a
             click on any Desk takes you back to its tabs.
           </p>
         </div>
-        <figure class="shot">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="../shots/overview-en-dark.webp">
-            <img
-              src="../shots/overview-en-light.webp"
-              width="2640"
-              height="1800"
-              loading="lazy"
-              alt="The overview: six Desks, two tasks working, one that needs you, one done, and a private Desk with its preview hidden"
-            >
-          </picture>
-        </figure>
+        <div class="tray dusk cut">
+          <figure class="shot">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="../shots/overview-en-dark.webp">
+              <img
+                src="../shots/overview-en-light.webp"
+                width="2640"
+                height="1800"
+                loading="lazy"
+                alt="The overview: six Desks, two tasks working, one that needs you, one done, and a private Desk with its preview hidden"
+              >
+            </picture>
+          </figure>
+        </div>
         <ul class="points">
           <li>
             <h3>Works in the background</h3>
@@ -137,14 +134,14 @@
 
       <section class="wrap" id="control">
         <div class="head">
-          <p class="eyebrow">02 · Taking over</p>
+          <p class="label">Taking over</p>
           <h2>See what it is doing, <em>step in whenever you want</em></h2>
           <p class="lede">
             A blue edge means an agent is in control, and the trail of dots behind its pointer shows where it has moved.
             A rounded amber edge means it is waiting for you.
           </p>
         </div>
-        <div class="control">
+        <div class="tray control">
           <div class="seg" role="radiogroup" aria-label="Who is in control">
             <label class="agent"><input type="radio" name="who" checked><i></i>Agent is in control</label>
             <label class="you"><input type="radio" name="who"><i></i>Needs you</label>
@@ -198,7 +195,7 @@
 
       <section class="wrap" id="logins">
         <div class="head">
-          <p class="eyebrow">03 · Sign-ins and limits</p>
+          <p class="label">Sign-ins and limits</p>
           <h2>It uses your sign-ins <em>and cannot read your cookies</em></h2>
           <p class="lede">
             Every Desk in a profile shares one set of logins: a site you signed in to in your own tab opens already
@@ -245,79 +242,77 @@
 
       <section class="wrap" id="tabs">
         <div class="head">
-          <p class="eyebrow">04 · Your own tabs</p>
+          <p class="label">Your own tabs</p>
           <h2>Your own tabs, <em>the way you like them</em></h2>
           <p class="lede">
             Tabs sit along the top or down the left side. Switching keeps your tabs, their order and the page you are
             on.
           </p>
         </div>
-        <div class="pair">
-          <figure class="shot">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="../shots/vertical-tabs-en-dark.webp">
-              <img
-                src="../shots/vertical-tabs-en-light.webp"
-                width="2640"
-                height="1800"
-                loading="lazy"
-                alt="The vertical tab sidebar, open, with six tabs on the left and a design review page on the right"
-              >
-            </picture>
+        <div class="bento">
+          <figure class="tile look">
+            <div class="crop morning">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../shots/vertical-tabs-en-dark.webp">
+                <img
+                  src="../shots/vertical-tabs-en-light.webp"
+                  width="2640"
+                  height="1800"
+                  loading="lazy"
+                  alt="The vertical tab sidebar, open, with six tabs on the left and a design review page on the right"
+                >
+              </picture>
+            </div>
             <figcaption>
-              Vertical tabs: drag to reorder, drag the right edge to resize, or collapse to site icons only.
+              <h3>Vertical tabs</h3>
+              Right-click any tab and choose Show Tabs Vertically, or switch in Settings → Appearance → Tab position.
+              Drag to reorder, drag the right edge to resize, or collapse to site icons only.
             </figcaption>
           </figure>
-          <figure class="shot">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="../shots/tab-search-en-dark.webp">
-              <img
-                src="../shots/tab-search-en-light.webp"
-                width="2640"
-                height="1800"
-                loading="lazy"
-                alt="With “design” typed at the top of the sidebar, only the two tabs whose titles match remain"
-              >
-            </picture>
+          <figure class="tile look">
+            <div class="crop noon">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../shots/tab-search-en-dark.webp">
+                <img
+                  src="../shots/tab-search-en-light.webp"
+                  width="2640"
+                  height="1800"
+                  loading="lazy"
+                  alt="With “design” typed at the top of the sidebar, only the two tabs whose titles match remain"
+                >
+              </picture>
+            </div>
             <figcaption>
-              Tab search: type any words from a title or address, choose with ↑ ↓, press Return to switch.
+              <h3>Tab search <kbd>⇧⌘A</kbd></h3>
+              Type any words from a title or address, choose with ↑ ↓, press Return to switch. It searches the tabs of
+              the Desk you are in; press Return straight away to go back to the tab you used last.
             </figcaption>
           </figure>
-        </div>
-        <ul class="points">
-          <li>
-            <h3>Vertical tabs</h3>
-            Right-click any tab and choose Show Tabs Vertically, or switch in Settings → Appearance → Tab position.
-          </li>
-          <li>
-            <h3>Tab search <kbd>⇧⌘A</kbd></h3>
-            Searches the tabs of the Desk you are in. Press Return straight away to go back to the tab you used last.
-          </li>
-          <li>
+          <div class="tile">
             <h3>Bookmarks bar <kbd>⌘⇧B</kbd></h3>
             Once you save your first bookmark in a regular Desk of your own, the bar appears below the address bar.
-          </li>
-          <li>
+          </div>
+          <div class="tile">
             <h3>Import from another browser</h3>
             Bring logins, bookmarks, history and extensions over from Chrome, Edge, Brave, Arc or Chromium on this Mac.
             The other browser is only read, never changed; saved passwords are not imported.
-          </li>
-          <li>
+          </div>
+          <div class="tile">
             <h3>Separate by profile</h3>
             A profile is one set of logins. History, bookmarks and address suggestions are kept per profile too.
-          </li>
-          <li>
+          </div>
+          <div class="tile">
             <h3>Looks the way you prefer</h3>
             Light and dark themes, in English or Chinese. With Reduce motion on, the sidebar and tab switches finish at
             once.
-          </li>
-        </ul>
+          </div>
+        </div>
       </section>
 
       <section class="wrap" id="private">
         <div class="private">
           <div>
-            <p class="eyebrow">05 · Private Desks</p>
+            <p class="label">Private Desks</p>
             <h2>Private Desks <em>that keep no history</em></h2>
             <p class="lede">
               Press <kbd>⌘⇧P</kbd> for a new private Desk. Its dark grey toolbar and hat-and-glasses icon stay in view
@@ -334,7 +329,7 @@
               </li>
             </ul>
           </div>
-          <figure class="shot">
+          <figure class="crop">
             <img
               src="../shots/private-en.webp"
               width="2640"
@@ -347,40 +342,42 @@
       </section>
 
       <section class="wrap" id="extensions">
+        <div class="head">
+          <p class="label">Extensions</p>
+          <h2>Chrome extensions, <em>in part</em></h2>
+          <p class="lede">
+            Daybreak is built on Electron, which offers only part of Chrome's extension interfaces, so it cannot match
+            Chrome. This is where things stand today.
+          </p>
+        </div>
         <div class="split">
-          <div class="head">
-            <p class="eyebrow">06 · Extensions</p>
-            <h2>Chrome extensions, <em>in part</em></h2>
-            <p class="lede">
-              Daybreak is built on Electron, which offers only part of Chrome's extension interfaces, so it cannot match
-              Chrome. This is where things stand today.
-            </p>
-            <ul class="notes">
-              <li>
-                <b>From the Chrome Web Store.</b> On an extension's page in the store, the address bar offers Add to
-                Daybreak. Extensions added this way keep themselves up to date.
-              </li>
-              <li>
-                <b>From Chrome.</b> In Settings → Extensions, choose Chrome and one of its profiles, then Import
-                extensions. Login cookies, bookmarks and history are not read.
-              </li>
-              <li>
-                <b>From a folder.</b> Choose a folder to load an unpacked extension. Opening a
-                <code>.crx</code> file directly is not supported yet.
-              </li>
-            </ul>
-          </div>
-          <figure class="shot">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="../shots/extensions-en-dark.webp">
-              <img
-                src="../shots/extensions-en-light.webp"
-                width="2640"
-                height="1800"
-                loading="lazy"
-                alt="The extensions button in the toolbar, open: three extensions with their badges, and Manage extensions… below"
-              >
-            </picture>
+          <ul class="notes">
+            <li>
+              <b>From the Chrome Web Store.</b> On an extension's page in the store, the address bar offers Add to
+              Daybreak. Extensions added this way keep themselves up to date.
+            </li>
+            <li>
+              <b>From Chrome.</b> In Settings → Extensions, choose Chrome and one of its profiles, then Import
+              extensions. Login cookies, bookmarks and history are not read.
+            </li>
+            <li>
+              <b>From a folder.</b> Choose a folder to load an unpacked extension. Opening a
+              <code>.crx</code> file directly is not supported yet.
+            </li>
+          </ul>
+          <figure class="tile look">
+            <div class="crop right dusk">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="../shots/extensions-en-dark.webp">
+                <img
+                  src="../shots/extensions-en-light.webp"
+                  width="2640"
+                  height="1800"
+                  loading="lazy"
+                  alt="The extensions button in the toolbar, open: three extensions with their badges, and Manage extensions… below"
+                >
+              </picture>
+            </div>
             <figcaption>
               The extensions button in the toolbar lists each extension that has a button, with the badge it set. The
               three shown are samples.
@@ -439,7 +436,7 @@
 
       <section class="wrap" id="agents">
         <div class="head">
-          <p class="eyebrow">07 · Working with agents</p>
+          <p class="label">Working with agents</p>
           <h2>Say one sentence <em>to your agent</em></h2>
           <p class="lede">
             Installing sets up the <code>daybreak</code> command and the skill that goes with it. Your agent follows the
@@ -494,7 +491,7 @@ EOF</code></pre>
 
       <section class="wrap" id="install">
         <div class="head">
-          <p class="eyebrow">08 · Install</p>
+          <p class="label">Install</p>
           <h2>Install it <em>and try one task</em></h2>
           <p class="lede">
             Requires macOS. All of the code is open source: if you would rather not trust the installer, install from
@@ -518,7 +515,7 @@ EOF</code></pre>
                 Run this once in Terminal to install the <code>daybreak</code> command and the skill your agents use.
                 The command goes into <code>~/.local/bin</code>.
                 <div class="run">
-                  <pre><code id="setup">/Applications/Daybreak.app/Contents/Resources/daybreak/daybreak install</code></pre>
+                  <pre><code id="setup">/Applications/Daybreak.app/<wbr>Contents/Resources/<wbr>daybreak/daybreak install</code></pre>
                   <button class="pill small" data-copy="setup" data-done="Copied" hidden>Copy</button>
                 </div>
               </li>
@@ -551,7 +548,7 @@ cd daybreak
 
       <section class="wrap" id="limits">
         <div class="head">
-          <p class="eyebrow">09 · Security and privacy</p>
+          <p class="label">Security and privacy</p>
           <h2>Before you install, <em>know this</em></h2>
         </div>
         <ul class="honest">
@@ -570,12 +567,25 @@ cd daybreak
           <li>The software is provided as is, without warranty of any kind.</li>
         </ul>
       </section>
+
+      <section class="wrap">
+        <div class="dawn">
+          <h2>Done before daybreak.</h2>
+          <a class="pill" href="https://github.com/Constipationpustule/daybreak/releases/latest">
+            <svg aria-hidden="true"><use href="#download" /></svg>Download for macOS
+          </a>
+          <p class="fine">
+            Free and open source under the MIT licence · <a href="https://github.com/Constipationpustule/daybreak"
+            >View the source on GitHub</a>
+          </p>
+        </div>
+      </section>
     </main>
 
     <footer>
       <div class="wrap">
         <div>
-          <a class="brand" href="#top"><img src="../icon.svg" alt="" width="26" height="26">Daybreak</a>
+          <a class="brand" href="#top"><img src="../icon.svg" alt="" width="28" height="28">Daybreak</a>
           <p>
             Daybreak is free and open source under the MIT licence. It is adapted from
             <a href="https://github.com/citrolabs/ego-lite">ego lite</a>: the web automation SDK and the guide for
