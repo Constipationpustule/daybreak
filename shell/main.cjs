@@ -116,6 +116,9 @@ app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|daybreak|Daybr
 // The daemon's debugging pipe would otherwise mark every page as driven by automation (navigator.webdriver), the
 // user's own browsing included, and many sites turn such a browser away.
 app.commandLine.appendSwitch("disable-blink-features", "AutomationControlled");
+// One idle page process is kept warm, so a new tab or a jump to another site starts at once instead of waiting for a
+// process to launch. Electron only keeps one when asked.
+app.commandLine.appendSwitch("enable-features", "SpareRendererForSitePerProcess");
 /** The languages a page reads (navigator.languages: the browser's locale, then the Mac's preferred ones), so the
  *  header every request carries says the same. */
 const acceptLanguages = () => [...new Set([app.getLocale(), ...app.getPreferredSystemLanguages()])].join(",");
