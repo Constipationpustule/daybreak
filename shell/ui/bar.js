@@ -12,7 +12,7 @@ let control;
 browser.on("state", ({ look, moved, still }) => {
   document.documentElement.classList.toggle("still", !!still);
   $("bar").dataset.moved = moved ? "1" : "";
-  if (!look || look.state === "done") {
+  if (!look) {
     control = null;
     $("bar").hidden = true;
     return;
@@ -24,11 +24,10 @@ browser.on("state", ({ look, moved, still }) => {
   $("bar").className = "bar " + look.state;
   $("name").textContent = look.name;
   $("name").title = look.name;
-  $("who").textContent = agent
-    ? t("agentInControl")
-    : look.state === "wait"
-    ? t("agentNeedsYouHere")
-    : t("youInControl");
+  // A new line each time, so who has control is said anew at every handoff.
+  const who = document.createElement("span");
+  who.textContent = agent ? t("agentInControl") : look.state === "wait" ? t("agentNeedsYouHere") : t("youInControl");
+  $("who").replaceChildren(who);
   $("toggle").textContent = agent ? t("takeOver") : t("returnToAgent");
   $("toggle").title = agent ? t("takeOverTip") : t("returnTip");
 });

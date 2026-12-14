@@ -110,6 +110,8 @@ const {
 const PRELOAD = path.join(__dirname, "preload.cjs");
 const SETTINGS_PRELOAD = path.join(__dirname, "settings-preload.cjs");
 const FRAME = 4, BAR = { w: 580, h: 76 };
+/** How long the control bar's own page takes to play it out, in ms, before its view is switched off. */
+const BAR_LEAVE = 160;
 // An agent's page sits inside an even edge, its corners following the window's own (rounder since macOS 26).
 const PAGE_RADIUS = process.platform === "darwin" && Number(os.release().split(".")[0]) >= 25 ? 12 : 6;
 
@@ -125,7 +127,7 @@ if (HIDDEN && app.dock) app.dock.hide();
 if (process.env.DAYBREAK_PROFILE) app.setPath("userData", process.env.DAYBREAK_PROFILE);
 keepErrors();
 
-let win, shell, bar, agentOverlay, bridge, quitting = false;
+let win, shell, bar, barUp = false, barLeaving, agentOverlay, bridge, quitting = false;
 let nextSpace = 1, current = HOME, panelOpen = false, panelData = { spaces: [], hint: "" }, panelTimer, order = [];
 /** `overlay`: our own page is drawn over the web page for a moment (address suggestions, the downloads list). */
 let overlay = false, raised = false, pushTimer;
@@ -540,7 +542,6 @@ function layout() {
   if (strip && (next.left !== strip.left || next.top !== strip.top || next.max !== strip.max)) push();
   strip = next;
   const { left } = strip;
-  const look = s?.look && s.look.state !== "done" ? s.look : null;
   shell.setBounds({ x: 0, y: 0, width: w, height: h });
   for (const t of tabs.values()) {
     // A page an agent is working on out of sight must still be a real, drawn page with a real size (a hidden view has
@@ -580,9 +581,16 @@ function layout() {
     }
     showPage(t, on || working || !!t.keep);
   }
-  const showBar = !panelOpen && !!look && !activeTab()?.full;
+  const showBar = !!barLook();
   if (showBar) bar.setBounds(barBounds(w, h));
-  bar.setVisible(showBar);
+  if (showBar !== barUp) {
+    barUp = showBar;
+    clearTimeout(barLeaving);
+    // A view that is switched off simply vanishes, so its page is told first and plays the bar out.
+    tellBar();
+    if (showBar) bar.setVisible(true);
+    else barLeaving = setTimeout(() => win.isDestroyed() || bar.setVisible(false), BAR_LEAVE);
+  }
   // Suggestions and lists hang below the toolbar, over the page: for that moment our own page is the top layer
   // (it is see-through there). Otherwise the page is on top, so it gets the mouse.
   if (overlay && !panelOpen) {
@@ -626,6 +634,16 @@ function showAgent(press = false) {
     barX: controls.x + controls.width / 2,
     barY: controls.y + controls.height / 2,
   }, press);
+}
+/** The task the control bar shows: the one of the Desk in front, unless the overview or a full-screen page covers it. */
+function barLook() {
+  const look = spaces.get(current)?.look;
+  return look && look.state !== "done" && !panelOpen && !activeTab()?.full ? look : null;
+}
+/** Tells the control bar's page what to show. */
+function tellBar() {
+  if (!bar || bar.webContents.isDestroyed()) return;
+  bar.webContents.send("state", { look: barLook(), moved: barPos.x !== 0.5 || barPos.up !== 0, still: prefs.still });
 }
 function barBounds(w, h) {
   const width = Math.min(w - strip.left, BAR.w);
@@ -772,9 +790,7 @@ function pushNow() {
     panel: panelOpen ? { cards: cards(), hint: panelData.hint || "" } : null,
     mac: process.platform === "darwin",
   });
-  if (bar && !bar.webContents.isDestroyed()) {
-    bar.webContents.send("state", { look: s.look, moved: barPos.x !== 0.5 || barPos.up !== 0, still: prefs.still });
-  }
+  tellBar();
 }
 /** Keep the page drawn under the overview until its preview is ready. A new renderer may not have
  *  submitted a frame yet, so retry briefly without extending the overview's opening deadline. */

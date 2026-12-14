@@ -1,4 +1,7 @@
 /* The control bar: dark glass over the page. A grip to move it, the task and who has it, then the two choices. */
+:root {
+  --expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
 html, body {
   margin: 0;
   height: 100%;
@@ -24,12 +27,23 @@ body {
   background: linear-gradient(120deg, rgb(42 43 47 / 95%), rgb(18 19 22 / 96%));
   color: #fff;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 6px 20px rgba(0, 0, 0, 0.24);
-  animation: up 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+  /* It comes up from below and goes back the same way, quicker than it came. */
+  transition: opacity 0.36s var(--expo), transform 0.36s var(--expo), display 0.36s allow-discrete;
   position: relative;
   overflow: hidden;
 }
 .bar[hidden] {
   display: none;
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transition-duration: 0.14s;
+  transition-timing-function: ease-in;
+}
+@starting-style {
+  .bar {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
 }
 #grip {
   flex: none;
@@ -61,6 +75,7 @@ body.moving, body.moving #grip {
   height: 20px;
   margin: 0 10px 0 2px;
   color: #fff;
+  transition: color 0.2s;
 }
 #icon svg {
   width: 100%;
@@ -112,6 +127,16 @@ body.moving, body.moving #grip {
 .wait .who, .user .who {
   color: #ffb340;
 }
+.who span {
+  display: block;
+  animation: say 0.24s var(--expo);
+}
+@keyframes say {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
 button {
   all: unset;
   cursor: pointer;
@@ -151,12 +176,6 @@ button {
 }
 button:focus-visible {
   box-shadow: 0 0 0 2px rgba(110, 164, 255, 0.75);
-}
-@keyframes up {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before {
