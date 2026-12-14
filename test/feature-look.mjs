@@ -388,8 +388,11 @@ await check("Settings open in a tab of their own, and only that tab can change t
   assert.equal(await ev(ui, `document.querySelector('#url').value`), "", "its own address is not shown");
   st = await until(() => session("/ui/settings.html"));
   assert.equal(await ev(st, `typeof window.settings.set`), "function");
+  // The page draws its sections once the main process has told it the settings.
+  const sections = () => ev(st, `[...document.querySelectorAll('section h2')].map(h=>h.textContent).join('|')`);
+  await until(sections);
   assert.equal(
-    await ev(st, `[...document.querySelectorAll('section h2')].map(h=>h.textContent).join('|')`),
+    await sections(),
     "General|Appearance|Downloads|Privacy and security|Profiles|Extensions|Agents|Keyboard shortcuts|About",
   );
   assert.equal(
