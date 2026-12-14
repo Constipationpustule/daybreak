@@ -25,7 +25,7 @@ import { app, paths } from "./paths.mjs";
 import { say } from "./i18n.mjs";
 
 /** The Electron the tests run on. */
-export const ELECTRON = "43.2.0";
+export const ELECTRON = "44.12.2";
 const HOME = homedir();
 const tilde = (p) => p.replace(HOME, "~");
 const APP = process.env.DAYBREAK_APP || "/Applications/Daybreak.app";

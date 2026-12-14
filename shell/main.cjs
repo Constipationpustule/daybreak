@@ -784,11 +784,10 @@ async function snap() {
   const stillSelected = () => s.active === t.id && !t.wc.isDestroyed();
   t.keep = true;
   try {
-    // A page that finished loading under the overview needs to draw a fresh frame.
-    if (panelOpen) {
-      rest(t);
-      showPage(t, true);
-    }
+    // A page that is not being drawn has no frame to capture: one that finished loading under the overview, or one
+    // in a window that has not been on screen yet.
+    rest(t);
+    if (panelOpen) showPage(t, true);
     for (const delay of [0, 80, 200]) {
       if (delay) await pause(delay);
       if (!stillSelected()) return;
