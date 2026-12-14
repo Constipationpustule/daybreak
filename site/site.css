@@ -337,6 +337,19 @@ h1 {
   width: min(1040px, 100% - 28px);
   margin-inline: auto;
 }
+/* The film of the window lies exactly over its picture, and comes in once it is playing. */
+.shot video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 1.2121% / 1.7778%;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.shot.playing video {
+  opacity: 1;
+}
 /* A picture of the browser sits on a wash of colour, with a little grain so that the colour has some tooth. */
 .tray {
   position: relative;
