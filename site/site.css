@@ -1,6 +1,6 @@
-/* Daybreak. The first screen is a painted sky at sunrise (before sunrise, in the dark theme) with the browser set in
-   it; below, the page is quiet paper, and each picture of the browser sits on a wash of the same dawn colours.
-   Blue is the agent, amber is you. */
+/* Daybreak. The first screen is a sky at sunrise over hazy hills (before sunrise, in the dark theme) with the browser
+   set in it; below, the page is quiet paper, and every picture of the browser sits on one wash of that sky's
+   colours. Blue is the agent, amber is you. */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f7f5f1, #090a12);
@@ -218,9 +218,9 @@ kbd {
 
 /* ---- the first screen: the sky at daybreak, the words in it, and the browser below them ---- */
 .hero {
-  --fg: light-dark(#101a3c, #fff);
-  --mut: light-dark(#2b3763, rgba(255, 255, 255, 0.84));
-  --faint: light-dark(#46527e, rgba(255, 255, 255, 0.68));
+  --fg: light-dark(#1b1e2c, #fff);
+  --mut: light-dark(#3a3f55, rgba(255, 255, 255, 0.84));
+  --faint: light-dark(#555a70, rgba(255, 255, 255, 0.68));
   /* How far the picture of the land reaches above the window: its first ridge is 230 of its 1600 units down, and
      should come out just above the window whatever the picture's size. */
   --land: max(100%, 900px);
@@ -228,7 +228,7 @@ kbd {
   margin: -68px 12px 0;
   overflow: clip;
   border-radius: clamp(22px, 3vw, 36px);
-  background: light-dark(#5b5db0, #0d0e2c);
+  background: light-dark(#846261, #16131f);
   color: var(--fg);
   text-align: center;
 }
@@ -237,7 +237,7 @@ kbd {
 .sky {
   margin-bottom: calc(-1 * var(--rise));
   padding: calc(68px + clamp(44px, 6.4vw, 92px)) 0 var(--rise);
-  background: #b3c9f8 url("sky-light.webp") center bottom / cover no-repeat;
+  background: #b8ceee url("sky-light.webp") center bottom / cover no-repeat;
 }
 .motto {
   width: fit-content;
@@ -350,7 +350,13 @@ h1 {
 .shot.playing video {
   opacity: 1;
 }
-/* A picture of the browser sits on a wash of colour, with a little grain so that the colour has some tooth. */
+/* A picture of the browser sits on a wash of the sky's colours, the same one everywhere, with a little grain so that
+   the colour has some tooth. */
+.tray, .crop {
+  --w1: light-dark(#cfdcf3, #232c4c);
+  --w2: light-dark(#ffd8bb, #6b4038);
+  --w3: light-dark(#f7e9dc, #211c2a);
+}
 .tray {
   position: relative;
   isolation: isolate;
@@ -371,11 +377,6 @@ h1 {
   mix-blend-mode: soft-light;
   opacity: 0.55;
   pointer-events: none;
-}
-.dusk {
-  --w1: light-dark(#c4cdff, #2a3190);
-  --w2: light-dark(#ffcdbb, #8a3a5c);
-  --w3: light-dark(#e8dcf6, #1d1845);
 }
 /* The window runs off the bottom of its tray where the rest of it would be empty. */
 .tray.cut {
@@ -650,16 +651,6 @@ h3 {
 .crop.right img {
   left: auto;
   right: var(--pad);
-}
-.morning {
-  --w1: light-dark(#bfe3f2, #12405a);
-  --w2: light-dark(#d5efd9, #1c4a3a);
-  --w3: light-dark(#e0f0ee, #0d2a33);
-}
-.noon {
-  --w1: light-dark(#ffe2a8, #6a4a10);
-  --w2: light-dark(#ffd0c0, #73302c);
-  --w3: light-dark(#fff0d6, #2e2210);
 }
 
 /* ---- the private Desk keeps its dark grey toolbar in either theme, and so does its section ---- */
@@ -939,8 +930,8 @@ pre i {
 
 /* ---- the last word, under the same sky ---- */
 .dawn {
-  --fg: light-dark(#101a3c, #fff);
-  --faint: light-dark(#35406c, rgba(255, 255, 255, 0.76));
+  --fg: light-dark(#1b1e2c, #fff);
+  --faint: light-dark(#4a4f66, rgba(255, 255, 255, 0.76));
   --land: 100%;
   position: relative;
   isolation: isolate;
@@ -948,7 +939,7 @@ pre i {
   overflow: hidden;
   padding: clamp(52px, 8vw, 104px) 24px clamp(150px, 21vw, 280px);
   border-radius: clamp(24px, 3vw, 36px);
-  background: #b3c9f8 url("sky-light.webp") center bottom / cover no-repeat;
+  background: #b8ceee url("sky-light.webp") center bottom / cover no-repeat;
   color: var(--fg);
   text-align: center;
 }
@@ -961,7 +952,7 @@ pre i {
 @media (prefers-color-scheme: dark) {
   .sky, .dawn {
     background-image: url("sky-dark.webp");
-    background-color: #101850;
+    background-color: #0a0e22;
   }
   .stage::before, .dawn::after {
     background-image: url("land-dark.webp");
