@@ -11,6 +11,8 @@
   --card: light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.05));
   --card-2: light-dark(#fff, rgba(255, 255, 255, 0.09));
   --line: light-dark(rgba(23, 23, 27, 0.1), rgba(255, 255, 255, 0.11));
+  --rule: light-dark(rgba(23, 23, 27, 0.15), rgba(255, 255, 255, 0.17));
+  --mark: light-dark(rgba(23, 23, 27, 0.42), rgba(255, 255, 255, 0.5));
   --blue: light-dark(#2f6fed, #7ea4ff);
   --amber: light-dark(#b96d00, #ffb340);
   --green: light-dark(#108a50, #3fcf8e);
@@ -21,6 +23,17 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", Roboto, "Helvetica Neue", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* How far round an outline has been drawn, and how far along a rule: all the way, unless scrolling is drawing it. */
+@property --drawn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 360deg;
+}
+@property --ruled {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
 }
 * {
   box-sizing: border-box;
@@ -239,6 +252,11 @@ kbd {
   padding: calc(68px + clamp(44px, 6.4vw, 92px)) 0 var(--rise);
   background: #b8ceee url("sky-light.webp") center bottom / cover no-repeat;
 }
+/* The words stand in front of the lines that the scene below them throws up into the sky. */
+.lead {
+  position: relative;
+  z-index: 1;
+}
 .motto {
   width: fit-content;
   height: 34px;
@@ -308,49 +326,54 @@ h1 {
   isolation: isolate;
   padding: clamp(36px, 5vw, 68px) 0 clamp(32px, 5vw, 68px);
 }
-.stage::before, .dawn::after {
+.stage::before, .dawn::before {
   content: "";
   position: absolute;
+  z-index: -1;
   inset: var(--land-top) 0 0;
   background: url("land-light.webp") center top / var(--w) auto no-repeat;
   pointer-events: none;
 }
-/* The sun is a layer of its own between the sky and the hills, so that it can rise as the page is scrolled. Its place
-   is given in the land picture's own measure: 1480 of 1600 units across and a little above the first ridge, or a
-   little below it in the dark theme, where day has not broken yet. */
-.sun {
-  --d: calc(var(--w) * 0.0725);
-  --height: 0.1275;
-  --glow: light-dark(#ffe4b0, #ffab68);
+/* Two drawings in line lie exactly over the picture of the land, in its own measure of 1600 units across. Behind the
+   hills, the sun on the path it climbs, with two more paths beyond it; over them, the first light along the top of
+   each ridge. A browser that can tie an animation to scrolling draws these lines as the page goes by. */
+.orbit, .rim {
+  --light: light-dark(#fff, #ffcfa8);
   position: absolute;
-  z-index: -1;
-  left: calc(50% + var(--w) * 0.425 - var(--d) / 2);
-  top: calc(var(--land-top) + var(--w) * var(--height) - var(--d) / 2);
-  width: var(--d);
-  aspect-ratio: 1;
+  left: calc(50% - var(--w) / 2);
+  top: var(--land-top);
+  width: var(--w);
+  overflow: visible;
+  stroke-width: 1.3;
+  stroke-dasharray: 1;
   pointer-events: none;
 }
-.sun::before, .sun::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
+.orbit {
+  --low: 0deg;
+  z-index: -2;
+  stroke: var(--light);
 }
-.sun::before {
-  left: 50%;
-  top: 50%;
-  width: calc(var(--d) * 13.5);
-  aspect-ratio: 3 / 2;
-  translate: -50% -50%;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--glow) 95%, transparent),
-    color-mix(in srgb, var(--glow) 42%, transparent) 30%,
-    transparent
-  );
+.rim {
+  z-index: -1;
 }
-.sun::after {
-  inset: 0;
-  background: light-dark(#fffaf0, #ffe9b8);
+.orbit .line {
+  stop-color: var(--light);
+}
+.orbit .lit {
+  stop-color: light-dark(#ffe4b0, #ffab68);
+}
+/* The sun stands a little above the first ridge, or a little below it in the dark theme, where day has not broken
+   yet. It moves by turning about the centre of its path. */
+.sun {
+  transform-box: view-box;
+  transform-origin: 800px 1000px;
+  transform: rotate(var(--low));
+}
+.disc {
+  fill: light-dark(#fffaf0, #ffe9b8);
+}
+.ring {
+  opacity: 0.7;
 }
 
 /* ---- pictures of the browser ---- */
@@ -424,9 +447,51 @@ h1 {
   margin-bottom: -10.4%;
 }
 
-/* ---- sections ---- */
+/* ---- sections, and the lines the page is set out on: two rails down the page, 16px outside the column, a rule
+   across the page between one section and the next, and a mark where they cross ---- */
+main {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+}
+main::before, main::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  width: 1px;
+  background: var(--rule);
+  transform-origin: 50% 0;
+}
+main::before {
+  left: calc(50% - min(600px, 50% - 24px) - 16px);
+}
+main::after {
+  right: calc(50% - min(600px, 50% - 24px) - 16px);
+}
 section {
+  position: relative;
   padding-block: clamp(56px, 7vw, 100px);
+}
+section + section::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(50% - 50vw) auto;
+  height: 1px;
+  background: var(--rule);
+  transform-origin: 0 50%;
+}
+section + section::after {
+  content: "";
+  position: absolute;
+  inset: -6px -22px auto;
+  height: 13px;
+  background:
+    linear-gradient(var(--mark) 0 0) left / 13px 1px,
+    linear-gradient(var(--mark) 0 0) left 6px top / 1px 13px,
+    linear-gradient(var(--mark) 0 0) right / 13px 1px,
+    linear-gradient(var(--mark) 0 0) right 6px top / 1px 13px;
+  background-repeat: no-repeat;
 }
 .head {
   display: grid;
@@ -469,6 +534,9 @@ h2 em {
   border-top: 1px solid var(--line);
   color: var(--mut);
   font-size: 15px;
+}
+.points li, .honest li {
+  border-image: linear-gradient(90deg, var(--rule) var(--ruled), transparent 0) 1;
 }
 h3 {
   font-size: 17px;
@@ -574,7 +642,6 @@ h3 {
   grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   overflow: hidden;
   border-radius: clamp(20px, 3vw, 32px);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 .walls > div {
   padding: clamp(24px, 4vw, 44px);
@@ -643,9 +710,24 @@ h3 {
   padding: 26px;
   border-radius: 26px;
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--mut);
   font-size: 15px;
+}
+/* A panel's outline is a line that runs once round it from the middle of its top edge. */
+.tile, .card, .walls {
+  position: relative;
+}
+:is(.tile, .card, .walls)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(var(--rule) var(--drawn), transparent 0);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
 }
 .tile h3 {
   min-height: 26px;
@@ -764,7 +846,6 @@ h3 {
   padding: clamp(24px, 3vw, 34px);
   border-radius: 26px;
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 .card h3 {
   display: flex;
@@ -974,6 +1055,7 @@ pre i {
   position: relative;
   isolation: isolate;
   container-type: inline-size;
+  view-timeline: --closing;
   overflow: hidden;
   padding: clamp(52px, 8vw, 104px) 24px clamp(150px, 21vw, 280px);
   border-radius: clamp(24px, 3vw, 36px);
@@ -982,24 +1064,20 @@ pre i {
   text-align: center;
 }
 /* Here the land is as wide as the band, and its first ridge stands a ninth of that width above the bottom edge. */
-.dawn::after {
+.dawn::before {
   bottom: auto;
-  z-index: -1;
   aspect-ratio: 1600 / 1310;
-}
-.dawn .sun {
-  z-index: -2;
 }
 @media (prefers-color-scheme: dark) {
   .sky, .dawn {
     background-image: url("sky-dark.webp");
     background-color: #0a0e22;
   }
-  .stage::before, .dawn::after {
+  .stage::before, .dawn::before {
     background-image: url("land-dark.webp");
   }
-  .sun {
-    --height: 0.204;
+  .orbit {
+    --low: 7deg;
   }
 }
 .dawn h2 {
@@ -1106,11 +1184,26 @@ footer nav a:hover, footer p a:hover, .fine a:hover {
   }
   /* The rest follows the scrolling, where the browser can tie an animation to it. */
   @supports (animation-timeline: view()) {
-    /* Scrolling the first screen is daybreak: the sun comes up, the words draw back, the window sits up straight. */
+    /* Scrolling the first screen is daybreak: the sun climbs its path while the paths and the light on the ridges
+       are drawn in, the words draw back, the window sits up straight. Some of each line is there from the start. */
+    .hero {
+      --undrawn: 0.66;
+    }
     .hero .sun {
       animation: sunrise linear both;
       animation-timeline: scroll(root);
       animation-range: 0 90vh;
+    }
+    .hero :is(.arc, .ring, .rim) {
+      animation: draw linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 60vh;
+    }
+    .hero .arc:nth-of-type(2) {
+      animation-range: 8vh 75vh;
+    }
+    .hero .arc:nth-of-type(3) {
+      animation-range: 16vh 90vh;
     }
     .lead {
       animation: recede linear both;
@@ -1138,7 +1231,26 @@ footer nav a:hover, footer p a:hover, .fine a:hover {
       animation: fill linear both;
       animation-timeline: scroll(root);
     }
-    /* Further down, each part comes up into place as it scrolls into view, one after another along a row. */
+    /* Further down the page's own lines are drawn as it goes by: the rails run down with the scrolling, their ends
+       a little above the foot of the window, a rule crosses the page as its section comes up, and the marks appear
+       where it meets the rails. */
+    main::before, main::after {
+      animation: run-down linear both;
+      animation-timeline: view();
+      animation-range: entry 160px exit 160px;
+    }
+    section + section::before {
+      animation: run-across linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 38%;
+    }
+    section + section::after {
+      animation: mark linear both;
+      animation-timeline: view();
+      animation-range: cover 30% cover 42%;
+    }
+    /* Each part comes up into place as it scrolls into view, one after another along a row, and then its rule or
+       its outline is drawn. */
     .head > *,
     .points li,
     .tile,
@@ -1154,14 +1266,32 @@ footer nav a:hover, footer p a:hover, .fine a:hover {
       animation-timeline: view();
       animation-range: entry 0% entry 60%;
     }
-    :is(.head > *, .points li, .tile, .card, .honest li):nth-child(2) {
+    :is(.head > *, .tile, .card):nth-child(2) {
       animation-range: entry 9% entry 69%;
     }
-    :is(.head > *, .points li, .tile, .card, .honest li):nth-child(3) {
+    :is(.head > *, .tile, .card):nth-child(3) {
       animation-range: entry 18% entry 78%;
     }
-    :is(.points li, .tile, .card, .honest li):nth-child(n+4) {
+    :is(.tile, .card):nth-child(n+4) {
       animation-range: entry 27% entry 87%;
+    }
+    .points li, .honest li {
+      animation-name: rise, rule;
+      animation-range: entry 0% entry 60%, entry 60% cover 34%;
+    }
+    :is(.points li, .honest li):nth-child(2) {
+      animation-range: entry 9% entry 69%, entry 80% cover 38%;
+    }
+    :is(.points li, .honest li):nth-child(3) {
+      animation-range: entry 18% entry 78%, entry 100% cover 42%;
+    }
+    :is(.points li, .honest li):nth-child(n+4) {
+      animation-range: entry 27% entry 87%, entry 100% cover 46%;
+    }
+    :is(.tile, .card, .walls)::after {
+      animation: outline linear both;
+      animation-timeline: view();
+      animation-range: entry 30% cover 42%;
     }
     /* The two sides of the line come in from their own sides. */
     .walls > div {
@@ -1188,11 +1318,16 @@ footer nav a:hover, footer p a:hover, .fine a:hover {
       animation-timeline: view();
       animation-range: entry 0% cover 45%;
     }
-    /* And at the end the sun comes up once more. */
+    /* And at the end the sun comes up once more, and its lines are drawn again. */
     .dawn .sun {
       animation: sunrise linear both;
-      animation-timeline: view();
+      animation-timeline: --closing;
       animation-range: entry 30% cover 75%;
+    }
+    .dawn :is(.arc, .ring, .rim) {
+      animation: draw linear both;
+      animation-timeline: --closing;
+      animation-range: entry 20% cover 60%;
     }
   }
 }
@@ -1224,7 +1359,38 @@ footer nav a:hover, footer p a:hover, .fine a:hover {
 }
 @keyframes sunrise {
   to {
-    translate: 0 calc(var(--w) * -0.11);
+    transform: rotate(calc(var(--low) - 10.5deg));
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: var(--undrawn, 1);
+  }
+}
+@keyframes run-down {
+  from {
+    scale: 1 0;
+  }
+}
+@keyframes run-across {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes mark {
+  from {
+    opacity: 0;
+    scale: 1 0;
+  }
+}
+@keyframes rule {
+  from {
+    --ruled: 0%;
+  }
+}
+@keyframes outline {
+  from {
+    --drawn: 0deg;
   }
 }
 @keyframes recede {
