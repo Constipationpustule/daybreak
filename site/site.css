@@ -221,10 +221,10 @@ kbd {
   --fg: light-dark(#1b1e2c, #fff);
   --mut: light-dark(#3a3f55, rgba(255, 255, 255, 0.84));
   --faint: light-dark(#555a70, rgba(255, 255, 255, 0.68));
-  /* How far the picture of the land reaches above the window: its first ridge is 230 of its 1600 units down, and
-     should come out just above the window whatever the picture's size. */
-  --land: max(100%, 900px);
-  --rise: calc(max(100vw - 24px, 900px) * 0.144 - 16px);
+  /* The picture of the land is as wide as the first screen and never narrower than 900px. Its first ridge is 230 of
+     its 1600 units down, and should come out just above the window whatever the picture's size. */
+  --w: max(100vw - 24px, 900px);
+  --rise: calc(var(--w) * 0.144 - 16px);
   margin: -68px 12px 0;
   overflow: clip;
   border-radius: clamp(22px, 3vw, 36px);
@@ -303,17 +303,54 @@ h1 {
   font-size: 13.5px;
 }
 .stage {
+  --land-top: calc(-1 * var(--rise));
   position: relative;
+  isolation: isolate;
   padding: clamp(36px, 5vw, 68px) 0 clamp(32px, 5vw, 68px);
 }
 .stage::before, .dawn::after {
   content: "";
   position: absolute;
-  inset: calc(-1 * var(--rise)) 0 0;
-  background: url("land-light.webp") center top / var(--land) auto no-repeat;
-  /* The sun's light is cut off where the picture ends, so it is faded out before then. */
-  mask: linear-gradient(transparent, #000 14%);
+  inset: var(--land-top) 0 0;
+  background: url("land-light.webp") center top / var(--w) auto no-repeat;
   pointer-events: none;
+}
+/* The sun is a layer of its own between the sky and the hills, so that it can rise as the page is scrolled. Its place
+   is given in the land picture's own measure: 1480 of 1600 units across and a little above the first ridge, or a
+   little below it in the dark theme, where day has not broken yet. */
+.sun {
+  --d: calc(var(--w) * 0.0725);
+  --height: 0.1275;
+  --glow: light-dark(#ffe4b0, #ffab68);
+  position: absolute;
+  z-index: -1;
+  left: calc(50% + var(--w) * 0.425 - var(--d) / 2);
+  top: calc(var(--land-top) + var(--w) * var(--height) - var(--d) / 2);
+  width: var(--d);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.sun::before, .sun::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+}
+.sun::before {
+  left: 50%;
+  top: 50%;
+  width: calc(var(--d) * 13.5);
+  aspect-ratio: 3 / 2;
+  translate: -50% -50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--glow) 95%, transparent),
+    color-mix(in srgb, var(--glow) 42%, transparent) 30%,
+    transparent
+  );
+}
+.sun::after {
+  inset: 0;
+  background: light-dark(#fffaf0, #ffe9b8);
 }
 
 /* ---- pictures of the browser ---- */
@@ -932,7 +969,8 @@ pre i {
 .dawn {
   --fg: light-dark(#1b1e2c, #fff);
   --faint: light-dark(#4a4f66, rgba(255, 255, 255, 0.76));
-  --land: 100%;
+  --w: 100cqw;
+  --land-top: calc(100% - 25.4cqw);
   position: relative;
   isolation: isolate;
   container-type: inline-size;
@@ -945,9 +983,12 @@ pre i {
 }
 /* Here the land is as wide as the band, and its first ridge stands a ninth of that width above the bottom edge. */
 .dawn::after {
-  inset: calc(100% - 25.4cqw) 0 auto;
+  bottom: auto;
   z-index: -1;
   aspect-ratio: 1600 / 1310;
+}
+.dawn .sun {
+  z-index: -2;
 }
 @media (prefers-color-scheme: dark) {
   .sky, .dawn {
@@ -956,6 +997,9 @@ pre i {
   }
   .stage::before, .dawn::after {
     background-image: url("land-dark.webp");
+  }
+  .sun {
+    --height: 0.204;
   }
 }
 .dawn h2 {
@@ -1055,17 +1099,100 @@ footer nav a:hover, footer p a:hover, .fine a:hover {
     animation: ascend 1.2s 0.18s var(--out) both;
   }
   .tile, .card {
-    transition: translate 0.4s var(--out);
+    transition: transform 0.4s var(--out);
   }
   .tile:hover, .ways .card:hover {
-    translate: 0 -3px;
+    transform: translateY(-3px);
   }
-  /* A window on its tray keeps moving up into place as its section scrolls into view. Nothing is hidden meanwhile. */
+  /* The rest follows the scrolling, where the browser can tie an animation to it. */
   @supports (animation-timeline: view()) {
+    /* Scrolling the first screen is daybreak: the sun comes up, the words draw back, the window sits up straight. */
+    .hero .sun {
+      animation: sunrise linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 90vh;
+    }
+    .lead {
+      animation: recede linear both;
+      animation-timeline: view();
+      animation-range: exit 10% exit 90%;
+    }
+    .stage {
+      perspective: 1800px;
+    }
+    .stage .shot {
+      transform-origin: 50% 0;
+      animation: ascend 1.2s 0.18s var(--out) both, straighten linear both;
+      animation-timeline: auto, scroll(root);
+      animation-range: normal, 0 60vh;
+    }
+    /* A line along the foot of the bar fills as the page goes by. */
+    .top::after {
+      content: "";
+      position: absolute;
+      inset: auto 28px 0;
+      height: 2px;
+      border-radius: 1px;
+      background: var(--dawn);
+      transform-origin: 0 50%;
+      animation: fill linear both;
+      animation-timeline: scroll(root);
+    }
+    /* Further down, each part comes up into place as it scrolls into view, one after another along a row. */
+    .head > *,
+    .points li,
+    .tile,
+    .card,
+    .honest li,
+    .keys li,
+    .say,
+    .split > pre,
+    .commands,
+    .split > .notes,
+    .private {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+    :is(.head > *, .points li, .tile, .card, .honest li):nth-child(2) {
+      animation-range: entry 9% entry 69%;
+    }
+    :is(.head > *, .points li, .tile, .card, .honest li):nth-child(3) {
+      animation-range: entry 18% entry 78%;
+    }
+    :is(.points li, .tile, .card, .honest li):nth-child(n+4) {
+      animation-range: entry 27% entry 87%;
+    }
+    /* The two sides of the line come in from their own sides. */
+    .walls > div {
+      animation: from-left linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+    .walls > .shut {
+      animation-name: from-right;
+    }
+    /* A tray opens out, the window on it moves up into place, and a close look draws up to its corner. */
+    .tray {
+      animation: open linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
     .tray .shot {
       animation: lift linear both;
       animation-timeline: view();
       animation-range: entry 0% cover 34%;
+    }
+    .crop img {
+      animation: draw-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 45%;
+    }
+    /* And at the end the sun comes up once more. */
+    .dawn .sun {
+      animation: sunrise linear both;
+      animation-timeline: view();
+      animation-range: entry 30% cover 75%;
     }
   }
 }
@@ -1093,5 +1220,54 @@ footer nav a:hover, footer p a:hover, .fine a:hover {
   from {
     translate: 0 44px;
     scale: 0.975;
+  }
+}
+@keyframes sunrise {
+  to {
+    translate: 0 calc(var(--w) * -0.11);
+  }
+}
+@keyframes recede {
+  to {
+    opacity: 0.2;
+    translate: 0 -28px;
+  }
+}
+@keyframes straighten {
+  from {
+    transform: rotateX(8deg) scale(0.97);
+  }
+}
+@keyframes fill {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 40px;
+  }
+}
+@keyframes from-left {
+  from {
+    opacity: 0;
+    translate: -40px 0;
+  }
+}
+@keyframes from-right {
+  from {
+    opacity: 0;
+    translate: 40px 0;
+  }
+}
+@keyframes open {
+  from {
+    scale: 0.95;
+  }
+}
+@keyframes draw-up {
+  from {
+    translate: 0 9%;
   }
 }
