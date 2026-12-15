@@ -223,7 +223,7 @@ body.mac #strip, body.mac #top {
   opacity: 0.6;
   animation: spin 0.7s linear infinite;
 }
-:is(.tab, #tabResults) .x {
+.tab .x, #tabResults .x {
   flex: none;
   width: 22px;
   height: 22px;
@@ -236,11 +236,11 @@ body.mac #strip, body.mac #top {
 .tab:hover .x, .tab.on .x, .tab:focus-within .x, #tabResults .on .x {
   opacity: 0.55;
 }
-:is(.tab, #tabResults) .x:hover {
+.tab .x:hover, #tabResults .x:hover {
   opacity: 1;
   background: var(--fill-2);
 }
-:is(.tab, #tabResults) .x svg {
+.tab .x svg, #tabResults .x svg {
   width: 9px;
   height: 9px;
   stroke-width: 2;

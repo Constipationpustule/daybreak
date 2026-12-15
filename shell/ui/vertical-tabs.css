@@ -304,13 +304,13 @@ body.vertical #strip {
 .vertical .tab.on .title, .vertical:not(.collapsed) #tabResults .here .st {
   font-weight: 550;
 }
-.vertical :is(.tab, #tabResults) .dot {
+.vertical .tab .dot, .vertical #tabResults .dot {
   border-radius: 5px;
   font: 600 10px/1 system-ui, sans-serif;
   background: light-dark(hsl(var(--h) 38% 90%), hsl(var(--h) 22% 33%));
   color: light-dark(hsl(var(--h) 53% 31%), hsl(var(--h) 55% 86%));
 }
-.vertical :is(.tab, #tabResults) .dot.plain {
+.vertical .tab .dot.plain, .vertical #tabResults .dot.plain {
   background: none;
   color: var(--rail-ink);
 }
@@ -333,7 +333,7 @@ body.vertical #strip {
   background: var(--rail-accent);
   pointer-events: none;
 }
-.vertical :is(.tab, #tabResults) .x {
+.vertical .tab .x, .vertical #tabResults .x {
   color: var(--rail-muted);
   border-radius: 6px;
 }
@@ -343,7 +343,7 @@ body.vertical #strip {
 .vertical .tab:hover .x {
   opacity: 1;
 }
-.vertical :is(.tab, #tabResults) .x:hover {
+.vertical .tab .x:hover, .vertical #tabResults .x:hover {
   background: var(--rail-rule);
 }
 .vertical #newTab {

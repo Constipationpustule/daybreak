@@ -211,6 +211,22 @@ await ev(ui, `browser.send('newTab')`);
 await sleep(500);
 await go(base + "/gamma-page");
 await check("three tabs open in order", async () => assert.equal(await tabs(), "alpha-page|beta-page|gamma-page"));
+await check("the tab in front shows its close button, and the others keep theirs out of sight", async () => {
+  // Where each button rests, not how far its fade has got: a window that is not drawn does not advance a transition.
+  const shown = await ev(
+    ui,
+    `(() => {
+    const root = document.documentElement;
+    root.classList.add("still");
+    const seen = [...document.querySelectorAll(".tab")].map((tab) =>
+      [tab.classList.contains("on"), getComputedStyle(tab.querySelector(".x")).opacity > 0]);
+    root.classList.remove("still");
+    return seen;
+  })()`,
+  );
+  assert.equal(shown.length, 3);
+  assert.ok(shown.every(([front, visible]) => front === visible), JSON.stringify(shown));
+});
 await check("a tab can be moved along the strip", async () => {
   await ev(ui, `browser.send('moveTab',{id:state.tabs[2].id,index:0})`);
   await sleep(300);
@@ -464,6 +480,17 @@ await check("vertical tabs reorder, resize and collapse without replacing the pa
       [[108, 0], [56, 46], [56, 81], [12, 168]],
     );
     assert.equal(await ev(ui, "document.querySelector('.tab.on .title').offsetWidth"), 0);
+    assert.equal(
+      await ev(
+        ui,
+        `[...document.querySelectorAll(".tab")].filter((tab) => {
+      const box = tab.getBoundingClientRect(), icon = tab.querySelector(".fav").getBoundingClientRect();
+      return tab.querySelector(".x").offsetWidth || Math.abs(icon.left - box.left - (box.right - icon.right)) > 0.5;
+    }).length`,
+      ),
+      0,
+      "a folded tab is its icon alone, in the middle",
+    );
     const controls = () =>
       ev(
         ui,
