@@ -120,6 +120,9 @@ app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|daybreak|Daybr
 // The daemon's debugging pipe would otherwise mark every page as driven by automation (navigator.webdriver), the
 // user's own browsing included, and many sites turn such a browser away.
 app.commandLine.appendSwitch("disable-blink-features", "AutomationControlled");
+// One idle page process is kept warm, so a new tab or a jump to another site starts at once instead of waiting for a
+// process to launch. Electron only keeps one when asked.
+app.commandLine.appendSwitch("enable-features", "SpareRendererForSitePerProcess");
 /** The languages a page reads (navigator.languages: the browser's locale, then the Mac's preferred ones), so the
  *  header every request carries says the same. */
 const acceptLanguages = () => [...new Set([app.getLocale(), ...app.getPreferredSystemLanguages()])].join(",");
@@ -826,11 +829,10 @@ async function snap() {
   const stillSelected = () => s.active === t.id && !t.wc.isDestroyed();
   t.keep = true;
   try {
-    // A page that finished loading under the overview needs to draw a fresh frame.
-    if (panelOpen) {
-      rest(t);
-      showPage(t, true);
-    }
+    // A page that is not being drawn has no frame to capture: one that finished loading under the overview, or one
+    // in a window that has not been on screen yet.
+    rest(t);
+    if (panelOpen) showPage(t, true);
     for (const delay of [0, 80, 200]) {
       if (delay) await pause(delay);
       if (!stillSelected()) return;
