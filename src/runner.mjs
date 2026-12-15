@@ -141,7 +141,10 @@ const hostApi = globalThis.daybreakHost = {
     const target = m.method === "Target.activateTarget" ? m.params.targetId : undefined;
     if (target) {
       return void call("activateTab", current, target).then((r) =>
-        reply(r?.error ? { error: { message: r.error } } : { result: {} })
+        // A Desk that changed hands while the question was on its way is said as it is for any other command.
+        r?.error_code?.startsWith("DAYBREAK_TASK_SPACE_")
+          ? hostApi.onSendCDPMessageError?.(r.error, r.error_code)
+          : reply(r?.error ? { error: { message: r.error } } : { result: {} })
       );
     }
     // Pages are never raised, and upstream's "stop hiding console traffic" is already true in a stock browser.

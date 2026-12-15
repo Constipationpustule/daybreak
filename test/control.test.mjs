@@ -190,6 +190,19 @@ test("a takeover stops the agent at once, and only the user can give control bac
   await user("toggle", "/own");
   assert.equal(await json(`${out} const t=await taskSpace('own'); out(await t.page('p1').title())`), "/own");
 });
+test("a script that was switching tabs when the user took over is told so, not that its tab is gone", async () => {
+  await json(
+    `${out} const t=await taskSpace('swap'); await t.page('p1').goto('${base}/swap-a'); await (await t.newPage()).goto('${base}/swap-b'); out(1)`,
+  );
+  const running = agent(
+    `const t=await taskSpace('swap'); const [a,b]=await t.pages(); for(let i=0;i<4000;i++) await (i%2?a:b).evaluate(()=>1); console.log('finished')`,
+  );
+  await sleep(800);
+  await user("toggle", "/swap-a");
+  const r = await running;
+  assert.notEqual(r.exit, 0);
+  assert.match(r.text, /Control of this task space is with the user/);
+});
 test("nothing the user does while in control reaches a running script", async () => {
   await json(`${out} const t=await taskSpace('quiet'); await t.page('p1').goto('${base}/quiet'); out(1)`);
   const s = [...state.spaces.values()].find((s) => s.name === "quiet");

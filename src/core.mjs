@@ -392,11 +392,15 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       s.active = targetId;
       return { targetId, url };
     },
-    async activateTab(_spaceId, targetId) {
+    async activateTab(spaceId, targetId) {
       // Remembered, not shown: switching the visible tab would pull the page from under a user who is watching.
       if (!spaceOf(targetId)) await sync();
       const s = spaceOf(targetId);
-      if (!s || guard(s)) return err("No target with given id found", "DAYBREAK_OPERATION_FAILED");
+      // A tab of the script's own Desk says why it may not be touched, as any other command there does (the user may
+      // have taken over a moment ago); a tab anywhere else is not there at all.
+      const no = s && guard(s);
+      if (no && s.id === spaceId) return no;
+      if (!s || no) return err("No target with given id found", "DAYBREAK_OPERATION_FAILED");
       s.active = targetId;
       return true;
     },
