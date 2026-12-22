@@ -989,6 +989,14 @@ await check(
     await open();
     assert.deepEqual(await until(async () => (await listed()).length && listed()), ["Page Marker 3"]);
     await until(() => ev(ui, `document.querySelector("#extList .dot")?.textContent === "P"`)); // it brought no picture
+    const [glass, panel] = await ev(
+      ui,
+      `(() => {
+      const { x, y, width } = document.querySelector("#extPanel").getBoundingClientRect(), at = JSON.parse(glassAt);
+      return [[at.x, at.y, at.width], [x, y, width].map(Math.round)];
+    })()`,
+    );
+    assert.deepEqual(glass, panel, "the glass lies under the list");
     await shot(ui, "f13-extensions.png");
     await ev(ui, `document.querySelector("#extList .sug").click()`);
     await until(() => ev(ui, `!state.over`));

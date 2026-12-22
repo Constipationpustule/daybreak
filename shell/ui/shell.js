@@ -1544,11 +1544,14 @@ async function renderExtensions() {
     return row;
   }));
 }
+extPanel.addEventListener("beforetoggle", (e) => {
+  if (e.newState !== "open") return;
+  const { x, width } = extAnchor();
+  extPanel.style.right = `${innerWidth - x - width}px`;
+});
 extPanel.addEventListener("toggle", () => {
   overlaySync();
   if (!extPanel.matches(":popover-open")) return;
-  const { x, width } = extAnchor();
-  extPanel.style.right = `${innerWidth - x - width}px`;
   const { partition } = state.extensions;
   if (!watched.has(partition)) {
     watched.add(partition);
