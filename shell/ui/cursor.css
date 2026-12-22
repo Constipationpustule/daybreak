@@ -6,19 +6,37 @@ html, body {
   pointer-events: none;
   user-select: none;
 }
+/* The light comes up as an agent takes over, and goes down once it is done. */
 body {
-  animation: reveal 0.38s ease-out;
+  transition: opacity 0.38s ease-out, display 0.38s allow-discrete;
 }
-@keyframes reveal {
-  from {
+body[hidden] {
+  display: none;
+  opacity: 0;
+}
+@starting-style {
+  body {
     opacity: 0;
   }
 }
-/* Leave the control bar legible even at the brightest part of the wave. */
+/* The light lies over the control bar too: there it is weaker, so the bar's words stay clear. */
 #wash {
   position: absolute;
   inset: 0;
-  mask-image: radial-gradient(ellipse 350px 88px at var(--bar-x) var(--bar-y), #0001 55%, black);
+  mask-image: radial-gradient(ellipse 330px 60px at var(--bar-x) var(--bar-y), #0005 60%, black);
+}
+/* One soft band of light goes up the page as an agent takes over. */
+#sweep {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(
+    to top,
+    transparent 20%,
+    rgb(96 146 255 / 26%) 46%,
+    rgb(214 228 255 / 30%) 52%,
+    transparent 62%
+  );
 }
 /* The arrow tip sits at the origin. Its label can switch sides at the edges of the window. */
 #me {
@@ -93,8 +111,10 @@ body {
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
+    transition: none !important;
   }
 }
 html.still * {
   animation: none !important;
+  transition: none !important;
 }

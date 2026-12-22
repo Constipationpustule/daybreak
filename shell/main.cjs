@@ -14,6 +14,8 @@ const {
   shell: desktop,
 } = require("electron");
 const { createAgentOverlay } = require("./lib/agent-overlay.cjs");
+const { createDeskMenu } = require("./lib/desk-menu.cjs");
+const { createGlass } = require("./lib/glass.cjs");
 const { tabLayout, validTabWidth, fitPage } = require("./lib/tab-layout.cjs");
 const I18N = require("./ui/strings.js");
 const os = require("node:os");
@@ -48,6 +50,7 @@ const {
   profiles,
   PRIVATE,
   isPrivate,
+  isOwn,
   forgetPrivate,
   profileOf,
   findProfile,
@@ -61,8 +64,10 @@ const {
   systemMedia,
   openMediaAccess,
   answer,
-  dismiss,
+  leavePage,
   question,
+  siteAccess,
+  setAccess,
   downloads,
   downloadItems,
   addProfile,
@@ -131,7 +136,11 @@ if (HIDDEN && app.dock) app.dock.hide();
 if (process.env.DAYBREAK_PROFILE) app.setPath("userData", process.env.DAYBREAK_PROFILE);
 keepErrors();
 
-let win, shell, bar, barUp = false, barLeaving, agentOverlay, bridge, quitting = false;
+let win, shell, bar, desks, barUp = false, barLeaving, agentOverlay, bridge, quitting = false;
+/** The glass under our own page's lists and under the control bar, the menu of Desks, and where in its view the bar is. */
+let shellGlass, barGlass, deskMenu, pill = null;
+/** Each time an agent takes over the Desk in front is a turn of its own. */
+let turns = 0;
 let nextSpace = 1, current = HOME, panelOpen = false, panelData = { spaces: [], hint: "" }, panelTimer, order = [];
 /** `overlay`: our own page is drawn over the web page for a moment (address suggestions, the downloads list). */
 let overlay = false, raised = false, pushTimer;
@@ -154,7 +163,8 @@ ui.sessionMade = (p, ses) => {
   ses.on("preconnect", (_, url) => warm(ses, url)); // a page's own hint of where it will fetch from is left to us
   extensionsReady.set(p.id, attach(p, ses, extensionBrowser(p.id)));
 };
-ui.notice = (text) => shell && !shell.webContents.isDestroyed() && shell.webContents.send("notice", text);
+ui.notice = (text, action) =>
+  shell && !shell.webContents.isDestroyed() && shell.webContents.send("notice", { text, action });
 const saveUi = () => writeJson("ui.json", { barPos, ...prefs });
 
 // ---- talking to the daemon -----------------------------------------------------
@@ -301,6 +311,7 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
   };
   wc.on("page-title-updated", touch);
   wc.on("did-navigate", () => {
+    leavePage(t);
     let a, b;
     try {
       a = new URL(t.url).origin;
@@ -419,6 +430,7 @@ function dropTab(id) {
   const t = tabs.get(id);
   if (!t) return;
   tabs.delete(id);
+  leavePage(t);
   const s = spaces.get(t.space);
   if (s) {
     const i = s.tabIds.indexOf(id);
@@ -467,9 +479,28 @@ function moveTab(t, key) {
     }
   }
 }
+/** A tab of the user's own can go to another of their Desks with the same logins; never to an agent's. */
+function moveToDesk(t) {
+  const from = spaces.get(t.space);
+  const to = [...spaces.values()].filter((s) => s !== from && s.profile === from.profile && isOwn(s));
+  if (!isOwn(from) || t.settings || isPrivate(from.profile) || !to.length) return [];
+  return [{
+    label: T("mMoveToDesk"),
+    submenu: to.map((s) => ({
+      label: s.look?.name || s.name,
+      click: () => {
+        moveTab(t, s.key);
+        s.active = t.id;
+        layout();
+        push();
+        changed();
+      },
+    })),
+  }];
+}
 /** A Desk has closed. When it was the last private one, everything private Desks did is forgotten. */
 function gone(s) {
-  shotsSent.delete(s.key);
+  for (const sent of Object.values(shotsSent)) sent.delete(s.key);
   order = order.filter((key) => key !== s.key);
   if (!isPrivate(s.profile) || [...spaces.values()].some((x) => isPrivate(x.profile))) return;
   for (let i = closed.length - 1; i >= 0; i--) if (isPrivate(closed[i].profile)) closed.splice(i, 1);
@@ -537,10 +568,16 @@ function barBookmarks(s) {
   if (!prefs.verticalTabs || !prefs.bookmarkBar || !s || s.muted || s.look || isPrivate(s.profile)) return [];
   return bookmarksFor(s.profile);
 }
-const trafficLightPosition = () => ({ x: 14, y: prefs.verticalTabs ? 17 : 13 });
+const trafficLightPosition = () => ({ x: 14, y: prefs.verticalTabs ? 19 : 13 });
+/** With the tabs at the side the window is glass around the page, as macOS draws it: the desktop shows through. */
+function dressWindow() {
+  if (process.platform !== "darwin") return;
+  win.setWindowButtonPosition(trafficLightPosition());
+  win.setVibrancy(prefs.verticalTabs ? "sidebar" : null);
+}
 function setVerticalTabs(on) {
   prefs.verticalTabs = on;
-  if (process.platform === "darwin") win.setWindowButtonPosition(trafficLightPosition());
+  dressWindow();
   layout();
   menu();
 }
@@ -568,7 +605,7 @@ function layout() {
   const next = tabLayout(prefs, w, barBookmarks(s).length > 0);
   if (strip && (next.left !== strip.left || next.top !== strip.top || next.max !== strip.max)) push();
   strip = next;
-  const { left } = strip;
+  const { left, gutter } = strip;
   shell.setBounds({ x: 0, y: 0, width: w, height: h });
   for (const t of tabs.values()) {
     // A page an agent is working on out of sight must still be a real, drawn page with a real size (a hidden view has
@@ -590,10 +627,10 @@ function layout() {
       full ? { x: 0, y: 0, width: w, height: h } : {
         x: left + e,
         y: top + e,
-        width: Math.max(1, w - left - 2 * e),
-        height: Math.max(1, h - top - 2 * e),
+        width: Math.max(1, w - left - gutter - 2 * e),
+        height: Math.max(1, h - top - gutter - 2 * e),
       },
-      e && !full ? PAGE_RADIUS : 0,
+      full ? 0 : e ? agentRadius() : gutter && PAGE_RADIUS,
     );
     const layer = on ? "over" : "under";
     if (t.layer !== layer) {
@@ -603,15 +640,17 @@ function layout() {
         t.usedAt = Date.now();
         tabShown(t.wc);
         win.contentView.addChildView(t.view);
-        win.contentView.addChildView(bar);
+        barGlass.raise();
+        deskMenu.raise();
       } else win.contentView.addChildView(t.view, 0);
     }
     showPage(t, on || working || !!t.keep);
   }
   const showBar = !!barLook();
-  if (showBar) bar.setBounds(barBounds(w, h));
-  if (showBar !== barUp) {
-    barUp = showBar;
+  const changedBar = showBar !== barUp;
+  barUp = showBar;
+  placeBar(w, h);
+  if (changedBar) {
     clearTimeout(barLeaving);
     // A view that is switched off simply vanishes, so its page is told first and plays the bar out.
     tellBar();
@@ -620,10 +659,11 @@ function layout() {
   }
   // Suggestions and lists hang below the toolbar, over the page: for that moment our own page is the top layer
   // (it is see-through there). Otherwise the page is on top, so it gets the mouse.
+  if (!overlay) shellGlass.set(null);
   if (overlay && !panelOpen) {
     if (!raised) {
       raised = true;
-      win.contentView.addChildView(shell);
+      shellGlass.raise();
     }
   } else if (raised) {
     raised = false;
@@ -633,9 +673,12 @@ function layout() {
   showAgent();
 }
 
+/** An agent's page lies four pixels inside its frame. A card's frame has the corners a page of the user's own has. */
+const agentRadius = () => strip.gutter ? PAGE_RADIUS - FRAME : PAGE_RADIUS;
 // The SDK reports points in page pixels. Keep the tip on its target when the window or zoom changes.
 function showAgent(press = false) {
   const s = spaces.get(current), t = activeTab();
+  if (s) s.turn = s.look?.state === "agent" ? s.turn ?? ++turns : null;
   if (
     panelOpen || overlay || s?.look?.state !== "agent" || !t || t.full ||
     t.wc.isDestroyed()
@@ -655,9 +698,11 @@ function showAgent(press = false) {
   agentOverlay({
     tabId: t.id,
     left: strip.left,
+    gutter: strip.gutter,
     point,
     label: s.cursorLabel || T("browsing"),
     still: prefs.still,
+    turn: s.turn,
     barX: controls.x + controls.width / 2,
     barY: controls.y + controls.height / 2,
   }, press);
@@ -672,11 +717,21 @@ function tellBar() {
   if (!bar || bar.webContents.isDestroyed()) return;
   bar.webContents.send("state", { look: barLook(), moved: barPos.x !== 0.5 || barPos.up !== 0, still: prefs.still });
 }
+function placeBar(w, h) {
+  if (!barUp) return barGlass.set(null);
+  const at = barBounds(w, h);
+  bar.setBounds(at);
+  barGlass.set(pill && { ...pill, x: at.x + pill.x, y: at.y + pill.y });
+}
+/** How far the control bar can go sideways, and how low. */
+const barRoom = (w, h) => ({
+  free: Math.max(0, w - strip.left - strip.gutter - BAR.w),
+  low: h - strip.gutter - BAR.h - 2 - FRAME,
+});
 function barBounds(w, h) {
-  const width = Math.min(w - strip.left, BAR.w);
-  const free = w - strip.left - width,
-    low = h - BAR.h - 2 - FRAME,
-    high = Math.min(low, strip.top + 6);
+  const width = Math.min(w - strip.left - strip.gutter, BAR.w);
+  const { free, low } = barRoom(w, h);
+  const high = Math.min(low, strip.top + 6);
   return {
     x: strip.left + Math.round(free * Math.min(1, Math.max(0, barPos.x))),
     y: Math.round(Math.max(high, low - Math.max(0, barPos.up))),
@@ -705,11 +760,11 @@ const profileInfo = (id) => {
   const p = profileOf(id);
   return { id: p.id, name: p.name, color: p.color, private: !!p.private };
 };
-/** The pictures the interface already has, so each is sent to it once. */
-const shotsSent = new Map();
-function shotFor(key, shot) {
-  if (shotsSent.get(key) === shot) return undefined;
-  shotsSent.set(key, shot);
+/** The pictures the overview and the Desk menu already have, so each is sent to them once. */
+const shotsSent = { overview: new Map(), menu: new Map() };
+function shotFor(sent, key, shot) {
+  if (sent.get(key) === shot) return undefined;
+  sent.set(key, shot);
   return shot;
 }
 /** A preview can arrive after a tab switch. Never display it under another tab's title. */
@@ -720,7 +775,7 @@ function preview(s, tab, remote) {
   const live = matches(remote) ? remote.thumb : null;
   return s.look?.state === "agent" ? live || local : local || live;
 }
-function cards() {
+function cards(sent) {
   const core = new Map((panelData.spaces || []).map((x) => [x.id, x]));
   const all = [...spaces.values()];
   const at = (s) => (order.indexOf(s.key) + 1) || 1e6 + s.key;
@@ -753,7 +808,7 @@ function cards() {
       ...card,
       name: s.look?.name || s.name,
       status: c?.status || "",
-      shot: shotFor(s.key, preview(s, t, c)),
+      shot: shotFor(sent, s.key, preview(s, t, c)),
       url: t ? shownUrl(t.url) : "",
       fav: t?.fav || "",
       tabs: s.tabIds.map((id) => tabInfo(tabs.get(id))),
@@ -762,11 +817,12 @@ function cards() {
   });
 }
 const counts = () => {
-  const c = { agent: 0, wait: 0, done: 0 };
+  const c = { agent: 0, wait: 0, done: 0, away: 0 }; // away: waiting for the user out of their sight
   for (const s of spaces.values()) {
     const k = s.look?.state;
     if (k === "done" && s.look.by !== "agent") continue;
     if (k in c) c[k]++;
+    if (k === "wait" && s.key !== current) c.away++;
   }
   return c;
 };
@@ -801,23 +857,32 @@ function pushNow() {
     profiles: profiles.map((p) => ({ ...p, isDefault: p.id === "Default", spaces: usedBy(p.id) })),
     private: profileInfo(PRIVATE.id),
     palette: PALETTE,
-    radius: PAGE_RADIUS,
+    radius: agentRadius(),
     still: prefs.still,
     store: s.look || s.muted || isPrivate(s.profile) ? null : storeOffer(t?.url),
     canStar: !!markKey(t),
     starred: !!markKey(t) && bookmarks.has(markKey(t)),
     engine: prefs.engine,
     ask: question(),
+    access: siteAccess(t),
     over: overlay && raised && !!win && win.contentView.children.at(-1) === shell,
     downloads: downloads.map(({ id, name, got, total, state }) => ({ id, name, got, total, state })),
     extensions: !isPrivate(s.profile) && enabledExtensionCount()
       // Settings is no tab of theirs: with it in front, an extension acts on the tab it last saw (-1).
       ? { partition: partitionOf(s.profile), names: runningNames(), tab: t && !t.settings ? t.id : -1 }
       : null,
-    panel: panelOpen ? { cards: cards(), hint: panelData.hint || "" } : null,
+    panel: panelOpen ? { cards: cards(shotsSent.overview), hint: panelData.hint || "" } : null,
     mac: process.platform === "darwin",
   });
   tellBar();
+  if (deskMenu.isOpen()) deskMenu.update();
+}
+/** Has the daemon send fresh previews and status lines for as long as the Desks are on show. */
+function watchDesks() {
+  clearInterval(panelTimer);
+  if (!panelOpen && !deskMenu.isOpen()) return;
+  host({ type: "panel" });
+  panelTimer = setInterval(() => host({ type: "panel" }), 2500);
 }
 /** Keep the page drawn under the overview until its preview is ready. A new renderer may not have
  *  submitted a frame yet, so retry briefly without extending the overview's opening deadline. */
@@ -874,6 +939,7 @@ async function setPanel(on, instant) {
 
 /** `instant` when our own page has already played its way out (a card growing into the page). */
 async function changePanel(on, instant) {
+  deskMenu.close();
   if (on) {
     // Give the overview a picture to animate, without holding it up for a slow page.
     await Promise.race([snap(), pause(180)]);
@@ -884,13 +950,8 @@ async function changePanel(on, instant) {
   panelOpen = on;
   overlay = false;
   if (on) agentOverlay?.(null);
-  clearInterval(panelTimer);
-  dismiss();
-  if (on) {
-    host({ type: "panel" });
-    panelTimer = setInterval(() => host({ type: "panel" }), 2500);
-    shell.webContents.focus();
-  }
+  watchDesks();
+  if (on) shell.webContents.focus();
   // The page stays in front until our own page has drawn the overview (it says so), so there is never an empty frame between them.
   if (on && !HIDDEN) {
     panelPending = true;
@@ -1084,10 +1145,7 @@ const act = {
     const t = tabs.get(id);
     if (!t || t.space !== current) return;
     const was = activeTab();
-    if (was && was !== t) {
-      was.wc.stopFindInPage("clearSelection");
-      dismiss();
-    }
+    if (was && was !== t) was.wc.stopFindInPage("clearSelection");
     spaces.get(current).active = id;
     layout();
     push();
@@ -1169,6 +1227,8 @@ const act = {
       tabPositionItem(),
       { label: T("mReload"), click: () => t.wc.reload() },
       { label: T("mDuplicate"), enabled: /^https?:/.test(t.url), click: () => act.duplicateTab(id) },
+      { label: T("mCopyAddress"), enabled: /^https?:/.test(t.url), click: () => act.copyAddress(id) },
+      ...moveToDesk(t),
       {
         label: t.wc.isAudioMuted() ? T("mUnmuteSite") : T("mMuteSite"),
         click: () => t.wc.setAudioMuted(!t.wc.isAudioMuted()),
@@ -1186,6 +1246,10 @@ const act = {
       { label: T("mCloseOthers"), enabled: s.tabIds.length > 1, click: () => act.closeOthers(id) },
       { label: T("mReopen"), enabled: closed.length > 0, click: () => act.reopenTab() },
     ]).popup({ window: win });
+  },
+  copyAddress(id) {
+    const t = tabs.get(id ?? activeTab()?.id);
+    if (/^https?:/.test(t?.url || "")) clipboard.writeText(t.url);
   },
   muteTab(id) {
     const t = tabs.get(id);
@@ -1245,8 +1309,10 @@ const act = {
     const next = toUrl(found.complete || text, profile);
     if (found.complete || next.startsWith(ENGINES[prefs.engine])) expect(sessionOf(profile), profile, next);
   },
-  overlay(on) {
-    on = !!on && !panelOpen;
+  /** `glass` is where on our own page the list stands that hangs over the web page. */
+  overlay({ on, glass }) {
+    on = on && !panelOpen;
+    shellGlass.set(on && glass);
     if (on === overlay) return;
     overlay = on;
     layout();
@@ -1301,8 +1367,7 @@ const act = {
     if (!barFrom || !Number.isFinite(arg.dx) || !Number.isFinite(arg.dy)) {
       return;
     }
-    const free = Math.max(0, w - strip.left - BAR.w),
-      low = h - BAR.h - 2 - FRAME;
+    const { free, low } = barRoom(w, h);
     const x = free ? Math.min(1, Math.max(0, (barFrom.x - strip.left + arg.dx) / free)) : barPos.x;
     barPos = { x, up: Math.max(0, low - (barFrom.y + arg.dy)) };
     // Near the middle of the bottom edge it settles back where it started.
@@ -1312,8 +1377,13 @@ const act = {
       saveUi();
       push();
     }
-    bar.setBounds(barBounds(w, h));
+    placeBar(w, h);
     showAgent();
+  },
+  /** The bar's page has drawn itself: where in its view the bar stands. */
+  barPill(area) {
+    pill = area;
+    placeBar(...win.getContentSize());
   },
   navigate(text) {
     const t = activeTab();
@@ -1364,6 +1434,7 @@ const act = {
     layout();
   },
   async openSpace(key) {
+    deskMenu.close();
     if (spaces.has(key)) {
       current = key;
       push();
@@ -1442,7 +1513,7 @@ const act = {
   },
   deleteProfile(id) {
     removeProfile(id).catch((e) => {
-      shell.webContents.send("notice", e.message);
+      ui.notice(e.message);
       push();
     });
   },
@@ -1475,8 +1546,21 @@ const act = {
       { label: T("mSettings"), accelerator: "CmdOrCtrl+,", ...no, click: () => act.settings() },
     ]).popup({ window: win });
   },
+  // ---- the Desk menu
+  deskHover: (at) => panelOpen || deskMenu.hover(at),
+  deskFocus: (at) => deskMenu.focus(at),
+  deskCall: (at) => deskMenu.call(at),
+  menuInside: (on) => deskMenu.inside(on),
+  menuSize: (height) => deskMenu.size(height),
+  menuClose() {
+    deskMenu.close();
+    shell.webContents.focus();
+  },
+  menuReady: () => shotsSent.menu.clear(),
+  setAccess: (choice) => setAccess(activeTab(), choice),
+  openMediaAccess,
   ready() {
-    shotsSent.clear();
+    shotsSent.overview.clear();
     if (overlay) {
       overlay = false;
       layout();
@@ -1484,13 +1568,16 @@ const act = {
     push();
   },
 };
+/** What the pages of the control bar and of the Desk menu may ask for; the shell may ask for anything. */
+const BAR_MAY = ["toggle", "stop", "ready", "barDrag", "barPill"];
+const MENU_MAY = [
+  ...["openSpace", "closeSpace", "pin", "cleanUp", "newSpace", "togglePanel"],
+  ...["menuInside", "menuSize", "menuClose", "menuReady"],
+];
 ipcMain.on("ui", (e, name, arg) => {
-  const fromShell = shell && e.sender === shell.webContents;
-  const fromBar = bar && e.sender === bar.webContents;
-  if (!(fromShell || (fromBar && ["toggle", "stop", "ready", "barDrag"].includes(name))) || !Object.hasOwn(act, name)) {
-    return;
-  }
-  act[name](arg);
+  const from = (view) => view && e.sender === view.webContents;
+  const may = from(shell) || (from(bar) && BAR_MAY.includes(name)) || (from(desks) && MENU_MAY.includes(name));
+  if (may && Object.hasOwn(act, name)) act[name](arg);
 });
 
 function pageMenu(t, p) {
@@ -1632,6 +1719,7 @@ function menu() {
         { role: "pasteAndMatchStyle", label: L("mPasteMatch") },
         { role: "delete", label: L("mDelete") },
         { role: "selectAll", label: L("mSelectAll") },
+        { label: L("mCopyAddress"), accelerator: "CmdOrCtrl+Shift+C", click: () => act.copyAddress() },
         { type: "separator" },
         // In the overview ⌘F searches the Desks; on a page it finds in the page. Our own page decides which.
         {
@@ -1788,6 +1876,7 @@ function menu() {
 function loadOurs() {
   shell.webContents.loadFile(path.join(UI, "shell.html"), { query: { lang: lang() } });
   bar.webContents.loadFile(path.join(UI, "bar.html"), { query: { lang: lang() } });
+  desks.webContents.loadFile(path.join(UI, "desks.html"), { query: { lang: lang() } });
 }
 /** Say everything again in another language: menus, our own pages, and the browser's own pages open in tabs. */
 function applyLang() {
@@ -2078,25 +2167,47 @@ function openWindow() {
     show: false,
     title: "Daybreak",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
-    trafficLightPosition: trafficLightPosition(),
   });
   const ours = () =>
     new WebContentsView({ webPreferences: { preload: PRELOAD, sandbox: true, contextIsolation: true } });
-  shell = ours();
-  bar = ours();
-  bar.setBackgroundColor("#00000000");
-  shell.setBackgroundColor("#00000000");
+  dressWindow();
+  [shell, bar, desks] = [ours(), ours(), ours()];
+  for (const v of [shell, bar, desks]) {
+    v.setBackgroundColor("#00000000");
+    v.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  }
   bar.setVisible(false);
-  win.contentView.addChildView(shell);
-  win.contentView.addChildView(bar);
-  for (const v of [shell, bar]) v.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  desks.setVisible(false);
+  shellGlass = createGlass(win.contentView, shell);
+  barGlass = createGlass(win.contentView, bar);
+  deskMenu = createDeskMenu({
+    win,
+    view: desks,
+    opened(on) {
+      watchDesks();
+      if (on) snap().then(() => deskMenu.isOpen() && deskMenu.update());
+    },
+    tell: (menu) =>
+      desks.webContents.isDestroyed() || desks.webContents.send("state", {
+        ...menu,
+        desks: menu.mode ? cards(shotsSent.menu) : [],
+        manyProfiles: profiles.length > 1,
+        still: prefs.still,
+      }),
+  });
+  shellGlass.raise();
+  barGlass.raise();
+  deskMenu.raise();
   serveIcons(shell.webContents.session);
   loadOurs();
   win.on("resize", layout);
+  win.on("resize", deskMenu.close);
+  win.on("blur", deskMenu.close);
   // Switching back from System Settings can leave the tab visible the entire time.
   win.on("focus", () => {
     const t = activeTab();
     if (!panelOpen && t?.settings && !t.wc.isDestroyed()) t.wc.send("settings:active");
+    push(); // and what macOS allows a site may have changed there
   });
   // Closing the window keeps every Desk alive; agents go on working with nothing on screen.
   win.on("close", (e) => {

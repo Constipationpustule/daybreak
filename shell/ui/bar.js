@@ -7,6 +7,11 @@ const ICON = `<svg viewBox="0 0 22 22">${
   ).join("")
 }<path d="M10.6 10.6l8.6 3.3-3.6 1.3-1.3 3.6z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 const $ = (id) => document.getElementById(id);
+/** Where in its view the bar stands, for the glass under it. */
+function tellPlace() {
+  const { offsetLeft: x, offsetTop: y, offsetWidth: width, offsetHeight: height } = $("bar");
+  if (width) browser.send("barPill", { x, y, width, height, radius: height / 2 });
+}
 $("icon").innerHTML = ICON;
 let control;
 browser.on("state", ({ look, moved, still }) => {
@@ -30,6 +35,7 @@ browser.on("state", ({ look, moved, still }) => {
   $("who").replaceChildren(who);
   $("toggle").textContent = agent ? t("takeOver") : t("returnToAgent");
   $("toggle").title = agent ? t("takeOverTip") : t("returnTip");
+  tellPlace();
 });
 $("toggle").addEventListener("click", () => {
   if (control) browser.send("toggle", { id: control.id, state: control.state });
@@ -60,4 +66,5 @@ const drop = (e) => {
 grip.addEventListener("pointerup", drop);
 grip.addEventListener("pointercancel", drop);
 grip.addEventListener("dblclick", () => browser.send("barDrag", { reset: true }));
+addEventListener("resize", tellPlace);
 browser.send("ready");

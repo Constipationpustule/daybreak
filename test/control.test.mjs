@@ -384,7 +384,7 @@ test("an agent cannot see or reach the browser's own pages", { skip: !ELECTRON }
   const own = (await cdp.send("Target.getTargets")).targetInfos.filter((t) =>
     t.url.includes("/shell/") && !t.url.includes("/newtab.html")
   );
-  assert.equal(own.length, 4, "tab strip, control bar, agent pointer and bridge");
+  assert.equal(own.length, 5, "tab strip, control bar, Desk menu, agent pointer and bridge");
   const r = await json(
     `${out} const t=await taskSpace('walls'); const p=t.page('p1'); await p.goto('${base}/walls'); const res={urls:(await t.cdp('Target.getTargets')).targetInfos.map(x=>x.url)};
     for (const id of ${

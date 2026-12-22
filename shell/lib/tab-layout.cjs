@@ -1,13 +1,16 @@
 // The shell and native web views must leave the same space for tabs, including at the smallest window size.
 const MIN_WIDTH = 184, MAX_WIDTH = 360;
+/** With the tabs at the side the page is a card, and this much of the window shows around its other sides. */
+const GUTTER = 6;
 const validTabWidth = (width) => Number.isInteger(width) && width >= MIN_WIDTH && width <= MAX_WIDTH;
 function tabLayout({ verticalTabs, collapsedTabs, tabWidth }, width, withBookmarks = false) {
-  if (!verticalTabs) return { left: 0, top: 84 };
+  if (!verticalTabs) return { left: 0, top: 84, gutter: 0 };
   const max = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width - 600));
   return {
     left: collapsedTabs ? 56 : Math.min(max, tabWidth),
     toolbar: 46,
     top: withBookmarks ? 81 : 46,
+    gutter: GUTTER,
     collapsed: collapsedTabs,
     min: MIN_WIDTH,
     max,

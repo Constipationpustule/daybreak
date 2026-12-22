@@ -59,9 +59,9 @@ window.createTabMotion = function ({ calm, reducedMotion, easing }) {
     if (!from || !to) return;
     // Cap the distance for long jumps so the marker never travels through the entire list.
     const offset = Math.max(-72, Math.min(72, from.offsetTop - to.offsetTop));
-    play(to, [{ transform: "translateY(" + offset + "px) scaleY(.55)" }, { transform: "none" }], {
+    play(to, [{ transform: "translateY(" + offset + "px)" }, { transform: "none" }], {
       pseudoElement: "::before",
-      duration: 210,
+      duration: 240,
     });
   }
 

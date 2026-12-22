@@ -4,7 +4,8 @@ const arrow = document.getElementById("arrow");
 const label = document.getElementById("label");
 const trail = document.getElementById("trail");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-let state, glide, pendingPress = false;
+const sweep = document.getElementById("sweep");
+let state, glide, turn, pendingPress = false;
 
 function reset() {
   glide = null;
@@ -69,16 +70,28 @@ browser.on("cursor", (next) => {
   state = next;
   document.body.hidden = !next;
   document.documentElement.classList.toggle("still", !!next?.still);
-  if (next && previous?.left !== next.left) wash.style.left = next.left + "px";
+  if (next && previous?.left !== next.left) {
+    wash.style.inset = `${next.gutter}px ${next.gutter}px ${next.gutter}px ${next.left}px`;
+  }
   if (next && (previous?.barX !== next.barX || previous?.barY !== next.barY || previous?.left !== next.left)) {
     wash.style.setProperty("--bar-x", next.barX - next.left + "px");
-    wash.style.setProperty("--bar-y", next.barY + "px");
+    wash.style.setProperty("--bar-y", next.barY - next.gutter + "px");
+  }
+  const animate = !!next && !next.still && !reduce.matches;
+  if (!animate) { for (const a of sweep.getAnimations()) a.cancel(); }
+  if (next && next.turn !== turn) {
+    turn = next.turn;
+    if (animate) {
+      sweep.animate({ transform: ["translateY(70%)", "translateY(-70%)"], opacity: [0, 1, 1, 0] }, {
+        duration: 1100,
+        easing: "cubic-bezier(.4, 0, .3, 1)",
+      });
+    }
   }
   me.hidden = !next?.point;
   if (!next?.point) return reset();
 
-  const { point, tabId, still } = next;
-  const animate = !still && !reduce.matches;
+  const { point, tabId } = next;
   const from = previous?.tabId === tabId && previous.left === next.left ? previous.point : null;
   if (!from || point.x !== from.x || point.y !== from.y || !animate) travel(point, animate && !!from);
   if (label.textContent !== next.label) label.textContent = next.label;

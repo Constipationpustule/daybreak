@@ -369,11 +369,12 @@ await check("a site that wants the camera is let ask, the user is asked, and the
     `navigator.mediaDevices.getUserMedia({video:true}).then(s=>'stream '+s.getVideoTracks().length, e=>e.name)`;
   // Undecided must not read as blocked, or sites give up without asking.
   assert.equal(await ev(pg, `navigator.permissions.query({name:'camera'}).then(s=>s.state)`), "granted");
-  ev(pg, camera).catch(() => {}); // the camera starting cuts this one call short; its answer is read again below
-  await sleep(900);
+  await ev(pg, `void ${camera}.then(r => window.first = r)`);
+  await until(() => ev(ui, `state.ask?.what === "camera"`));
   assert.match(await ev(ui, `document.querySelector('#ask').textContent`), /camera/);
   await ev(ui, `document.querySelector('#ask .primary').click()`);
-  await sleep(500);
+  // The page that asked is the page that gets the answer: allowing must not load it again.
+  assert.equal(await until(() => ev(pg, "window.first")), "stream 1");
   assert.equal(await ev(pg, camera), "stream 1");
 });
 await check("a camera grant does not silently allow a microphone", async () => {
@@ -388,6 +389,44 @@ await check("a camera grant does not silently allow a microphone", async () => {
   );
   assert.equal(await ev(pg, both), "NotAllowedError");
   assert.equal(await ev(pg, `navigator.permissions.query({ name: 'camera' }).then(s => s.state)`), "granted");
+});
+await check("a question waits for its page, and those asked together follow one another", async () => {
+  await go(base + "/together");
+  const pg = await session(base + "/together");
+  const asking = await ev(ui, `state.active`);
+  await ev(
+    pg,
+    `(navigator.mediaDevices.getUserMedia({ video: true }).then(() => window.camera = "yes", e => window.camera = e.name),
+    navigator.geolocation.getCurrentPosition(() => window.place = "yes", e => window.place = e.code), 1)`,
+  );
+  await until(() => ev(ui, `state.ask?.what === "geolocation"`));
+  assert.equal(await until(() => ev(pg, "window.camera")), "yes", "the site's camera was allowed before");
+  await ev(ui, `send("newTab")`);
+  await until(async () => (await active()) === "New Tab");
+  assert.equal(await ev(ui, `state.ask`), null);
+  await ev(ui, `send("selectTab", ${asking})`);
+  await until(() => ev(ui, `state.ask?.what === "geolocation"`));
+  await ev(ui, `document.querySelector('#ask .pill.ghost').click()`);
+  assert.equal(await until(() => ev(pg, "window.place")), 1);
+});
+await check("what a page has asked for can be changed from the address bar", async () => {
+  const camera = `[...document.querySelectorAll('#accessPanel .use')].find(row => row.textContent.includes('Camera'))`;
+  assert.equal(await ev(ui, `document.querySelector('#access').className`), "off", "its location was refused");
+  await ev(ui, `document.querySelector('#access').click()`);
+  await until(() => ev(ui, `state.over && !!${camera}`));
+  await shot(ui, "f7-access.png");
+  await ev(ui, `${camera}.querySelector('button:last-child').click()`);
+  await until(() => ev(ui, `state.access.some(({ name, value }) => name === "camera" && value === "block")`));
+  await ev(ui, `document.querySelector('#accessPanel .foot .pill').click()`);
+  await until(() => ev(ui, `state.access.length === 0 && !state.over`));
+  const pg = await session(base + "/together");
+  assert.equal(
+    await ev(pg, `navigator.mediaDevices.getUserMedia({ video: true }).then(() => "yes", e => e.name)`),
+    "NotAllowedError",
+  );
+  await until(() => ev(ui, `state.access.length === 1`));
+  await ev(ui, `send("setAccess", { key: state.access[0].key, value: "allow" })`);
+  await until(() => ev(ui, `state.access[0].value === "allow"`));
 });
 await check("a page that cannot be reached is explained, with its address still in the field", async () => {
   await go("http://127.0.0.1:1/nowhere");
@@ -425,7 +464,7 @@ await check("vertical tabs reorder, resize and collapse without replacing the pa
       () => ev(ui, `state.strip.left === ${left} && document.querySelector("#tabRail").offsetWidth === ${left}`),
       4000,
     );
-    await until(() => ev(st, `innerWidth === ${width - left}`), 4000);
+    await until(() => ev(st, `innerWidth === ${width - left - 6}`), 4000);
   };
   const ids = () => ev(ui, "state.tabs.map(x => x.id)");
   const before = await ids();
@@ -457,9 +496,9 @@ await check("vertical tabs reorder, resize and collapse without replacing the pa
       const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top];
     })`,
       ),
-      [[240, 0], [240, 46], [240, 81], [12, 90]],
+      [[240, 6], [240, 46], [240, 81], [12, 90]],
     );
-    assert.equal(await ev(st, "innerHeight"), await ev(ui, "innerHeight - 81"));
+    assert.equal(await ev(st, "innerHeight"), await ev(ui, "innerHeight - 81 - 6"));
     assert.equal(await ev(ui, "document.querySelector('#tabs').getAttribute('aria-orientation')"), "vertical");
     const y = await ev(ui, "document.querySelector('.tab.on').getBoundingClientRect().top + 16");
     await drag(74, y, 0, -36);
@@ -477,7 +516,7 @@ await check("vertical tabs reorder, resize and collapse without replacing the pa
       const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top];
     })`,
       ),
-      [[108, 0], [56, 46], [56, 81], [12, 168]],
+      [[108, 6], [56, 46], [56, 81], [12, 168]],
     );
     assert.equal(await ev(ui, "document.querySelector('.tab.on .title').offsetWidth"), 0);
     assert.equal(
@@ -504,7 +543,7 @@ await check("vertical tabs reorder, resize and collapse without replacing the pa
     await waitWidth(280);
     await ev(ui, "browser.send('resizeTabs',240)");
     await waitWidth(240);
-    assert.deepEqual(await controls(), [[214, 23], [120, 63], [182, 23]]);
+    assert.deepEqual(await controls(), [[214, 26], [120, 63], [182, 26]]);
     assert.equal(
       await ev(
         ui,
@@ -763,7 +802,7 @@ await check("in Chinese, the browser says everything in Chinese; and back in Eng
   // Not awaited: the settings page reloads itself in the new language before the call could answer.
   await ev(st, `void settings.set('lang','zh-CN')`);
   await until(async () => (await ev(ui, `document.querySelector('#url').placeholder`)) === "搜索或输入网址");
-  assert.equal(await ev(ui, `document.querySelector('#spaceBtn').title`), "工作台总览 (⌥S)");
+  assert.equal(await ev(ui, `document.querySelector('#spaceBtn').ariaLabel`), "工作台总览");
   st = await settingsIn("设置");
   await shot(st, "f10-settings-zh.png");
   await ev(st, `void settings.set('lang','en')`);
@@ -950,6 +989,14 @@ await check(
     await open();
     assert.deepEqual(await until(async () => (await listed()).length && listed()), ["Page Marker 3"]);
     await until(() => ev(ui, `document.querySelector("#extList .dot")?.textContent === "P"`)); // it brought no picture
+    const [glass, panel] = await ev(
+      ui,
+      `(() => {
+      const { x, y, width } = document.querySelector("#extPanel").getBoundingClientRect(), at = JSON.parse(glassAt);
+      return [[at.x, at.y, at.width], [x, y, width].map(Math.round)];
+    })()`,
+    );
+    assert.deepEqual(glass, panel, "the glass lies under the list");
     await shot(ui, "f13-extensions.png");
     await ev(ui, `document.querySelector("#extList .sug").click()`);
     await until(() => ev(ui, `!state.over`));
@@ -1060,6 +1107,42 @@ await check("the control bar moves where it is dragged, and goes back on a doubl
   await ev(bar, `document.querySelector('#grip').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
   await sleep(300);
   assert.equal(await ev(bar, `document.querySelector('#bar').dataset.moved`), "");
+});
+const deskMenu = await session("/ui/desks.html");
+const menuOpen = `!document.querySelector("#desks").hidden`;
+const menuRows = `[...document.querySelectorAll("#list .desk b")].map((name) => name.textContent)`;
+const pointerAt = (sid, type, on = "document.documentElement") =>
+  ev(sid, `${on}.dispatchEvent(new PointerEvent("pointer${type}"))`);
+await check("resting on the Desk button lists the Desks, those that need the user first", async () => {
+  const button = `document.querySelector("#spaceBtn")`;
+  await ev(ui, `send("openSpace", 0)`);
+  await until(() => ev(ui, `state.space.key === 0 && !state.panel`));
+  await pointerAt(ui, "enter", button);
+  await until(() => ev(deskMenu, menuOpen));
+  const [first, ...rest] = await ev(deskMenu, menuRows);
+  assert.equal(first, "read the docs");
+  assert.ok(rest.some((name) => name.startsWith("expedia")) && rest.includes("Desk"), rest.join());
+  assert.equal(await ev(ui, `state.over`), false, "the page under it stays in reach");
+  // On its way from the button into the menu the pointer leaves one before it reaches the other.
+  await pointerAt(ui, "leave", button);
+  await pointerAt(deskMenu, "enter");
+  await sleep(600);
+  assert.equal(await ev(deskMenu, menuOpen), true);
+  await shot(deskMenu, "f6-desk-menu.png");
+  await pointerAt(deskMenu, "leave");
+  await until(async () => !(await ev(deskMenu, menuOpen)));
+});
+await check("a Desk out of sight that comes to need the user says so by itself, and opens from there", async () => {
+  await agent(
+    `const t = await taskSpace("sign the form"); await t.page("p1").goto("${base}/docs"); await t.handOff();`,
+  );
+  await until(() => ev(deskMenu, `${menuOpen} && document.querySelector("#desks").matches(".call")`));
+  assert.deepEqual((await ev(deskMenu, menuRows)).sort(), ["read the docs", "sign the form"]);
+  await ev(deskMenu, `[...document.querySelectorAll(".desk")].find((row) => row.innerText.includes("sign")).click()`);
+  await until(() => ev(ui, `state.space.name === "sign the form"`));
+  assert.equal(await ev(deskMenu, menuOpen), false);
+  await ev(ui, `(send("closeSpace", state.space.key), send("openSpace", 0))`);
+  await until(() => ev(ui, `state.space.key === 0`));
 });
 await check("no page is marked as driven by automation, and the language header says what the page reads", async () => {
   await agent(`const t=await taskSpace('honest'); await t.page('p1').goto('${base}/agent-honest');`);
@@ -1363,7 +1446,7 @@ await check("vertical tabs leave the agent pointer aligned with the page and its
     for (const left of [240, 56]) {
       if (left === 56) await ev(ui, "document.querySelector('#railToggle').click()");
       await waitForUi(`state.strip.left === ${left}`);
-      await until(() => ev(page, `innerWidth === ${width - left - 8}`), 5000);
+      await until(() => ev(page, `innerWidth === ${width - left - 6 - 8}`), 5000);
       await until(() => ev(pointer, `document.querySelector('#wash').offsetLeft === ${left}`), 5000);
       assert.deepEqual(
         await ev(
@@ -1373,7 +1456,7 @@ await check("vertical tabs leave the agent pointer aligned with the page and its
         return [r.x, r.y, state.barX];
       })()`,
         ),
-        [left + 4 + 170, 46 + 4 + 85, (width + left) / 2],
+        [left + 4 + 170, 46 + 4 + 85, (width - 6 + left) / 2],
       );
     }
   } finally {

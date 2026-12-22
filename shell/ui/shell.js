@@ -1,5 +1,6 @@
 // The window's own chrome: tab strip, toolbar, the board of Desks and the profile sheet. The main process sends
 // state; clicks go back.
+const { X, PIN, BURST, el, img, host, cap, hue, txt, face, favicon, tabIcon, orderChildren } = window.parts;
 const $ = (s) => document.querySelector(s);
 const send = (name, arg) => browser.send(name, arg);
 // The language comes in the page's address (the main process reloads this page when it changes); words are looked up by key.
@@ -7,15 +8,7 @@ const LANG = I18N.pick(new URLSearchParams(location.search).get("lang") || "en")
 const t = I18N.make(LANG);
 document.documentElement.lang = LANG;
 I18N.apply(t, document);
-const X = `<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2 2 8"/></svg>`;
-const PIN =
-  `<svg viewBox="0 0 20 20"><path d="M7.5 3.5h5l-.75 4.25L14.5 10.5v1.25h-9V10.5l2.75-2.75zM10 11.75v4.75"/></svg>`;
 const BADGE = { agent: t("agentInControl"), wait: t("needsYou"), user: t("youInControl"), done: t("done") };
-// The agent mark (as in the app icon): a pointer with a ring of dashes round its tip.
-const BURST = `<svg viewBox="0 0 22 22" class="burst">${
-  [0, 45, 90, 180, 225, 270, 315].map((a) => `<path class="d" d="M8.5 1.6v2.8" transform="rotate(${a} 8.5 8.5)"/>`)
-    .join("")
-}<path class="p" d="M10.6 10.6l8.6 3.3-3.6 1.3-1.3 3.6z"/></svg>`;
 const FIND = `<svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="4.75"/><path d="m12.5 12.5 3.25 3.25"/></svg>`;
 const GLOBE =
   `<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M3.5 10h13M10 3.5c2 2 2 11 0 13M10 3.5c-2 2-2 11 0 13"/></svg>`;
@@ -26,82 +19,6 @@ const isAddr = (t) => {
     (!/\s/.test(t) && /^([^/]+\.[a-z0-9-]{2,}|localhost|\d+\.\d+\.\d+\.\d+)(:\d+)?(\/|$)/i.test(t));
 };
 const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
-const el = (tag, cls, html) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (html) e.innerHTML = html;
-  return e;
-};
-const img = (e, src) => {
-  if (e.getAttribute("src") !== (src || null)) {
-    if (src) e.src = src;
-    else e.removeAttribute("src");
-  }
-  e.hidden = !src;
-};
-const host = (url) => {
-  try {
-    const u = new URL(url);
-    return u.protocol.startsWith("http") ? u.host.replace(/^www\./, "") : "";
-  } catch {
-    return "";
-  }
-};
-const cap = (n) => (n > 9 ? "9+" : String(n));
-const hue = (s) => {
-  let n = 0;
-  for (const c of s || "") n = (n * 31 + c.charCodeAt(0)) % 360;
-  return n;
-};
-// Write only what changed: an unchanged page then costs nothing to update, however often state arrives.
-const txt = (e, v) => {
-  v = v ?? "";
-  if (e.textContent !== v) e.textContent = v;
-};
-const face = (e, p) => {
-  const k = p.name + p.color + !!p.private;
-  if (e.dataset.face === k) return;
-  e.dataset.face = k;
-  e.classList.toggle("incognito", !!p.private);
-  e.textContent = p.private ? "" : (p.name.trim()[0] || "?").toUpperCase();
-  e.style.setProperty("--c", p.color);
-  e.title = p.name;
-};
-/** A site with no icon gets its initial on a colour of its own; an empty tab gets a quiet mark. */
-function mark(e, url, on) {
-  const k = on ? "1" + url : "0";
-  if (e.dataset.m === k) return;
-  e.dataset.m = k;
-  e.hidden = !on;
-  if (!on) return;
-  const h = host(url);
-  e.classList.toggle("plain", !h);
-  e.textContent = h ? h[0].toUpperCase() : "";
-  e.style.setProperty("--h", hue(h));
-}
-/** A site's icon, or its initial when it has none (or its icon fails to load). */
-function favicon(box, url, fav) {
-  let i = box.querySelector("img"), d = box.querySelector(".dot");
-  if (!i) {
-    i = el("img");
-    i.alt = "";
-    i.addEventListener("error", () => {
-      i.hidden = true;
-      mark(d, box.dataset.url, true);
-    });
-    d = el("i", "dot");
-    box.append(i, d);
-  }
-  box.dataset.url = url || "";
-  img(i, fav);
-  mark(d, url, !fav);
-}
-/** A tab's icon. Our own pages belong to no site, so they carry the agent mark. */
-function tabIcon(box, url, fav) {
-  favicon(box, url, fav);
-  const blank = box.querySelector(".dot.plain");
-  if (blank && !blank.firstChild) blank.innerHTML = BURST;
-}
 /** The × that closes a tab, wherever the tab is listed. */
 function closeButton(id) {
   const x = el("button", "x", X);
@@ -131,17 +48,6 @@ function leave(e, frames, ms) {
     .finished.then(remove, remove);
 }
 
-/** Leave unchanged nodes in place. Re-appending a focused card on every refresh would drop keyboard focus. */
-function orderChildren(box, items) {
-  let next = box.firstElementChild;
-  for (const item of items) {
-    while (next?.classList.contains("leaving")) next = next.nextElementSibling;
-    if (item === next) next = next.nextElementSibling;
-    else if (item.parentElement === box) box.moveBefore(item, next);
-    else box.insertBefore(item, next);
-  }
-}
-
 // ---- tab strip -------------------------------------------------------------------
 const tabEls = new Map();
 const tabStrip = $("#tabs");
@@ -166,10 +72,11 @@ $("#strip").addEventListener("contextmenu", (ev) => {
 const tabMotion = window.createTabMotion({ calm, reducedMotion, easing: EXPO });
 
 function positionTabs(strip) {
-  const { left = 0, top = 84, toolbar, collapsed, min, max } = strip || {};
+  const { left = 0, top = 84, gutter = 0, toolbar, collapsed, min, max } = strip || {};
   const toggle = $("#railToggle");
   document.body.style.setProperty("--rail", left + "px");
   document.body.style.setProperty("--page-top", top + "px");
+  document.body.style.setProperty("--gutter", gutter + "px");
   document.body.style.setProperty("--toolbar-height", (toolbar || top) + "px");
   tabStrip.setAttribute("aria-orientation", left ? "vertical" : "horizontal");
   if (!left) return;
@@ -393,22 +300,38 @@ function dragTab(e, ev, id) {
 }
 
 // ---- what hangs below the toolbar, over the page: the main process puts this page on top while any of it shows -------
-let overlayOn = false, lowering;
+const HANGING = ["#omni", "#dlMenu", "#ask", "#extPanel", "#tabPicker", "#accessPanel"].map($);
+let overlayOn = false, lowering, glassAt;
 const LEAVE = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--leave")) * 1000;
 function overlaySync() {
-  const on = !$("#omni").hidden || !$("#dlMenu").hidden || !$("#ask").hidden ||
-    grip.classList.contains("sizing") || tabSearch.open() || $("#extPanel").matches(":popover-open");
-  if (on === overlayOn) return;
-  overlayOn = on;
+  const list = HANGING.find((e) => e.popover ? e.matches(":popover-open") : !e.hidden);
+  const on = !!list || grip.classList.contains("sizing");
+  const glass = list && glassOf(list), at = JSON.stringify(glass);
+  if (on === overlayOn && at === glassAt) return;
+  glassAt = at;
   clearTimeout(lowering);
   // What hung there takes a moment to leave, and the page comes back on top only once it has.
-  if (on) setOverlay(true);
-  else lowering = setTimeout(setOverlay, LEAVE, false);
+  if (on !== overlayOn && !on) lowering = setTimeout(setOverlay, LEAVE, false);
+  overlayOn = on;
+  setOverlay(true, glass);
 }
-function setOverlay(on) {
+function setOverlay(on, glass) {
   document.body.classList.toggle("over", on);
-  send("overlay", on);
+  send("overlay", { on, glass });
 }
+/** Where a list settles in the window, whatever it is doing on its way there; nothing for one with a ground of its own. */
+function glassOf(list) {
+  const { backdropFilter, borderRadius } = getComputedStyle(list);
+  if (backdropFilter === "none") return;
+  let x = 0, y = 0;
+  for (let e = list; e; e = e.offsetParent) {
+    x += e.offsetLeft;
+    y += e.offsetTop;
+  }
+  return { x, y, width: list.offsetWidth, height: list.offsetHeight, radius: parseFloat(borderRadius) };
+}
+const listsResized = new ResizeObserver(overlaySync);
+for (const list of HANGING) listsResized.observe(list);
 
 // ---- the address field suggests: what you typed, tabs already open, pages you have been to ---------
 const omni = { open: false, items: [], sel: -1, typed: "" };
@@ -499,20 +422,30 @@ browser.on("suggest", (r) => {
 
 // ---- a site asks to use the camera, the microphone, your location, or to send notifications ---------------
 /** Something the browser has to tell the user (macOS refusing the camera, say), shown where a site's question would be. */
-let noticeText = "", noticeTimer;
+let notice = null, noticeTimer;
 function renderAsk(a) {
   const box = $("#ask");
-  const sig = a ? String(a.id) : noticeText ? "notice " + noticeText : "";
+  const sig = a ? `${a.id} ${a.what}` : notice ? "notice " + notice.text : "";
   if ((box.dataset.sig || "") === sig) return;
   box.dataset.sig = sig;
-  box.hidden = !a && !noticeText;
-  if (!a && noticeText) {
-    const ok = el("button", "pill primary");
+  box.hidden = !a && !notice;
+  if (!a && notice) {
+    const { text, action } = notice;
+    const ok = el("button", action ? "pill ghost" : "pill primary");
     ok.textContent = t("doneBtn");
-    ok.addEventListener("click", () => clearNotice());
+    ok.addEventListener("click", clearNotice);
     const row = el("div", "row");
     row.append(ok);
-    box.replaceChildren(Object.assign(el("p"), { textContent: noticeText }), row);
+    if (action) {
+      const act = el("button", "pill primary");
+      act.textContent = action.label;
+      act.addEventListener("click", () => {
+        clearNotice();
+        send(...action.send);
+      });
+      row.append(act);
+    }
+    box.replaceChildren(Object.assign(el("p"), { textContent: text }), row);
   } else if (a) {
     const say = el("p", "", `<b></b> <span></span>`);
     say.querySelector("b").textContent = host(a.origin) || a.origin;
@@ -530,6 +463,84 @@ function renderAsk(a) {
   }
   overlaySync();
 }
+
+// ---- what this page has asked to use, and whether it may: a button in the address bar, and a list under it --------
+const accessPanel = $("#accessPanel");
+const PERMISSION = {
+  camera: '<rect x="2.75" y="5.25" width="10.25" height="9.5" rx="2.6"/><path d="m13 9.1 4.25-2.6v7L13 10.9"/>',
+  microphone:
+    '<rect x="7.25" y="2.75" width="5.5" height="9.25" rx="2.75"/><path d="M4.5 9.75a5.5 5.5 0 0 0 11 0M10 15.25v2"/>',
+  geolocation: '<path d="M10 17.25s5.25-4.6 5.25-8.75a5.25 5.25 0 0 0-10.5 0c0 4.15 5.25 8.75 5.25 8.75z"/>' +
+    '<circle cx="10" cy="8.5" r="1.9"/>',
+  notifications: '<path d="M5.5 13.5V9a4.5 4.5 0 0 1 9 0v4.5l1.25 1.25H4.25zM8.5 16.75h3"/>',
+};
+const refused = ({ value, system }) => value === "block" || ["denied", "restricted"].includes(system);
+const permissionIcon = (item) =>
+  `<svg viewBox="0 0 20 20">${PERMISSION[item.name]}${
+    refused(item) ? '<path class="no" d="m3.5 3.5 13 13"/>' : ""
+  }</svg>`;
+let accessSig = "", accessChanged = false;
+function renderAccess(items) {
+  const sig = JSON.stringify(items);
+  if (sig === accessSig) return;
+  accessSig = sig;
+  const button = $("#access");
+  button.hidden = !items.length;
+  if (!items.length) {
+    accessChanged = false;
+    return accessPanel.hidePopover();
+  }
+  const shown = items.find(refused) || items[0];
+  button.innerHTML = permissionIcon(shown);
+  button.classList.toggle("off", refused(shown));
+  button.title = t("siteAccess");
+  button.setAttribute("aria-label", button.title);
+  if (accessPanel.matches(":popover-open")) paintAccess(items);
+}
+function paintAccess(items) {
+  const rows = items.map((item) => {
+    const row = el("div", "use", `${permissionIcon(item)}<span></span><div class="seg"></div>`);
+    row.querySelector("span").textContent = t("sPermName", item.name);
+    row.querySelector(".seg").append(...["allow", "block"].map((value) => {
+      const b = el("button", item.value === value ? "on" : "");
+      b.textContent = t(value);
+      b.setAttribute("aria-pressed", item.value === value);
+      b.addEventListener("click", () => {
+        if (item.value === value) return;
+        accessChanged = true;
+        send("setAccess", { key: item.key, value });
+      });
+      return b;
+    }));
+    return row;
+  });
+  const foot = (text, label, press) => {
+    const e = el("div", "foot", `<p></p><button class="pill primary"></button>`);
+    e.querySelector("p").textContent = text;
+    e.querySelector("button").textContent = label;
+    e.querySelector("button").addEventListener("click", () => {
+      accessPanel.hidePopover();
+      press();
+    });
+    return e;
+  };
+  // macOS has the last word, whatever is chosen here.
+  const off = items.find((item) => item.value !== "block" && refused(item));
+  const more = off
+    ? [foot(t("systemMediaOff", off.name), t("openSystemSettings"), () => send("openMediaAccess", off.name))]
+    : accessChanged
+    ? [foot(t("reloadToApply"), t("reload"), () => send("reload"))]
+    : [];
+  const head = Object.assign(el("h2"), { textContent: t("siteAccessOf", host(items[0].origin)) });
+  accessPanel.replaceChildren(head, ...rows, ...more);
+}
+accessPanel.addEventListener("beforetoggle", (e) => {
+  if (e.newState !== "open") return;
+  const { right } = $("#address").getBoundingClientRect();
+  accessPanel.style.right = `${innerWidth - right}px`;
+  paintAccess(state.access);
+});
+accessPanel.addEventListener("toggle", overlaySync);
 
 // ---- find in page: a field in the toolbar, so the page stays yours to click ------------------------
 function findOpen() {
@@ -865,7 +876,7 @@ function flyDesk(card, open) {
     transform: `translate(${bounds.left - page.left}px, ${bounds.top - top}px) scale(${sx}, ${sy})`,
     borderRadius: `${12 / sx}px / ${12 / sy}px`,
   };
-  const large = { transform: "none", borderRadius: "0px" };
+  const large = { transform: "none", borderRadius: state.strip.gutter ? "0 0 12px 12px" : "0px" };
   const duration = open ? 230 : 320;
   copy.animate(open ? [small, large] : [large, small], {
     duration,
@@ -896,6 +907,8 @@ function flyDesk(card, open) {
   }, duration);
 }
 
+/** A Desk the clean-up would close. */
+const finished = (c) => c.state === "done" && c.by === "agent" && !c.pinned && !c.current;
 const STATES = { all: t("all"), agent: t("working"), wait: t("needsYou"), done: t("done") };
 const inState = (c, f) => f === "all" || (c.state === f && (f !== "done" || c.by === "agent"));
 const matches = (c) => {
@@ -1103,6 +1116,7 @@ function renderCard(e, c) {
     e.classList.toggle(k, c.state === k);
   }
   e.classList.toggle("current", c.current);
+  e.classList.toggle("finished", finished(c));
   e.classList.toggle("private", c.profile.private);
   // A picture arrives only when it changes; until then the card keeps the one it has.
   const shot = e.querySelector(".shot");
@@ -1185,7 +1199,7 @@ function renderPanel() {
     for (const e of cards.values()) delete e.dataset.at;
     return;
   }
-  $("#cleanUp").hidden = !p.cards.some((c) => c.state === "done" && c.by === "agent" && !c.pinned && !c.current);
+  $("#cleanUp").hidden = !p.cards.some(finished);
   const compact = p.cards.length <= 4 && state.profiles.length < 2 && $("#cleanUp").hidden;
   panel.classList.toggle("few", compact && filter === "all" && !query && !searchOpen);
   renderFilters();
@@ -1433,7 +1447,6 @@ function render(s) {
   const chipName = s.space.profile.private ? t("privateDesk") : s.space.name;
   txt(chip, chipName);
   txt($("#deskLabel"), chipName);
-  chip.title = t("chipTip", chipName);
   $("#ext").hidden = !s.extensions;
   face($("#who"), s.space.profile);
   $("#who").title = t("profileTip", s.space.profile.name) + " — " + t("menuTip");
@@ -1455,7 +1468,10 @@ function render(s) {
   add.disabled = s.store?.state !== "new";
   if (s.store) txt(add, t({ new: "storeAddBtn", adding: "storeAdding", added: "storeAdded" }[s.store.state]));
   renderAsk(s.panel ? null : s.ask);
+  renderAccess(s.panel ? [] : s.access);
   renderDownloads();
+  // A Desk out of sight has begun to wait for the user: say so where Desks are found.
+  if (previous && !s.panel && s.counts.away > previous.counts.away) send("deskCall", deskAnchor());
   const tab = s.tabs.find((tb) => tb.id === s.active);
   const url = tab?.url ?? "";
   // Never replace what the user is typing, unless they have moved to another tab.
@@ -1468,8 +1484,21 @@ function render(s) {
 }
 
 $("#newTab").addEventListener("click", () => send("newTab"));
-$("#spaceBtn").addEventListener("click", () => send("togglePanel"));
-$("#chip").addEventListener("click", () => send("togglePanel"));
+// Resting on the Desk button opens the Desk menu under it (a view of its own, placed by the main process).
+const deskAnchor = () => {
+  const { x, y, width, height } = $("#spaceBtn").getBoundingClientRect();
+  return { x, y, width, height };
+};
+for (const button of [$("#spaceBtn"), $("#chip")]) {
+  button.addEventListener("click", () => send("togglePanel"));
+  button.addEventListener("pointerenter", () => send("deskHover", deskAnchor()));
+  button.addEventListener("pointerleave", () => send("deskHover", null));
+  button.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown") return;
+    e.preventDefault();
+    send("deskFocus", deskAnchor());
+  });
+}
 $("#boardBtn").addEventListener("click", () => send("togglePanel"));
 $("#back").addEventListener("click", () => send("back"));
 $("#forward").addEventListener("click", () => send("forward"));
@@ -1515,11 +1544,14 @@ async function renderExtensions() {
     return row;
   }));
 }
+extPanel.addEventListener("beforetoggle", (e) => {
+  if (e.newState !== "open") return;
+  const { x, width } = extAnchor();
+  extPanel.style.right = `${innerWidth - x - width}px`;
+});
 extPanel.addEventListener("toggle", () => {
   overlaySync();
   if (!extPanel.matches(":popover-open")) return;
-  const { x, width } = extAnchor();
-  extPanel.style.right = `${innerWidth - x - width}px`;
   const { partition } = state.extensions;
   if (!watched.has(partition)) {
     watched.add(partition);
@@ -1574,6 +1606,13 @@ $("#storeAdd").addEventListener("click", (e) => {
   e.stopPropagation();
   send("addFromStore");
 });
+const copyUrl = $("#copyUrl");
+copyUrl.addEventListener("mousedown", (e) => e.preventDefault());
+copyUrl.addEventListener("click", () => {
+  send("copyAddress");
+  copyUrl.classList.add("copied");
+  setTimeout(() => copyUrl.classList.remove("copied"), 1400);
+});
 $("#star").addEventListener("mousedown", (e) => e.preventDefault());
 $("#star").addEventListener("click", (e) => {
   e.stopPropagation();
@@ -1582,7 +1621,9 @@ $("#star").addEventListener("click", (e) => {
 // Clicking away from a site's request leaves it unanswered (a no, for this once).
 document.addEventListener("mousedown", (e) => {
   const box = $("#ask");
-  if (!box.hidden && !e.target.closest("#ask")) send("answer", { id: Number(box.dataset.sig), yes: null });
+  if (box.hidden || e.target.closest("#ask")) return;
+  if (state.ask) send("answer", { id: state.ask.id, yes: null });
+  else clearNotice();
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#dlMenu").hidden) dlMenu(false);
@@ -1657,6 +1698,10 @@ $("#pfilter").addEventListener("click", (e) => {
   profileMenu($("#pmenu").hidden);
 });
 $("#cleanUp").addEventListener("click", () => send("cleanUp"));
+for (const [type, on] of [["pointerenter", true], ["pointerleave", false]]) {
+  // Before it is pressed, the Desks it would close step back.
+  $("#cleanUp").addEventListener(type, () => $("#grid").classList.toggle("sweeping", on));
+}
 $("#sheetDone").addEventListener("click", () => sheet(false));
 $("#sheet").addEventListener("mousedown", (e) => {
   if (e.target === $("#sheet")) sheet(false);
@@ -1729,12 +1774,12 @@ browser.on("panelLeaving", () => {
 });
 const clearNotice = () => {
   clearTimeout(noticeTimer);
-  noticeText = "";
+  notice = null;
   renderAsk(state?.panel ? null : state?.ask);
 };
-browser.on("notice", (text) => {
-  if (!$("#sheet").hidden) return void ($("#notice").textContent = text);
-  noticeText = text;
+browser.on("notice", (said) => {
+  if (!$("#sheet").hidden) return void ($("#notice").textContent = said.text);
+  notice = said;
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(clearNotice, 10000);
   renderAsk(state?.panel ? null : state?.ask);

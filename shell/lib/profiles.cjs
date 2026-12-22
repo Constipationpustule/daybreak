@@ -37,8 +37,10 @@ const ALLOWED = new Set(["fullscreen", "pointerLock", "clipboard-sanitized-write
   ASKED = new Set(["media", "geolocation", "notifications"]);
 /** "profile origin permission" -> "allow" | "block" */
 const perms = new Map();
-/** The question on screen, if any: { id, keys, origin, what, done, timer } */
-let asking = null, askSeq = 0;
+/** What sites have asked and the user has not answered, oldest first: { id, t, origin, wanted, done }. A page's question
+ *  shows while that page is in front, and waits for it otherwise. */
+const requests = [];
+let requestSeq = 0;
 const savedPermissions = () => [...perms].filter(([key]) => !key.startsWith(PRIVATE.id + " "));
 const savePerms = () => writeJson("perms.json", savedPermissions());
 
@@ -75,6 +77,9 @@ function sessionOf(id) {
   // Nothing may open a system panel over the user's work, and a page gets no device access just by asking.
   s.on("will-download", (_, item, from) => download(item, tabs.get(from?.id)));
   s.setPermissionRequestHandler(permit);
+  // macOS shows its own picker, and what is chosen there is all a site gets. Without one (before macOS 15) there is
+  // nothing to choose with, so the answer is no.
+  s.setDisplayMediaRequestHandler((_, choose) => choose(null), { useSystemPicker: !HIDDEN });
   // A site asks "may I?" before it asks for real. Undecided, a camera, microphone or location on a page of the user's
   // own answers yes here, so the site goes on to ask for real (and the user is asked then); a plain no would read as
   // "blocked" and most sites would give up without asking.
@@ -135,14 +140,14 @@ function download(item, tab) {
   ui.push();
 }
 
+/** Whether a Desk is the user's own rather than an agent's. One created from the menu is also tracked by the daemon, as
+ *  a completed user-owned Desk. */
+const isOwn = (sp) => !sp.muted && (!sp.look || (sp.look.by === "user" && sp.look.state === "done"));
 /** The tab and Desk of a page the user is browsing themself (not an agent's), or null. */
 function ownTab(wc) {
   const t = tabs.get(wc?.id);
   const sp = t && spaces.get(t.space);
-  if (!sp || sp.muted) return null;
-  // A Desk created from the menu is also tracked by the daemon, as a completed user-owned Desk.
-  if (sp.look && (sp.look.by !== "user" || sp.look.state !== "done")) return null;
-  return { t, sp };
+  return sp && isOwn(sp) ? { t, sp } : null;
 }
 // Always consult the running app's access. Reading the status never opens a system prompt.
 function mediaStatus(kind) {
@@ -167,55 +172,105 @@ async function systemAllows(kinds) {
       state = (await systemPreferences.askForMediaAccess(kind)) ? "granted" : "denied";
     }
     if (state !== "granted") {
-      ui.notice(T("systemMediaOff", kind));
-      await openMediaAccess(kind);
+      ui.notice(T("systemMediaOff", kind), { label: T("openSystemSettings"), send: ["openMediaAccess", kind] });
       return false;
     }
   }
   return true;
 }
+const originOf = (url) => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "";
+  }
+};
 function permit(wc, permission, done, details = {}) {
   if (ALLOWED.has(permission)) return done(true);
-  if (!ASKED.has(permission)) return done(false);
   const { t, sp } = ownTab(wc) || {};
-  let origin = "";
-  try {
-    origin = new URL(details.requestingUrl || wc.getURL()).origin;
-  } catch {}
-  if (!t || !/^https:|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin)) return done(false);
-  const kinds = permission === "media" ? devices(details.mediaTypes || []) : [];
-  if (permission === "media" && !kinds.length) return done(false);
-  const wanted = kinds.length ? kinds : [permission];
-  const key = (name) => `${sp.profile} ${origin} ${name}`;
-  if (wanted.some((name) => perms.get(key(name)) === "block")) return done(false);
-  const missing = wanted.filter((name) => !perms.has(key(name)));
-  const finish = (yes) => {
-    if (yes && kinds.length) systemAllows(kinds).then((ok) => done(ok && !!ownTab(wc)), () => done(false));
-    else done(yes);
-  };
-  if (!missing.length) return finish(true);
-  if (!ui.shows(t) || asking) return done(false);
-  const what = missing.length > 1 ? "camera_mic" : missing[0];
-  const id = ++askSeq;
-  asking = { id, keys: missing.map(key), origin, what, done: finish, timer: setTimeout(() => answer(id, null), 30000) };
-  ui.push();
-}
-/** `yes` true or false is remembered for the site; null (dismissed, or the user moved on) is a no for this once. */
-function answer(id, yes) {
-  const a = asking;
-  if (!a || a.id !== id) return;
-  asking = null;
-  clearTimeout(a.timer);
-  if (yes !== null) {
-    for (const key of a.keys) perms.set(key, yes ? "allow" : "block");
-    savePerms();
+  if (permission === "display-capture") {
+    if (t) userAsked();
+    return done(!!t);
   }
-  a.done(!!yes);
+  if (!ASKED.has(permission)) return done(false);
+  const kinds = permission === "media" ? devices(details.mediaTypes || []) : [];
+  if (!t) {
+    // The user may be the one asking, having taken over: a page that stays silent would look broken.
+    const seen = tabs.get(wc?.id);
+    if (kinds.length && seen && ui.shows(seen) && spaces.get(seen.space).look?.state !== "agent") {
+      ui.notice(T("agentDeskMedia"));
+    }
+    return done(false);
+  }
+  const origin = originOf(details.requestingUrl || wc.getURL());
+  if (!/^https:|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(origin)) return done(false);
+  if (permission === "media" && !kinds.length) return done(false);
+  const wanted = (kinds.length ? kinds : [permission]).map((name) => ({
+    name,
+    key: `${sp.profile} ${origin} ${name}`,
+  }));
+  t.asked ??= new Map();
+  for (const { name, key } of wanted) t.asked.set(key, { key, name, origin });
+  const finish = (yes) => {
+    if (yes && kinds.length) {
+      systemAllows(kinds).then((ok) => done(ok && !!ownTab(wc)), () => done(false)).then(ui.push);
+    } else done(yes);
+  };
+  requests.push({ id: ++requestSeq, t, origin, wanted, done: finish });
+  settle();
   ui.push();
 }
-/** Whatever a site is asking right now goes unanswered (a no, for this once). */
-const dismiss = () => asking && answer(asking.id, null);
-const question = () => asking && { id: asking.id, origin: asking.origin, what: asking.what };
+const undecided = ({ wanted }) => wanted.filter(({ key }) => !perms.has(key));
+/** Answers every request the user's choices already decide. */
+function settle() {
+  for (const r of [...requests]) {
+    const blocked = r.wanted.some(({ key }) => perms.get(key) === "block");
+    if (blocked || !undecided(r).length) close(r, !blocked);
+  }
+}
+function close(request, yes) {
+  requests.splice(requests.indexOf(request), 1);
+  request.done(yes);
+}
+/** `yes` true or false is remembered for the site; null (dismissed) is a no for this once. */
+function answer(id, yes) {
+  const r = requests.find((x) => x.id === id);
+  if (!r) return;
+  if (yes === null) close(r, false);
+  else {
+    for (const { key } of undecided(r)) perms.set(key, yes ? "allow" : "block");
+    savePerms();
+    settle();
+  }
+  ui.push();
+}
+/** The page has gone, or is another page now: nobody is left to hear the answer. */
+function leavePage(t) {
+  t.asked = null;
+  for (const r of requests.filter((x) => x.t === t)) close(r, false);
+}
+function question() {
+  const r = requests.find(({ t }) => ui.shows(t));
+  if (!r) return null;
+  const names = undecided(r).map(({ name }) => name);
+  return { id: r.id, origin: r.origin, what: names.length > 1 ? "camera_mic" : names[0] };
+}
+const RANK = [...media, "geolocation", "notifications"];
+/** What the page has asked to use on this visit and whether it may, for the button in the address bar. */
+const siteAccess = (t) =>
+  [...t?.asked?.values() || []].map((item) => ({
+    ...item,
+    value: perms.get(item.key) || "ask",
+    system: media.includes(item.name) ? mediaStatus(item.name) : "granted",
+  })).sort((a, b) => RANK.indexOf(a.name) - RANK.indexOf(b.name));
+/** The user changes their mind about something the page in front has asked for. */
+function setAccess(t, { key, value }) {
+  if (!t?.asked?.has(key) || !["allow", "block"].includes(value)) return;
+  perms.set(key, value);
+  savePerms();
+  settle();
+  ui.push();
+}
 
 function addProfile(name) {
   const base = String(name || "").trim().slice(0, 40) || "Profile";
@@ -265,6 +320,7 @@ module.exports = {
   profiles,
   PRIVATE,
   isPrivate,
+  isOwn,
   forgetPrivate,
   profileOf,
   findProfile,
@@ -278,8 +334,10 @@ module.exports = {
   openMediaAccess,
   systemMedia,
   answer,
-  dismiss,
+  leavePage,
   question,
+  siteAccess,
+  setAccess,
   downloads,
   downloadItems,
   addProfile,

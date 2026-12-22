@@ -13,17 +13,42 @@ body.vertical {
   --rail-bg: light-dark(#f1f4f9, #1a1d24);
   --rail-ink: light-dark(#1e2535, #f0f3fb);
   --rail-muted: light-dark(#556177, #b3bdcf);
-  --rail-active: light-dark(#fff, #323846);
+  --rail-active: light-dark(rgb(255 255 255 / 86%), rgb(255 255 255 / 15%));
   --rail-accent: light-dark(#345fea, #91b2ff);
-  --rail-hover: light-dark(#4559880e, #ffffff10);
+  --rail-hover: light-dark(rgb(40 56 96 / 6%), rgb(255 255 255 / 8%));
+  --card: 12px;
   --rail-rule: light-dark(#28385c17, #ffffff16);
   display: grid;
   grid-template-columns: var(--rail-head) minmax(0, 1fr) auto;
   grid-template-rows: var(--toolbar-height) 1fr;
+  background: none;
+}
+/* The window is one sheet of glass, and the toolbar and the page are a card let into it. This is that sheet: all that
+   lies outside the card, tinted, down to the thin edge around it. macOS blurs the desktop behind (main.cjs). */
+body.vertical::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: var(--gutter) var(--gutter) var(--gutter) var(--rail);
+  border-radius: var(--card);
+  box-shadow:
+    0 0 0 0.5px light-dark(rgb(24 36 72 / 14%), rgb(0 0 0 / 55%)),
+    0 1px 3px light-dark(rgb(24 36 72 / 10%), rgb(0 0 0 / 30%)),
+    0 4px 14px light-dark(rgb(24 36 72 / 9%), rgb(0 0 0 / 28%)),
+    0 0 0 100vmax var(--rail-bg);
+  pointer-events: none;
+}
+/* Folded, the sidebar is narrower than the window buttons, so the toolbar stays out on the glass and only the page is
+   the card. */
+body.vertical.collapsed::before {
+  inset-block-start: var(--page-top);
+}
+body.vertical.mac {
+  --rail-bg: light-dark(rgb(243 246 252 / 42%), rgb(22 24 30 / 42%));
 }
 body.vertical.private {
   --rail-bg: #24252a;
-  --rail-active: #3c3d44;
+  --rail-active: #ffffff1f;
   --rail-ink: #eeedf2;
   --rail-muted: #bcbcc7;
   --rail-accent: #c7bfdc;
@@ -41,20 +66,31 @@ body.vertical #strip {
   inset: 0 auto auto 0;
   width: var(--rail-head);
   height: var(--toolbar-height);
-  background: var(--rail-bg);
-  box-shadow: inset -1px 0 var(--rail-rule);
   -webkit-app-region: drag;
-}
-.vertical.collapsed #strip::before {
-  background: var(--bg);
-  box-shadow: inset 0 -1px var(--line);
 }
 .vertical #toolbar {
   grid-area: 1 / 2;
-  height: 100%;
+  height: auto;
   min-width: 0;
-  padding: 0 12px 0 6px;
-  box-shadow: inset 0 -1px var(--line);
+  margin: var(--gutter) var(--gutter) 0 0;
+  padding: 0 10px 0 6px;
+  border-radius: var(--card) var(--card) 0 0;
+  box-shadow: none;
+}
+.vertical.collapsed :is(#toolbar, #bookmarkBar) {
+  background: none;
+}
+/* The page's own corners are round on every side; under the toolbar these two fill in what they leave. */
+.vertical:not(.collapsed) :is(#toolbar, #bookmarkBar)::after {
+  --fill-in: transparent calc(var(--card) - 0.5px), var(--bg) var(--card);
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--card);
+  background:
+    radial-gradient(circle at 100% 100%, var(--fill-in)) left / var(--card) 100% no-repeat,
+    radial-gradient(circle at 0 100%, var(--fill-in)) right / var(--card) 100% no-repeat;
+  pointer-events: none;
 }
 .vertical #address {
   min-width: 0;
@@ -70,9 +106,11 @@ body.vertical #strip {
   --fg: var(--rail-ink);
   color: var(--fg);
 }
-.vertical #toolbar:has(~ #bookmarkBar:not([hidden])),
-.vertical.collapsed:has(#bookmarkBar:not([hidden])) #strip::before {
-  box-shadow: none;
+.vertical #frame {
+  border-radius: 0 0 var(--card) var(--card);
+}
+.vertical.collapsed #frame {
+  border-radius: var(--card);
 }
 .vertical #toolbar > .icon {
   border-radius: 9px;
@@ -106,11 +144,10 @@ body.vertical #strip {
 #bookmarkBar {
   position: fixed;
   z-index: 1;
-  inset: var(--toolbar-height) 0 auto var(--rail);
+  inset: var(--toolbar-height) var(--gutter) auto var(--rail);
   height: calc(var(--page-top) - var(--toolbar-height));
   padding: 0 8px 6px 6px;
   background: var(--bg);
-  box-shadow: inset 0 -1px var(--line);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -158,7 +195,7 @@ body.vertical #strip {
 .vertical :is(#railToggle, #spaceBtn, #searchTabs) {
   position: fixed;
   z-index: 2;
-  top: 9px;
+  top: 12px;
   display: grid;
   width: 28px;
   height: 28px;
@@ -260,14 +297,10 @@ body.vertical #strip {
   inset: var(--toolbar-height) auto 0 0;
   width: var(--rail);
   padding: 35px 12px 12px;
-  background: var(--rail-bg);
-  box-shadow: inset -1px 0 var(--rail-rule);
   -webkit-app-region: no-drag;
 }
 .vertical.collapsed #tabRail {
-  /* This edge meets a native web view. A rounded cutout would expose the window backing. */
   padding-top: 113px;
-  border-radius: 0;
 }
 .vertical #tabRail::before {
   content: "";
@@ -294,7 +327,7 @@ body.vertical #strip {
   height: 34px;
   padding: 0 5px 0 8px;
   gap: 10px;
-  border-radius: 9px;
+  border-radius: 11px;
   color: var(--rail-muted);
 }
 .vertical .tab .title, .vertical:not(.collapsed) #tabResults .st {
@@ -318,19 +351,26 @@ body.vertical #strip {
   width: 16px;
   height: 16px;
 }
+/* The tab in front lies on a piece of glass, which slides there from the one before it (tab-motion.js). */
 .vertical .tab.on, .vertical .tab.dragging, .vertical:not(.collapsed) #tabResults .here {
   color: var(--rail-ink);
+}
+.vertical .tab:is(.on, .dragging) {
+  background: none;
+}
+.vertical .tab.on::before, .vertical:not(.collapsed) #tabResults .here {
   background: var(--rail-active);
-  box-shadow: inset 0 0 0 1px var(--rail-rule), 0 1px 2px #13244a0b;
+  box-shadow:
+    inset 0 0.5px 0.5px light-dark(#fff, rgb(255 255 255 / 26%)),
+    0 0 0 0.5px light-dark(rgb(24 36 72 / 9%), rgb(255 255 255 / 7%)),
+    0 1px 3px light-dark(rgb(24 36 72 / 13%), rgb(0 0 0 / 22%));
 }
 .vertical .tab.on::before {
   content: "";
   position: absolute;
-  left: 0;
-  height: 14px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--rail-accent);
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
   pointer-events: none;
 }
 .vertical .tab .x, .vertical #tabResults .x {
@@ -347,10 +387,10 @@ body.vertical #strip {
   background: var(--rail-rule);
 }
 .vertical #newTab {
-  flex: 0 0 32px;
+  flex: 0 0 34px;
   width: 100%;
-  margin-top: 5px;
-  border-radius: 9px;
+  margin-top: 4px;
+  border-radius: 11px;
   color: var(--rail-muted);
 }
 .vertical:not(.collapsed) #newTab {
@@ -432,9 +472,14 @@ body.vertical #strip {
   max-height: none;
   padding: 0 12px 12px;
   border-radius: 0;
-  background: var(--rail-bg);
-  box-shadow: inset -1px 0 var(--rail-rule);
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
   transition: none;
+}
+/* It stands on the same glass, so what it takes the place of steps aside. */
+.vertical:not(.collapsed):has(#tabPicker:popover-open) :is(#tabRail, #spaceBtn) {
+  visibility: hidden;
 }
 .vertical:not(.collapsed) #tabField {
   height: 36px;
@@ -451,7 +496,7 @@ body.vertical #strip {
 .vertical:not(.collapsed) #tabResults .sug.on {
   color: var(--rail-ink);
 }
-.vertical:not(.collapsed) #tabResults .su {
+.vertical:not(.collapsed) #tabResults .su, .vertical:not(.collapsed) #tabResults .here::before {
   display: none;
 }
 .vertical #dlMenu {
