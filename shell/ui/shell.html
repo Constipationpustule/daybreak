@@ -72,7 +72,7 @@
         <div id="tabResults" role="listbox" data-t-aria="searchTabs"></div>
         <p id="noTabs" role="status" data-t="noMatchingTabs" hidden></p>
       </div>
-      <button id="spaceBtn" data-t-title="spacesTip" data-t-aria="spaces">
+      <button id="spaceBtn" data-t-aria="spaces" aria-haspopup="menu">
         <span id="deskMark" aria-hidden="true">
           <svg viewBox="0 0 24 24">
             <g class="sun">
@@ -119,6 +119,16 @@
         </span>
         <input id="url" spellcheck="false" autocomplete="off" data-t-ph="addressPh" data-t-aria="address">
         <span id="pretty" aria-hidden="true"><b></b><span></span></span>
+        <button type="button" id="access" hidden popovertarget="accessPanel" aria-haspopup="dialog"></button>
+        <button type="button" id="copyUrl" data-t-title="copyAddressTip" data-t-aria="copyAddress">
+          <svg viewBox="0 0 20 20">
+            <g class="link">
+              <path d="M8.4 11.6a3 3 0 0 0 4.3 0l2.6-2.6a3 3 0 0 0-4.3-4.3l-1 1" />
+              <path d="M11.6 8.4a3 3 0 0 0-4.3 0L4.7 11A3 3 0 0 0 9 15.3l1-1" />
+            </g>
+            <path class="ok" d="m5 10.5 3.4 3.4L15 7" />
+          </svg>
+        </button>
         <button type="button" id="star" hidden data-t-aria="bookmarkAria">
           <svg viewBox="0 0 20 20">
             <path d="m10 3.4 2 4.2 4.6.6-3.4 3.2.9 4.6L10 13.8 5.9 16l.9-4.6-3.4-3.2 4.6-.6z" />
@@ -128,6 +138,7 @@
         <div id="omni" role="listbox" hidden></div>
         <div id="ask" role="alertdialog" aria-live="assertive" hidden></div>
       </form>
+      <div id="accessPanel" popover role="dialog" data-t-aria="siteAccess"></div>
       <div id="find" hidden>
         <input id="findQ" spellcheck="false" autocomplete="off" data-t-ph="findPh" data-t-aria="findPh"><span
           id="findN"
@@ -266,6 +277,7 @@
       </div>
     </div>
     <script src="strings.js"></script>
+    <script src="parts.js"></script>
     <script src="tab-search.js"></script>
     <script src="tab-motion.js"></script>
     <script src="shell.js"></script>

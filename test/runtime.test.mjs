@@ -22,7 +22,7 @@ test("vertical tabs fit small windows without losing the preferred width", () =>
   assert.equal(tabLayout(prefs, 1320).top, 46);
   assert.equal(tabLayout(prefs, 1320, true).top, 81);
   assert.equal(tabLayout({ ...prefs, collapsedTabs: true }, 640).left, 56);
-  assert.deepEqual(tabLayout({ ...prefs, verticalTabs: false }, 640), { left: 0, top: 84 });
+  assert.deepEqual(tabLayout({ ...prefs, verticalTabs: false }, 640), { left: 0, top: 84, gutter: 0 });
   for (const width of [184, 240, 360]) assert.ok(validTabWidth(width));
   for (const width of [183, 361, 180.5, "200", NaN]) assert.ok(!validTabWidth(width));
 });

@@ -73,7 +73,8 @@ const spaces = new Map([[HOME, {
   muted: false,
 }]]);
 /** Filled in by main.cjs: tell the window's own pages that something changed; is this tab the one the user is looking
- *  at? A profile's session has just been made (extensions are loaded into it). Say something to the user. */
+ *  at? A profile's session has just been made (extensions are loaded into it). Say something to the user, with
+ *  something they can do about it if there is: `{ label, send: [what the button asks for, its argument] }`. */
 const ui = { push() {}, pushSoon() {}, shows: () => false, sessionMade() {}, notice() {} };
 
 const turns = new WeakMap();

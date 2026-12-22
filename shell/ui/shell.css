@@ -21,6 +21,16 @@
   --hair: rgba(0, 0, 0, 0.06);
   --focus: 0 0 0 2px rgba(91, 140, 255, 0.55);
   --float: 0 0 8px rgba(0, 0, 0, 0.1), 0 12px 32px rgba(0, 0, 0, 0.12);
+  /* Glass: its tint over what shows through, a mark on it, and the light along its edge, strongest from above. */
+  --pane: rgb(255 255 255 / 76%);
+  --pane-fill: rgb(0 0 0 / 6%);
+  --pane-fill-2: rgb(0 0 0 / 11%);
+  --pane-knob: #fff;
+  --pane-edge:
+    inset 0 0 0 0.5px rgb(255 255 255 / 70%),
+    inset 0 1px 1px rgb(255 255 255 / 95%),
+    inset 0 -1px 1px rgb(255 255 255 / 45%),
+    0 0 0 0.5px rgb(0 0 0 / 12%);
 
   --out: cubic-bezier(0.22, 1, 0.36, 1);
   /* How far under the toolbar's edge everything that drops from it hangs, so the lists share one line. */
@@ -47,6 +57,15 @@
     --blue: #6b97ff;
     --hair: rgba(255, 255, 255, 0.08);
     --float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.6);
+    --pane: rgb(28 28 31 / 72%);
+    --pane-fill: rgb(255 255 255 / 10%);
+    --pane-fill-2: rgb(255 255 255 / 17%);
+    --pane-knob: rgb(255 255 255 / 24%);
+    --pane-edge:
+      inset 0 0 0 0.5px rgb(255 255 255 / 16%),
+      inset 0 1px 1px rgb(255 255 255 / 24%),
+      inset 0 -1px 1px rgb(255 255 255 / 8%),
+      0 0 0 0.5px rgb(0 0 0 / 60%);
   }
 }
 * {
@@ -532,7 +551,7 @@ body:not(.loading) #progress::after {
 /* ---- the edge around an agent's page ---- */
 #frame {
   position: fixed;
-  inset: var(--page-top, 84px) 0 0 var(--rail, 0px);
+  inset: var(--page-top, 84px) var(--gutter, 0px) var(--gutter, 0px) var(--rail, 0px);
   border-radius: calc(var(--page-r, 12px) + 4px);
   overflow: hidden;
   background: var(--bg);
@@ -544,7 +563,7 @@ body:not(.loading) #progress::after {
   inset: 0;
   box-sizing: border-box;
   border: 4px solid var(--edge-you);
-  border-radius: inherit;
+  border-radius: calc(var(--page-r, 12px) + 4px);
   opacity: 0;
   transition: opacity 0.4s;
 }
@@ -704,8 +723,6 @@ body:not(.loading) #progress::after {
   min-width: 230px;
   padding: 6px;
   border-radius: 14px;
-  background: var(--bg);
-  box-shadow: var(--float);
 }
 #row .menu {
   width: 260px;
@@ -1000,7 +1017,7 @@ body:not(.loading) #progress::after {
 /* The thumbnail has the same light as the full-size Desk. */
 .thumb .agent-light {
   display: none;
-  --depth: 10cqw;
+  --depth: 26cqw;
   inset: 1px;
   border-radius: inherit;
   z-index: 1;
@@ -1587,6 +1604,9 @@ body:not(.loading) #progress::after {
 .card:hover .thumb {
   box-shadow: 0 0 0 1px var(--line), 0 10px 24px -14px rgba(0, 0, 0, 0.3);
 }
+.sweeping .card.finished {
+  opacity: 0.35;
+}
 /* The Desk you are in: a grey ring standing a little off the window. */
 .card.current .thumb, .card.current:hover .thumb {
   box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--ring);
@@ -1737,8 +1757,6 @@ body:not(.loading) #progress::after {
   z-index: 7;
   padding: 6px;
   border-radius: 16px;
-  background: var(--bg);
-  box-shadow: var(--float);
   cursor: default;
 }
 .sug {
@@ -1792,8 +1810,6 @@ body:not(.loading) #progress::after {
   padding: 6px;
   border: 0;
   border-radius: 14px;
-  background: var(--bg);
-  box-shadow: var(--float);
   color: var(--fg);
   -webkit-app-region: no-drag;
 }
@@ -1851,8 +1867,6 @@ body:not(.loading) #progress::after {
   border: 0;
   border-radius: 14px;
   overflow: hidden;
-  background: var(--bg);
-  box-shadow: var(--float);
   color: var(--fg);
   -webkit-app-region: no-drag;
 }
@@ -2211,23 +2225,42 @@ body.wait #frame::before {
   animation: rise 0.4s var(--expo) backwards;
 }
 /* Whatever hangs under a control arrives from it and leaves the way it came, quicker than it arrived. */
-#omni, #ask, .menu, #extPanel, #tabPicker {
+#omni, #ask, .menu, #extPanel, #tabPicker, #accessPanel, #desks {
   transition:
     opacity 0.16s var(--out),
-    translate 0.16s var(--out),
+    scale 0.16s var(--out),
     display 0.16s allow-discrete,
     overlay 0.16s allow-discrete;
 }
-:is(#omni, #ask, .menu)[hidden], :is(#extPanel, #tabPicker):not(:popover-open) {
+:is(#omni, #ask, .menu, #desks)[hidden], :is(#extPanel, #tabPicker, #accessPanel):not(:popover-open) {
   opacity: 0;
-  translate: 0 -6px;
+  scale: 0.985;
   pointer-events: none;
   transition-duration: var(--leave);
 }
 @starting-style {
-  #omni, #ask, .menu, #extPanel:popover-open, #tabPicker:popover-open {
+  #omni, #ask, .menu, #extPanel:popover-open, #tabPicker:popover-open, #accessPanel:popover-open, #desks {
     opacity: 0;
-    translate: 0 -6px;
+    scale: 0.985;
+  }
+}
+/* What floats is glass. Over a web page a view below blurs what shows through (glass.cjs), standing where the piece
+   settles from the start, so a piece grows into it and never slides. Over our own page the piece blurs for itself. */
+#omni, #ask, .menu, #extPanel, #tabPicker, #accessPanel, #desks {
+  --fill: var(--pane-fill);
+  --fill-2: var(--pane-fill-2);
+  --knob: var(--pane-knob);
+  --faint: var(--mut);
+  transform-origin: 50% 0;
+  background: var(--pane);
+  backdrop-filter: blur(26px);
+  box-shadow:
+    var(--pane-edge),
+    var(--float);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --pane: var(--bg);
   }
 }
 .cbar {
@@ -2280,8 +2313,154 @@ body.board #frame::before {
 #star:active {
   transform: scale(0.88);
 }
+/* The address itself stops short of whatever stands at its end. */
 #address:has(#star:not([hidden])) #pretty {
   right: 44px;
+}
+#address:has(#access:not([hidden])) #pretty, #address.pretty:hover #pretty {
+  right: 74px;
+}
+#address.pretty:has(#access:not([hidden])):hover #pretty {
+  right: 104px;
+}
+#access, #copyUrl {
+  -webkit-app-region: no-drag;
+  flex: none;
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  margin-right: 2px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--faint);
+  transition: background 0.15s, color 0.15s, opacity 0.15s;
+}
+:is(#access, #copyUrl):hover, #address:has(+ #accessPanel:popover-open) #access {
+  background: var(--fill-3);
+  color: var(--fg);
+}
+:is(#access, #copyUrl) svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.6;
+}
+#access.off {
+  color: var(--red);
+}
+/* Copying the address is offered with the pointer or the keyboard there, and says it is done with a tick. */
+#copyUrl {
+  position: absolute;
+  right: 38px;
+  opacity: 0;
+}
+#address:has(#access:not([hidden])) #copyUrl {
+  right: 68px;
+}
+#address:not(.pretty) #copyUrl {
+  display: none;
+}
+#address:hover #copyUrl, #copyUrl:focus-visible, #copyUrl.copied {
+  opacity: 1;
+}
+#address:focus-within:not(:has(#copyUrl:focus-visible)) #copyUrl {
+  display: none;
+}
+#copyUrl :is(.link, .ok) {
+  transition: opacity 0.15s, stroke-dashoffset 0.28s var(--out);
+}
+#copyUrl .ok {
+  stroke: var(--green);
+  stroke-width: 2;
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+  opacity: 0;
+}
+#copyUrl.copied .link {
+  opacity: 0;
+}
+#copyUrl.copied .ok {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+/* What the site in front may use, under its button. */
+#accessPanel {
+  position: fixed;
+  inset: calc(var(--toolbar-height) + var(--hang)) auto auto auto;
+  width: 320px;
+  margin: 0;
+  padding: 14px;
+  border: 0;
+  border-radius: 20px;
+  color: var(--fg);
+  -webkit-app-region: no-drag;
+}
+#accessPanel h2 {
+  margin: 0 2px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.use {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 2px;
+  font-size: 13.5px;
+}
+.use > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.6;
+  color: var(--mut);
+}
+.use > span {
+  flex: 1;
+}
+.use .seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+.use .seg button {
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--mut);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.use .seg button.on {
+  background: var(--knob);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+}
+#accessPanel .foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 12px 2px 0;
+  border-top: 1px solid var(--hair);
+}
+#accessPanel .foot p {
+  flex: 1;
+  margin: 0;
+  color: var(--mut);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+#accessPanel .foot .pill {
+  flex: none;
+  height: 30px;
+  padding: 0 14px;
+  font-size: 12.5px;
 }
 /* On an extension's page in the Chrome Web Store: the way to add it here. */
 #storeAdd {
@@ -2338,8 +2517,6 @@ body.board #frame::before {
   width: 340px;
   padding: 16px;
   border-radius: 18px;
-  background: var(--bg);
-  box-shadow: var(--float);
   cursor: default;
 }
 #ask p {
@@ -2387,6 +2564,10 @@ body.private :is(#strip, #toolbar) {
   --line: #ffffff21;
   --hair: #ffffff14;
   --blue: #a0baff;
+  --pane: rgb(36 37 42 / 76%);
+  --pane-fill: rgb(255 255 255 / 10%);
+  --pane-fill-2: rgb(255 255 255 / 17%);
+  --pane-knob: rgb(255 255 255 / 24%);
   color: var(--fg);
 }
 body.private #address {

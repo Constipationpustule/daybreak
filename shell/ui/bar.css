@@ -22,12 +22,16 @@ body {
   max-width: calc(100vw - 16px);
   box-sizing: border-box;
   height: 52px;
-  padding: 0 6px 0 0;
-  border-radius: 19px;
-  background: linear-gradient(120deg, rgb(42 43 47 / 95%), rgb(18 19 22 / 96%));
+  padding: 0 8px 0 4px;
+  border-radius: 26px;
+  background: rgb(20 21 25 / 62%);
   color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 6px 20px rgba(0, 0, 0, 0.24);
-  /* It comes up from below and goes back the same way, quicker than it came. */
+  box-shadow:
+    inset 0 0 0 0.5px rgb(255 255 255 / 22%),
+    inset 0 1px 1px rgb(255 255 255 / 34%),
+    inset 0 -1px 1px rgb(255 255 255 / 12%),
+    0 6px 18px rgb(0 0 0 / 22%);
+  /* It grows into its glass, a view below that stands in place from the start (glass.cjs). */
   transition: opacity 0.36s var(--expo), transform 0.36s var(--expo), display 0.36s allow-discrete;
   position: relative;
   overflow: hidden;
@@ -35,14 +39,19 @@ body {
 .bar[hidden] {
   display: none;
   opacity: 0;
-  transform: translateY(10px) scale(0.98);
+  transform: scale(0.98);
   transition-duration: 0.14s;
   transition-timing-function: ease-in;
 }
 @starting-style {
   .bar {
     opacity: 0;
-    transform: translateY(10px) scale(0.98);
+    transform: scale(0.98);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .bar {
+    background: #1b1c20;
   }
 }
 #grip {
@@ -145,7 +154,7 @@ button {
   padding: 0 14px;
   display: inline-flex;
   align-items: center;
-  border-radius: 10px;
+  border-radius: 18px;
   font: inherit;
   font-weight: 600;
   font-size: 13px;

@@ -4,6 +4,8 @@ const { BrowserWindow } = require("electron");
 const path = require("node:path");
 const { HIDDEN, UI } = require("./shared.cjs");
 
+const FADE = 400;
+
 function createAgentOverlay(parent, preload) {
   const layer = new BrowserWindow({
     parent,
@@ -21,13 +23,16 @@ function createAgentOverlay(parent, preload) {
   layer.setIgnoreMouseEvents(true);
   layer.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 
-  let state = null, ready = false;
+  let state = null, ready = false, fading;
   function sync() {
     if (!ready || layer.isDestroyed() || parent.isDestroyed()) return;
-    if (!state || HIDDEN || !parent.isVisible() || parent.isMinimized()) {
+    clearTimeout(fading);
+    if (HIDDEN || !parent.isVisible() || parent.isMinimized()) {
       if (layer.isVisible()) layer.hide();
       return;
     }
+    // The page takes a moment to let the light go down.
+    if (!state) return void (fading = setTimeout(() => layer.isDestroyed() || layer.hide(), FADE));
     // A background task must never raise the user's browser over another app.
     if (!layer.isVisible() && !parent.isFocused()) return;
     layer.setBounds(parent.getContentBounds());

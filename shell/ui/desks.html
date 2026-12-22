@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>desks</title>
+    <link rel="stylesheet" href="shell.css">
+    <link rel="stylesheet" href="desks.css">
+  </head>
+  <body>
+    <div id="desks" role="menu" data-t-aria="spaces" hidden>
+      <div id="list"></div>
+      <div id="foot">
+        <button id="new" role="menuitem">
+          <svg viewBox="0 0 20 20"><path d="M10 4.25v11.5M4.25 10h11.5" /></svg><span data-t="newSpace"></span>
+        </button>
+        <button id="all" role="menuitem"><span data-t="allDesks"></span><kbd aria-hidden="true">⌥S</kbd></button>
+      </div>
+    </div>
+    <script src="strings.js"></script>
+    <script src="parts.js"></script>
+    <script src="desks.js"></script>
+  </body>
+</html>

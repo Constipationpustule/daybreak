@@ -1,0 +1,245 @@
+/* The Desk menu. The view is larger than the menu by the room its shadow needs; the glass itself is a view below. */
+html, body {
+  background: transparent;
+}
+body {
+  padding: 6px 44px 44px;
+}
+#desks {
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  overflow: hidden;
+  transform-origin: 85% 0;
+}
+#list {
+  min-height: 0;
+  padding: 6px 6px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#list h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  height: 27px;
+  margin: 0;
+  padding: 8px 8px 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 14px;
+}
+#list h2 b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#list h2.wait {
+  color: color-mix(in srgb, var(--amber) 72%, var(--fg));
+}
+#list h2 button {
+  margin: 0 -2px 0 auto;
+  padding: 1px 8px;
+  border-radius: 9px;
+  color: var(--mut);
+}
+#list h2 button:hover {
+  background: var(--fill-2);
+  color: var(--fg);
+}
+/* Only the user's own Desks: there is nothing to tell them apart from. */
+#list h2.own:first-child {
+  display: none;
+}
+.desk {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 60px;
+  padding: 5px 10px 5px 5px;
+  border-radius: 14px;
+  cursor: pointer;
+  outline: 0;
+}
+.desk:hover, .desk:focus-visible {
+  background: var(--fill);
+}
+.look {
+  position: relative;
+  flex: none;
+  width: 78px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.look img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  object-position: top;
+}
+/* A hairline over the picture, which may be as white as the glass. The Desk in front has the accent there. */
+.look::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.desk.current .look::after {
+  box-shadow: inset 0 0 0 2px var(--blue), inset 0 0 0 3px color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.desk.private .look {
+  background: #202125;
+}
+.desk.private .look::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  background: #c3bdd8;
+  mask: url("private.svg") center / contain no-repeat;
+}
+/* Who has it, on the corner of the picture: the agent mark, ticking while it works, amber while it waits. */
+.doing {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  display: none;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--blue);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 24%);
+}
+.doing svg {
+  width: 13px;
+  height: 13px;
+  overflow: visible;
+}
+.desk:is(.agent, .wait) .doing {
+  display: grid;
+}
+.desk.wait .doing {
+  background: var(--amber);
+}
+.desk.agent .doing .d {
+  animation: tick 1.4s linear infinite;
+  animation-delay: calc(sibling-index() * -0.2s);
+}
+.what {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.what > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.what b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.what small {
+  color: var(--mut);
+  font-size: 12px;
+}
+.desk.wait small {
+  color: color-mix(in srgb, var(--amber) 72%, var(--fg));
+}
+.desk .avatar {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+}
+.desk .tools {
+  position: static;
+  display: none;
+  gap: 2px;
+  opacity: 1;
+}
+.desk:not(.home):is(:hover, :focus-within, .sure) .tools {
+  display: flex;
+}
+.desk:not(.home):is(:hover, :focus-within, .sure) .avatar {
+  display: none;
+}
+.desk .act {
+  width: 26px;
+  height: 26px;
+  background: none;
+  box-shadow: none;
+  color: var(--mut);
+  opacity: 1;
+  translate: none;
+}
+.desk .act:hover {
+  background: var(--fill-2);
+  color: var(--fg);
+}
+.desk .pin[aria-pressed="true"] {
+  color: var(--blue);
+}
+.desk.sure .pin {
+  display: none;
+}
+.desk.sure .close {
+  width: auto;
+  padding: 0 10px;
+  border-radius: 13px;
+  background: var(--red);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+#foot {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  margin: 0 6px;
+  padding: 5px 0 6px;
+  border-top: 1px solid var(--hair);
+}
+#foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 14px;
+  color: var(--mut);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+#foot button:hover, #foot button:focus-visible {
+  background: var(--fill);
+  color: var(--fg);
+}
+#foot svg {
+  width: 15px;
+  height: 15px;
+  margin-left: -2px;
+}
+#foot kbd {
+  color: var(--faint);
+  font: inherit;
+  font-weight: 500;
+}
+/* Opened by itself, it says one thing. */
+.call #foot {
+  display: none;
+}
+.call #list {
+  padding-bottom: 6px;
+}
