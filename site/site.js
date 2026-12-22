@@ -10,6 +10,21 @@ for (const button of document.querySelectorAll("[data-copy]")) {
   });
 }
 
+// The errands to hand over take turns. The copy button takes whichever is showing.
+const ask = document.querySelector("[data-more]");
+if (ask && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const lines = [ask.textContent.trim(), ...JSON.parse(ask.dataset.more)];
+  let shown = 0;
+  const turn = async () => {
+    if (ask.parentElement.matches(":hover, :focus-within")) return;
+    const away = { opacity: 0, transform: "translateY(-14px)" };
+    await ask.animate([{}, away], { duration: 260, easing: "ease-in" }).finished;
+    ask.textContent = lines[shown = (shown + 1) % lines.length];
+    ask.animate([{ opacity: 0, transform: "translateY(14px)" }, {}], { duration: 420, easing: "ease-out" });
+  };
+  setInterval(turn, 4200);
+}
+
 // Following a link to the other language is a choice, kept for the next visit (see language.js).
 for (const link of document.querySelectorAll("[data-language]")) {
   link.addEventListener("click", () => localStorage.setItem("language", link.dataset.language));
