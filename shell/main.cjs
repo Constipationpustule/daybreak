@@ -2166,6 +2166,9 @@ function openWindow() {
     minHeight: 440,
     show: false,
     title: "Daybreak",
+    // Said here and not only in dressWindow: a window that was not created as glass never clears its last frame, and
+    // the see-through tint piles up into blocks of colour.
+    vibrancy: "sidebar",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
   });
   const ours = () =>
