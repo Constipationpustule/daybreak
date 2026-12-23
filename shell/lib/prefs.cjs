@@ -28,6 +28,7 @@ const prefs = {
   muteAgents: true,
   idleMinutes: 30,
   still: false,
+  sleepTabs: true,
 };
 /** What each preference may be set to. */
 const PREF_OK = {
@@ -45,6 +46,7 @@ const PREF_OK = {
   muteAgents: (v) => typeof v === "boolean",
   idleMinutes: (v) => [0, 10, 30, 60, 120].includes(v),
   still: (v) => typeof v === "boolean",
+  sleepTabs: (v) => typeof v === "boolean",
 };
 
 function loadPrefs() {

@@ -443,6 +443,7 @@ function sections() {
           t("sStartupNote"),
           radios(P.startup, [["restore", t("sRestore")], ["newtab", t("sNewTabPage")]], (v) => set("startup", v)),
         ),
+        row(t("sSleep"), t("sSleepNote"), toggle(P.sleepTabs, (v) => set("sleepTabs", v), t("sSleep"))),
       ]],
     },
     {

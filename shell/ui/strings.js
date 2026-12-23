@@ -295,6 +295,9 @@
     sSystemLang: (n) => `System (${n})`,
     sStartup: "On startup",
     sStartupNote: "What the browser opens with. Agents' Desks never come back after a restart.",
+    sSleep: "Put idle tabs to sleep",
+    sSleepNote:
+      "Your tabs left alone for an hour give back their memory and load again when you return. Tabs playing sound, allowed to notify you, or holding text you typed stay awake.",
     sRestore: "Continue where you left off",
     sNewTabPage: "Open the start page",
     sEngine: "Search engine",
@@ -731,6 +734,9 @@
     sSystemLang: (n) => `跟随系统（${n}）`,
     sStartup: "启动时",
     sStartupNote: "浏览器启动后打开什么。Agent 的工作台重启后不会恢复。",
+    sSleep: "闲置标签页自动休眠",
+    sSleepNote:
+      "你的标签页闲置一小时后会释放内存，点回去时重新加载。正在播放声音、允许发通知，或有未提交文字的标签页不会休眠。",
     sRestore: "继续上次浏览的标签页",
     sNewTabPage: "打开起始页",
     sEngine: "搜索引擎",

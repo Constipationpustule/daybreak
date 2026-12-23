@@ -93,6 +93,7 @@ const {
   command,
 } = require("./lib/places.cjs");
 const { findIcon, forgetIcons, iconData } = require("./lib/icons.cjs");
+const { wake, watchIdle } = require("./lib/sleep.cjs");
 const chrome = require("./lib/chrome.cjs");
 const {
   loadExtensions,
@@ -292,7 +293,18 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
     },
   );
   const wc = view.webContents;
-  const t = { id: wc.id, view, wc, space: spaceKey, title: "", url: "", fav: "", loading: false, layer: "under" };
+  const t = {
+    id: wc.id,
+    view,
+    wc,
+    space: spaceKey,
+    title: "",
+    url: "",
+    fav: "",
+    loading: false,
+    layer: "under",
+    leftAt: Date.now(),
+  };
   tabs.set(t.id, t);
   s.tabIds.push(t.id);
   view.setVisible(false);
@@ -465,6 +477,7 @@ function closeTab(id) {
 function moveTab(t, key) {
   const from = spaces.get(t.space), to = spaces.get(key);
   if (!to || from === to || from.profile !== to.profile) return; // a page cannot change logins
+  wake(t);
   from.tabIds.splice(from.tabIds.indexOf(t.id), 1);
   if (from.active === t.id) from.active = from.tabIds.at(-1) ?? null;
   to.tabIds.push(t.id);
@@ -617,11 +630,7 @@ function layout() {
     const on = !panelOpen && t.space === current && s.active === t.id;
     const working = own?.state === "agent";
     const full = on && t.full;
-    if (on && t.pending) {
-      const u = t.pending;
-      t.pending = null;
-      t.wc.loadURL(u).catch(() => {});
-    }
+    if (on) wake(t);
     fitPage(
       t,
       full ? { x: 0, y: 0, width: w, height: h } : {
@@ -644,6 +653,7 @@ function layout() {
         deskMenu.raise();
       } else win.contentView.addChildView(t.view, 0);
     }
+    if (t.visible && !on) t.leftAt = Date.now();
     showPage(t, on || working || !!t.keep);
   }
   const showBar = !!barLook();
@@ -1981,6 +1991,9 @@ const SETTERS = {
     prefs.still = v;
     showAgent();
   },
+  sleepTabs: (v) => {
+    prefs.sleepTabs = v;
+  },
 };
 const RUN = {
   setDeskAccess,
@@ -2252,4 +2265,5 @@ app.whenReady().then(async () => {
   sessionOf("Default");
   await extensionsReady.get("Default"); // so the pages opening now already have them
   await restore();
+  watchIdle();
 });
