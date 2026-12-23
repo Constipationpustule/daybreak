@@ -121,7 +121,7 @@ const BAR_LEAVE = 160;
 // An agent's page sits inside an even edge, its corners following the window's own (rounder since macOS 26).
 const PAGE_RADIUS = process.platform === "darwin" && Number(os.release().split(".")[0]) >= 25 ? 12 : 6;
 
-app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|daybreak|Daybreak)\/\S+/g, ""); // sites refuse logins from embedded browsers
+app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|daybreak|DayBreak)\/\S+/g, ""); // sites refuse logins from embedded browsers
 // The daemon's debugging pipe would otherwise mark every page as driven by automation (navigator.webdriver), the
 // user's own browsing included, and many sites turn such a browser away.
 app.commandLine.appendSwitch("disable-blink-features", "AutomationControlled");
@@ -131,7 +131,7 @@ app.commandLine.appendSwitch("enable-features", "SpareRendererForSitePerProcess"
 /** The languages a page reads (navigator.languages: the browser's locale, then the Mac's preferred ones), so the
  *  header every request carries says the same. */
 const acceptLanguages = () => [...new Set([app.getLocale(), ...app.getPreferredSystemLanguages()])].join(",");
-app.setName("Daybreak");
+app.setName("DayBreak");
 if (HIDDEN && app.dock) app.dock.hide();
 if (process.env.DAYBREAK_PROFILE) app.setPath("userData", process.env.DAYBREAK_PROFILE);
 keepErrors();
@@ -1263,7 +1263,7 @@ const act = {
     if (prefs.verticalTabs) layout();
     push();
   },
-  /** "Add to Daybreak", on an extension's page in the Chrome Web Store: the user says yes once more, then it is fetched. */
+  /** "Add to DayBreak", on an extension's page in the Chrome Web Store: the user says yes once more, then it is fetched. */
   async addFromStore() {
     const t = activeTab(), offer = storeOffer(t?.url);
     if (offer?.state !== "new") return;
@@ -1653,7 +1653,7 @@ function menu() {
   }); // ⌘9 is the last tab, as in Chrome
   const L = T;
   app.setAboutPanelOptions({
-    applicationName: "Daybreak",
+    applicationName: "DayBreak",
     applicationVersion: app.getVersion(),
     version: `Electron ${process.versions.electron}`,
     copyright: L("sSdk"),
@@ -2165,7 +2165,7 @@ function openWindow() {
     minWidth: 640,
     minHeight: 440,
     show: false,
-    title: "Daybreak",
+    title: "DayBreak",
     // Said here and not only in dressWindow: a window that was not created as glass never clears its last frame, and
     // the see-through tint piles up into blocks of colour.
     vibrancy: "sidebar",

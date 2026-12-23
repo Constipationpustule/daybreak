@@ -1,4 +1,4 @@
-// Daybreak's launcher: what Finder, the Dock and Spotlight start. It runs the command line (src/cli.mjs) on the
+// DayBreak's launcher: what Finder, the Dock and Spotlight start. It runs the command line (src/cli.mjs) on the
 // app's own Electron, as Node; that starts the background process and the browser. A compiled program rather than a
 // shell script, so the app can be signed with the hardened runtime and notarized.
 // The code is the copy inside the app (Resources/daybreak), or, in an app built with --dev, the source folder named in
@@ -25,6 +25,6 @@ int main(void) {
   setenv("ELECTRON_RUN_AS_NODE", "1", 1);
   char *args[] = { electron, cli, "start", dev ? "--dev" : NULL, NULL };
   execv(electron, args);
-  perror("Daybreak: could not start Electron");
+  perror("DayBreak: could not start Electron");
   return 1;
 }

@@ -28,7 +28,7 @@ export function electronBinary() {
   // First the app this code is packed inside (Contents/Resources/daybreak), then the installed app, then a copy unpacked beside the source.
   return [
     join(app, "..", "..", "MacOS", "Electron"),
-    join("/Applications/Daybreak.app", inside),
+    join("/Applications/DayBreak.app", inside),
     join(app, "browser", "electron", "Electron.app", inside),
     join(app, "browser", "electron", "electron"),
   ].find((p) => existsSync(p)) || null;

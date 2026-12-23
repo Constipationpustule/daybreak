@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/banner.png" alt="Daybreak，天亮之前，都办好了。" width="100%"></p>
+<p align="center"><img src="docs/banner.png" alt="DayBreak，天亮之前，都办好了。" width="100%"></p>
 
-**Daybreak 是一款可以和 AI Agent 一起用的 macOS 浏览器。** 你在自己的标签页里工作，Agent 在独立的工作台里查资料、填表、下载文件。碰到登录或需要确认的步骤，你可以直接接手。
+**DayBreak 是一款可以和 AI Agent 一起用的 macOS 浏览器。** 你在自己的标签页里工作，Agent 在独立的工作台里查资料、填表、下载文件。碰到登录或需要确认的步骤，你可以直接接手。
 
 [安装](#安装) · [垂直标签页](#垂直标签页) · [从 Chrome 导入](#从-chrome-导入) · [隐私工作台](#隐私工作台) · [开发](#开发)
 
@@ -20,7 +20,7 @@
 
 右键点击任意标签页，选择**垂直显示标签页**。也可以在「设置 → 外观 → 标签页位置」切换。原有的标签页、顺序和当前页面都会保留。
 
-<img src="docs/vertical-tabs.png" alt="Daybreak 展开的垂直标签栏，左侧和窗口边缘是一整片玻璃，列着六个标签，右侧的卡片里是本周设计评审页面" width="100%">
+<img src="docs/vertical-tabs.png" alt="DayBreak 展开的垂直标签栏，左侧和窗口边缘是一整片玻璃，列着六个标签，右侧的卡片里是本周设计评审页面" width="100%">
 
 - **找标签**　按 **⇧⌘A** 或点搜索按钮（侧栏顶部；标签页在上方时位于标签栏右侧），输入标题或网址里的任意几个词。用 ↑ ↓ 选择，按回车切换；直接按回车回到上一个用过的标签页。只查当前工作台的标签。
 - **整理标签**　上下拖动排序，点列表下方的 ＋ 新建标签页，拖动侧栏右边缘调整宽度。
@@ -31,7 +31,7 @@
 
 ### Agent 操作与手动接管
 
-网页底部泛起蓝光，表示 Agent 正在操作；它接手时有一道光从下往上扫过一次，结束时蓝光慢慢退去。跟着指针的点阵尾迹就能看到它移到了哪里。点击时箭头轻轻缩放，没有闪光。系统或 Daybreak 的「减弱动态效果」都可以关闭动效。
+网页底部泛起蓝光，表示 Agent 正在操作；它接手时有一道光从下往上扫过一次，结束时蓝光慢慢退去。跟着指针的点阵尾迹就能看到它移到了哪里。点击时箭头轻轻缩放，没有闪光。系统或 DayBreak 的「减弱动态效果」都可以关闭动效。
 
 点「接管」或按 **⌘⇧Y** 就能自己操作。橙色圆角边框表示 Agent 在等你，完成确认后点「交还给 Agent」。
 
@@ -58,7 +58,7 @@
 
 隐私工作台之间共享临时登录状态，关闭最后一个时清除登录和 Cookie。下载的文件仍会保留，网站和网络管理员仍可能看到访问记录。
 
-<sub>界面截图使用本地示例网站和虚构数据。Daybreak 免费开源，使用 MIT 许可证。</sub>
+<sub>界面截图使用本地示例网站和虚构数据。DayBreak 免费开源，使用 MIT 许可证。</sub>
 
 ## 安装
 
@@ -66,12 +66,12 @@
 
 ### 下载安装包
 
-1. 在 [Releases](https://github.com/Constipationpustule/daybreak/releases/latest) 下载 `Daybreak-<版本>.dmg`（适用于 Apple 芯片的 Mac），打开后把 Daybreak 拖进「应用程序」。
-2. 安装包使用本机临时签名，未经 Apple 公证。如果首次打开时看到“未打开 Daybreak”，确认下载来源后，点“完成”，然后在「系统设置 → 隐私与安全性」里找到 Daybreak，点“仍要打开”并确认。
+1. 在 [Releases](https://github.com/Constipationpustule/daybreak/releases/latest) 下载 `DayBreak-<版本>.dmg`（适用于 Apple 芯片的 Mac），打开后把 DayBreak 拖进「应用程序」。
+2. 安装包使用本机临时签名，未经 Apple 公证。如果首次打开时看到“未打开 DayBreak”，确认下载来源后，点“完成”，然后在「系统设置 → 隐私与安全性」里找到 DayBreak，点“仍要打开”并确认。
 3. 在终端运行一次下面这条命令，安装供 Agent 使用的 `daybreak` 命令和配套技能。命令会放在 `~/.local/bin`。
 
    ```sh
-   /Applications/Daybreak.app/Contents/Resources/daybreak/daybreak install
+   /Applications/DayBreak.app/Contents/Resources/daybreak/daybreak install
    ```
 
 代码全部开源，不放心安装包的话可以从源码安装，效果一样。
@@ -84,7 +84,7 @@
 ./daybreak install
 ```
 
-它会下载固定版本的 Electron 并校验，生成 `/Applications/Daybreak.app`，把 `daybreak` 命令装到 `~/.local/bin`，再打开一段简短的使用介绍。
+它会下载固定版本的 Electron 并校验，生成 `/Applications/DayBreak.app`，把 `daybreak` 命令装到 `~/.local/bin`，再打开一段简短的使用介绍。
 
 卸载用 `daybreak uninstall`，登录数据默认保留。加 `--purge` 会一起删除登录数据。
 
@@ -132,21 +132,21 @@ Agent 会按安装好的技能说明，通过 `daybreak run` 执行脚本。你�
 
 ### 只导入扩展
 
-在「设置 → 扩展」选择 Chrome 和对应的 Profile，再点「导入扩展」。Daybreak 会复制新扩展，保留已安装扩展的版本和启用状态。这个入口不会读取登录 Cookie、书签和历史，也不会创建新的 Profile。
+在「设置 → 扩展」选择 Chrome 和对应的 Profile，再点「导入扩展」。DayBreak 会复制新扩展，保留已安装扩展的版本和启用状态。这个入口不会读取登录 Cookie、书签和历史，也不会创建新的 Profile。
 
 也可以点「选择文件夹」加载已解压的扩展。在这里可以停用、移除扩展，或查看加载失败的原因。启用的扩展会在所有普通 Profile 中运行，包括 Agent 的工作台。
 
 ### 从 Chrome 应用商店添加
 
-打开某个扩展在 [Chrome 应用商店](https://chromewebstore.google.com/)里的页面，地址栏右侧会出现**添加到 Daybreak**。确认后，Daybreak 会下载这个扩展并在所有普通 Profile 中启用。商店页面自带的“添加至 Chrome”按钮在 Daybreak 里不可用，请用地址栏里的这一个。
+打开某个扩展在 [Chrome 应用商店](https://chromewebstore.google.com/)里的页面，地址栏右侧会出现**添加到 DayBreak**。确认后，DayBreak 会下载这个扩展并在所有普通 Profile 中启用。商店页面自带的“添加至 Chrome”按钮在 DayBreak 里不可用，请用地址栏里的这一个。
 
-这样添加的扩展会自动更新：Daybreak 启动时和之后每隔几小时，会向 Google 的扩展更新服务查询这些扩展有没有新版本，查询里带有它们的扩展 ID。从 Chrome 导入的扩展和从文件夹加载的扩展不会自动更新。暂不支持直接打开 `.crx` 文件。
+这样添加的扩展会自动更新：DayBreak 启动时和之后每隔几小时，会向 Google 的扩展更新服务查询这些扩展有没有新版本，查询里带有它们的扩展 ID。从 Chrome 导入的扩展和从文件夹加载的扩展不会自动更新。暂不支持直接打开 `.crx` 文件。
 
 Agent 无法替你添加扩展：按钮在浏览器自己的界面上，添加前还要你再确认一次。
 
 ### 扩展能用到什么程度
 
-Daybreak 建立在 Electron 上，Chrome 的扩展接口只有一部分可用，做不到和 Chrome 完全一致。
+DayBreak 建立在 Electron 上，Chrome 的扩展接口只有一部分可用，做不到和 Chrome 完全一致。
 
 - **可以用**　内容脚本、消息通信、本地存储和同步存储（只存在本机，不会跨设备同步）、定时器、打开和查询标签页、右键菜单、Cookie、通知、导航事件。扩展新开的标签页会出现在你自己的工作台里，不会进入 Agent 的工作台。
 - **工具栏**　点工具栏上的扩展按钮，会列出每个带按钮的扩展和它设置的角标。点其中一个，会打开它的弹窗；没有弹窗的扩展会收到点击事件。
@@ -160,27 +160,27 @@ Daybreak 建立在 Electron 上，Chrome 的扩展接口只有一部分可用，
 
 - **登录状态**　读取 Cookie 时，macOS 可能会要求钥匙串授权。保存的密码不会导入，部分网站可能需要重新登录。
 - **书签和历史**　并入所选 Profile，在新标签页和地址栏建议里查看。
-- **扩展**　复制到 Daybreak 自己的目录。只想添加缺少的扩展，建议使用上面的「设置 → 扩展」入口。
+- **扩展**　复制到 DayBreak 自己的目录。只想添加缺少的扩展，建议使用上面的「设置 → 扩展」入口。
 
 导入不会改动原浏览器的数据。之后两边各自独立，不会持续同步。
 
 ## 摄像头、麦克风和屏幕共享
 
-网站第一次要用摄像头、麦克风、位置或通知时，Daybreak 会在地址栏下面问你，并记住你的选择。切到别的标签页，问题会留着等你回来。
+网站第一次要用摄像头、麦克风、位置或通知时，DayBreak 会在地址栏下面问你，并记住你的选择。切到别的标签页，问题会留着等你回来。
 
 - **改主意了**　网页要过这些权限后，地址栏右侧会出现对应的图标，被阻止时图标带斜线。点它就能改成允许或阻止，重新载入网页后生效。
-- **macOS 没放行**　网站允许了，macOS 也要允许 Daybreak。没有允许时会提示你，点「打开系统设置」直接到对应的那一页。
+- **macOS 没放行**　网站允许了，macOS 也要允许 DayBreak。没有允许时会提示你，点「打开系统设置」直接到对应的那一页。
 - **屏幕共享**　由 macOS 自己的选择窗口来选要共享的屏幕或窗口，需要 macOS 15 或更新的版本。
 - **Agent 的工作台**　始终不能使用摄像头、麦克风和屏幕共享，你接管时也一样。需要的话，在你自己的工作台里打开那个网页。
 
-## macOS 权限改了，Daybreak 里还没变怎么办？
+## macOS 权限改了，DayBreak 里还没变怎么办？
 
-从「系统设置」切回 Daybreak 的设置页会自动检测权限，也可以点「重新检测」。
+从「系统设置」切回 DayBreak 的设置页会自动检测权限，也可以点「重新检测」。
 
-- **导入浏览器数据时**，在「设置 → Profile」查看哪些浏览器可以读取。若仍显示受限，请检查「完全磁盘访问权限」里开启的是当前使用的那份 Daybreak。
-- **使用摄像头或麦克风时**，在「设置 → 隐私与安全」分别检查 macOS 对 Daybreak 的授权和对应网站的选择。两处都需要允许。旧版本中合并保存的允许记录会在网站下次使用设备时重新询问。
+- **导入浏览器数据时**，在「设置 → Profile」查看哪些浏览器可以读取。若仍显示受限，请检查「完全磁盘访问权限」里开启的是当前使用的那份 DayBreak。
+- **使用摄像头或麦克风时**，在「设置 → 隐私与安全」分别检查 macOS 对 DayBreak 的授权和对应网站的选择。两处都需要允许。旧版本中合并保存的允许记录会在网站下次使用设备时重新询问。
 
-如果 macOS 仍未应用更改，请先结束正在运行的任务，再按 ⌘Q 退出并重新打开 Daybreak。
+如果 macOS 仍未应用更改，请先结束正在运行的任务，再按 ⌘Q 退出并重新打开 DayBreak。
 
 ## 安全与隐私
 
@@ -200,7 +200,7 @@ Daybreak 建立在 Electron 上，Chrome 的扩展接口只有一部分可用，
 | `vendor/` | 第三方网页操作 SDK（构建产物）                              |
 | `test/`   | 测试和界面截图脚本                                          |
 
-用 `./daybreak install --dev` 安装时，应用直接运行源码目录里的代码，改了界面和大部分后台逻辑会自动生效。源码目录在桌面、文稿这类受保护的文件夹里时，第一次启动 macOS 会请你允许 Daybreak 访问那个文件夹。
+用 `./daybreak install --dev` 安装时，应用直接运行源码目录里的代码，改了界面和大部分后台逻辑会自动生效。源码目录在桌面、文稿这类受保护的文件夹里时，第一次启动 macOS 会请你允许 DayBreak 访问那个文件夹。
 
 ```sh
 sh test/run.sh     # 全部测试
@@ -219,11 +219,11 @@ deno task check    # 格式、lint 和脚本语法检查，CI 也跑这一条
 也可以在本机打包。
 
 ```sh
-sh mac/build.sh --dmg Daybreak.dmg                        # 只做本机签名
-sh mac/build.sh --sign --notarize --dmg Daybreak.dmg      # 正式签名并公证，需要 Developer ID 证书
+sh mac/build.sh --dmg DayBreak.dmg                        # 只做本机签名
+sh mac/build.sh --sign --notarize --dmg DayBreak.dmg      # 正式签名并公证，需要 Developer ID 证书
 sh mac/build.sh --check                                   # 查看签名和公证还缺什么
 ```
 
 ## 许可
 
-[MIT](LICENSE)。Daybreak 参考 [ego lite](https://github.com/citrolabs/ego-lite) 改编而来：网页操作 SDK 和 Agent 使用说明基于 CitroLabs 以 MIT 许可开源的 ego lite 代码，浏览器本身（界面、后台和权限控制）是 Daybreak 自己写的，基于 Electron。完整的第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。Daybreak 是独立项目，和这些第三方没有隶属或合作关系。
+[MIT](LICENSE)。DayBreak 参考 [ego lite](https://github.com/citrolabs/ego-lite) 改编而来：网页操作 SDK 和 Agent 使用说明基于 CitroLabs 以 MIT 许可开源的 ego lite 代码，浏览器本身（界面、后台和权限控制）是 DayBreak 自己写的，基于 Electron。完整的第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。DayBreak 是独立项目，和这些第三方没有隶属或合作关系。

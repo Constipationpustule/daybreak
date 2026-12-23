@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds Daybreak.app from Electron: its own name and icon, a focus guard, and a launcher.
+# Builds DayBreak.app from Electron: its own name and icon, a focus guard, and a launcher.
 #   build.sh                 a self-contained app: the code is copied inside it and runs on the app's own Electron
 #                            (as Node), so it needs neither Node.js nor this folder afterwards. Signed to run on this Mac.
 #   build.sh --dev           the app runs the code in this folder, reloading it as you edit
@@ -12,7 +12,7 @@
 #                            to the app. Uses the keychain profile DAYBREAK_NOTARY_PROFILE (default daybreak-notary),
 #                            made once with: xcrun notarytool store-credentials daybreak-notary
 #   build.sh --check         say what a signed, notarized build still needs, and stop
-# DAYBREAK_APP says where to build (default /Applications/Daybreak.app); DAYBREAK_BUNDLE_ID the app's id.
+# DAYBREAK_APP says where to build (default /Applications/DayBreak.app); DAYBREAK_BUNDLE_ID the app's id.
 # Needs Electron.app unpacked into browser/electron/ (`daybreak install` does that). Run again any time to rebuild.
 set -e; FROM="$PWD"; cd "$(dirname "$0")"; ROOT="$(cd .. && pwd)"; DEV=""; DMG=""; SIGN=""; NOTARIZE=""; CHECK=""
 while [ $# -gt 0 ]; do case "$1" in
@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --sign) SIGN=auto; case "$2" in ""|--*) ;; *) SIGN="$2"; shift ;; esac ;;
   *) echo "unknown option: $1" >&2; exit 2 ;; esac; shift; done
 case "$DMG" in ""|/*) ;; *) DMG="$FROM/$DMG" ;; esac # a relative path is relative to where the command was run
-APP="${DAYBREAK_APP:-/Applications/Daybreak.app}"; SRC="$ROOT/browser/electron/Electron.app"
+APP="${DAYBREAK_APP:-/Applications/DayBreak.app}"; SRC="$ROOT/browser/electron/Electron.app"
 BUNDLE_ID="${DAYBREAK_BUNDLE_ID:-local.daybreak.browser}"; PROFILE="${DAYBREAK_NOTARY_PROFILE:-daybreak-notary}"
 VERSION="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT/shell/package.json")"
 
@@ -29,7 +29,7 @@ developer_id() { security find-identity -v -p codesigning 2>/dev/null | sed -n '
 has_profile() { xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1; }
 if [ -n "$CHECK" ]; then
   ok() { printf '  \033[32m✓\033[0m %s\n' "$1"; }; no() { printf '  \033[31m✗\033[0m %s\n      %s\n' "$1" "$2"; }
-  echo "A signed, notarized build of Daybreak needs:"
+  echo "A signed, notarized build of DayBreak needs:"
   if xcode-select -p >/dev/null 2>&1; then ok "Xcode command line tools"; else no "Xcode command line tools" "xcode-select --install"; fi
   ID="$(developer_id)"; if [ -n "$ID" ]; then ok "$ID"; else no "a Developer ID Application certificate" "Xcode → Settings → Accounts → Manage Certificates → + → Developer ID Application (needs the Apple Developer Program)"; fi
   if has_profile; then ok "notary credentials (keychain profile $PROFILE)"; else no "notary credentials (keychain profile $PROFILE)" "xcrun notarytool store-credentials $PROFILE   (Apple ID, team id and an app-specific password from account.apple.com)"; fi
@@ -56,38 +56,37 @@ TOOLS=""; if xcode-select -p >/dev/null 2>&1; then TOOLS=1
   xcrun clang -arch "$(uname -m)" -mmacosx-version-min=12.0 -O2 -Wall disclaim.c -o disclaim
 else echo "no Xcode command line tools (xcode-select --install): building without the focus guard" >&2; fi
 [ -z "$SIGN" ] || [ -n "$TOOLS" ] || { echo "signing for other Macs needs the Xcode command line tools" >&2; exit 1; }
-if [ ! -f AppIcon.icns ] || [ icon.svg -nt AppIcon.icns ]; then # drawn from icon.svg by Electron itself
+if [ ! -f AppIcon.icns ] || [ icon.png -nt AppIcon.icns ]; then
   T="$(mktemp -d)"; S="$T/AppIcon.iconset"; mkdir "$S"
-  env -u ELECTRON_RUN_AS_NODE "$SRC/Contents/MacOS/Electron" icon-render.cjs >/dev/null 2>&1
   for n in 16 32 128 256 512; do sips -z $n $n icon.png --out "$S/icon_${n}x${n}.png" >/dev/null; d=$((n * 2)); sips -z $d $d icon.png --out "$S/icon_${n}x${n}@2x.png" >/dev/null; done
   iconutil -c icns "$S" -o AppIcon.icns; rm -rf "$T"
 fi
 
 rm -rf "$APP"; mkdir -p "$(dirname "$APP")"; cp -R "$SRC" "$APP"
 PLIST="$APP/Contents/Info.plist"; set_plist() { plutil -replace "$1" -string "$2" "$PLIST"; }
-for k in CFBundleName CFBundleDisplayName; do set_plist $k "Daybreak"; done
+for k in CFBundleName CFBundleDisplayName; do set_plist $k "DayBreak"; done
 set_plist CFBundleIdentifier "$BUNDLE_ID"; set_plist CFBundleShortVersionString "$VERSION"; set_plist CFBundleVersion "$VERSION"
-set_plist NSHumanReadableCopyright "Daybreak $VERSION. Includes open-source software: see THIRD_PARTY_NOTICES.md in Resources."
+set_plist NSHumanReadableCopyright "DayBreak $VERSION. Includes open-source software: see THIRD_PARTY_NOTICES.md in Resources."
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"; set_plist CFBundleIconFile AppIcon.icns
 cp "$(dirname "$SRC")/LICENSE" "$APP/Contents/Resources/LICENSE.electron.txt"; cp "$(dirname "$SRC")/LICENSES.chromium.html" "$APP/Contents/Resources/LICENSES.chromium.html"
 plutil -remove CFBundleIconName "$PLIST" 2>/dev/null || true
 # What macOS shows when a website the user allows asks for the camera, microphone or location (and in Chinese).
-set_plist NSCameraUsageDescription "A website you allow in Daybreak wants to use the camera."
-set_plist NSMicrophoneUsageDescription "A website you allow in Daybreak wants to use the microphone."
-set_plist NSLocationUsageDescription "A website you allow in Daybreak wants to know your location."
-set_plist NSLocationWhenInUseUsageDescription "A website you allow in Daybreak wants to know your location."
-for l in zh_CN zh-Hans; do mkdir -p "$APP/Contents/Resources/$l.lproj"; printf '%s\n' '"NSCameraUsageDescription" = "你在 Daybreak 里允许的网站想使用摄像头。";' \
-  '"NSMicrophoneUsageDescription" = "你在 Daybreak 里允许的网站想使用麦克风。";' '"NSLocationUsageDescription" = "你在 Daybreak 里允许的网站想获取你的位置。";' \
-  '"NSLocationWhenInUseUsageDescription" = "你在 Daybreak 里允许的网站想获取你的位置。";' > "$APP/Contents/Resources/$l.lproj/InfoPlist.strings"; done
+set_plist NSCameraUsageDescription "A website you allow in DayBreak wants to use the camera."
+set_plist NSMicrophoneUsageDescription "A website you allow in DayBreak wants to use the microphone."
+set_plist NSLocationUsageDescription "A website you allow in DayBreak wants to know your location."
+set_plist NSLocationWhenInUseUsageDescription "A website you allow in DayBreak wants to know your location."
+for l in zh_CN zh-Hans; do mkdir -p "$APP/Contents/Resources/$l.lproj"; printf '%s\n' '"NSCameraUsageDescription" = "你在 DayBreak 里允许的网站想使用摄像头。";' \
+  '"NSMicrophoneUsageDescription" = "你在 DayBreak 里允许的网站想使用麦克风。";' '"NSLocationUsageDescription" = "你在 DayBreak 里允许的网站想获取你的位置。";' \
+  '"NSLocationWhenInUseUsageDescription" = "你在 DayBreak 里允许的网站想获取你的位置。";' > "$APP/Contents/Resources/$l.lproj/InfoPlist.strings"; done
 
 # Launcher: what Finder, the Dock and Spotlight run. It starts the background process on the app's own Electron (as
 # Node); that process starts the real browser (Contents/MacOS/Electron) with shell/ as its code.
-L="$APP/Contents/MacOS/Daybreak"
+L="$APP/Contents/MacOS/DayBreak"
 if [ -z "$DEV" ]; then
   RES="$APP/Contents/Resources/daybreak"; mkdir -p "$RES/mac"
   for d in src shell vendor ext; do cp -R "$ROOT/$d" "$RES/$d"; done; cp "$ROOT/daybreak" "$ROOT/guide.md" "$RES/"
   for f in nofocus.dylib disclaim; do [ -f "$f" ] && cp "$f" "$RES/mac/"; done
-  cp icon.svg "$RES/mac/" # the welcome page shows it (../../mac/icon.svg from shell/ui)
+  cp icon.png "$RES/mac/" # the welcome page shows it (../../mac/icon.png from shell/ui)
   cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$RES/"
 else
   printf '%s\n' "$ROOT" > "$APP/Contents/Resources/daybreak-dev-source"
@@ -95,7 +94,7 @@ fi
 if [ -n "$TOOLS" ]; then cp launcher "$L"
 elif [ -z "$DEV" ]; then printf '%s\n' '#!/bin/sh' 'HERE="$(cd "$(dirname "$0")" && pwd)"' 'ELECTRON_RUN_AS_NODE=1 exec "$HERE/Electron" "$HERE/../Resources/daybreak/src/cli.mjs" start' > "$L"
 else printf '%s\n' '#!/bin/sh' 'HERE="$(cd "$(dirname "$0")" && pwd)"' "ELECTRON_RUN_AS_NODE=1 exec \"\$HERE/Electron\" '$ROOT/src/cli.mjs' start --dev" > "$L"; fi
-chmod +x "$L"; set_plist CFBundleExecutable "Daybreak"
+chmod +x "$L"; set_plist CFBundleExecutable "DayBreak"
 # Finder information, quarantine and other extended attributes picked up on the way are not allowed in a signed app.
 find "$APP" -name ".DS_Store" -delete; xattr -cr "$APP"
 
@@ -133,10 +132,10 @@ if [ -n "$DMG" ]; then
   # from dmg-background.html behind the app and the Applications folder. Without it, a plain image with the same contents.
   DB="${DMGBUILD:-$(command -v dmgbuild || true)}"; rm -f "$DMG"
   if [ -n "$DB" ] && env -u ELECTRON_RUN_AS_NODE "$SRC/Contents/MacOS/Electron" dmg-render.cjs >/dev/null 2>&1 && tiffutil -cathidpicheck dmg-background.png dmg-background@2x.png -out dmg-background.tiff >/dev/null 2>&1; then
-    "$DB" -s dmg-settings.py -D app="$APP" -D background="$PWD/dmg-background.tiff" "Daybreak" "$DMG" >/dev/null; echo "packed $DMG (with its designed window)"
+    "$DB" -s dmg-settings.py -D app="$APP" -D background="$PWD/dmg-background.tiff" "DayBreak" "$DMG" >/dev/null; echo "packed $DMG (with its designed window)"
   else
     T="$(mktemp -d)"; cp -R "$APP" "$T/"; ln -s /Applications "$T/Applications"
-    hdiutil create -volname "Daybreak" -srcfolder "$T" -ov -format UDZO "$DMG" >/dev/null 2>&1; rm -rf "$T"; echo "packed $DMG (plain; pip install dmgbuild for the designed window)"
+    hdiutil create -volname "DayBreak" -srcfolder "$T" -ov -format UDZO "$DMG" >/dev/null 2>&1; rm -rf "$T"; echo "packed $DMG (plain; pip install dmgbuild for the designed window)"
   fi
   if [ -n "$SIGN" ] && [ "$SIGN" != "-" ]; then codesign --force --timestamp --sign "$SIGN" "$DMG"; echo "signed $DMG"; fi
   if [ -n "$NOTARIZE" ]; then

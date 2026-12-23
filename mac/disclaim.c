@@ -1,6 +1,6 @@
 // Starts the browser responsible for itself. macOS answers privacy questions (the camera, the microphone, another
 // app's data) for the app a program was started from: without this, a browser that an agent or a terminal started
-// would be asking on the terminal's behalf, and what the user allows Daybreak in System Settings would not apply.
+// would be asking on the terminal's behalf, and what the user allows DayBreak in System Settings would not apply.
 // The focus guard comes in DAYBREAK_INSERT and is handed to the browser only, as DYLD_INSERT_LIBRARIES: a signed,
 // hardened program like this one would have that variable removed before it could pass it on.
 #include <signal.h>

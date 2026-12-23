@@ -1,10 +1,10 @@
 # Third-party notices
 
-Daybreak includes or is built from the following third-party software. Each is used under its own licence, reproduced or linked below.
+DayBreak includes or is built from the following third-party software. Each is used under its own licence, reproduced or linked below.
 
 ## ego lite browser automation SDK, by CitroLabs: MIT
 
-- `vendor/browser-sdk/index.js` is a single-file build of the MIT-licensed browser automation SDK from CitroLabs' [ego lite](https://github.com/citrolabs/ego-lite) (`package/ego-browser/`, commit `1d6c2e6`). Agent scripts call it to drive pages (`src/runner.mjs` provides the bindings it talks to). It is modified: every name that pointed at its original host application or at the SDK's original name now names Daybreak or "the host", including comments, messages, help text, command names, error-code prefixes (now `DAYBREAK_`), environment variables, the host interface (`globalThis.daybreakHost`), names it injects into pages, temporary file names and its state folder (`~/.daybreak/sdk-state`). Its functions and behaviour are otherwise unchanged.
+- `vendor/browser-sdk/index.js` is a single-file build of the MIT-licensed browser automation SDK from CitroLabs' [ego lite](https://github.com/citrolabs/ego-lite) (`package/ego-browser/`, commit `1d6c2e6`). Agent scripts call it to drive pages (`src/runner.mjs` provides the bindings it talks to). It is modified: every name that pointed at its original host application or at the SDK's original name now names DayBreak or "the host", including comments, messages, help text, command names, error-code prefixes (now `DAYBREAK_`), environment variables, the host interface (`globalThis.daybreakHost`), names it injects into pages, temporary file names and its state folder (`~/.daybreak/sdk-state`). Its functions and behaviour are otherwise unchanged.
 - `guide.md` (the agent skill's guide) is adapted from that project's MIT-licensed guide.
 
 Its licence, also in `vendor/browser-sdk/LICENSE`:
@@ -69,7 +69,7 @@ The macOS app is built on [Electron](https://github.com/electron/electron) (MIT,
 
 [dmgbuild](https://github.com/dmgbuild/dmgbuild) (MIT) lays out the disk image window when it is installed. It is not included in the app or the disk image.
 
-Daybreak is an independent project and is not affiliated with, endorsed by or sponsored by any of the parties above.
+DayBreak is an independent project and is not affiliated with, endorsed by or sponsored by any of the parties above.
 
 ## electron-chrome-extensions, by Samuel Maddock: MIT
 

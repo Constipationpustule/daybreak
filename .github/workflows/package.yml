@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   package:
-    name: Daybreak (${{ matrix.arch }})
+    name: DayBreak (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
@@ -33,11 +33,11 @@ jobs:
       - name: Build and verify the disk image
         id: build
         env:
-          DAYBREAK_APP: ${{ runner.temp }}/Daybreak.app
+          DAYBREAK_APP: ${{ runner.temp }}/DayBreak.app
           ARCH: ${{ matrix.arch }}
         run: |
           version=$(plutil -extract version raw -o - shell/package.json)
-          dmg="Daybreak-$version-${GITHUB_SHA:0:7}-$ARCH.dmg"
+          dmg="DayBreak-$version-${GITHUB_SHA:0:7}-$ARCH.dmg"
           sh mac/build.sh --sign - --dmg "$dmg"
           hdiutil verify "$dmg"
 
@@ -45,7 +45,7 @@ jobs:
           mkdir "$volume"
           hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$dmg"
           trap 'hdiutil detach "$volume"' EXIT
-          app="$volume/Daybreak.app"
+          app="$volume/DayBreak.app"
           codesign --verify --deep --strict "$app"
           lipo "$app/Contents/MacOS/Electron" -verify_arch "$ARCH"
           test -L "$volume/Applications"

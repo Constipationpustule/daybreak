@@ -124,11 +124,11 @@
     newProfilePh: "New profile name",
     add: "Add",
     cancel: "Cancel",
-    storeAddBtn: "Add to Daybreak",
+    storeAddBtn: "Add to DayBreak",
     storeAdding: "Adding…",
     storeAdded: "Added",
     storeFailed: (name) => `“${name}” could not be added from the Chrome Web Store.`,
-    storeAdd: (name) => `Add “${name}” to Daybreak?`,
+    storeAdd: (name) => `Add “${name}” to DayBreak?`,
     storeAddNote:
       "It will run in every regular profile, including agent Desks, and follow the store's newer versions. Private Desks stay without extensions.",
     doneBtn: "Done",
@@ -144,14 +144,14 @@
     returnTip: "Give the page back to the agent (⌘⇧Y)",
     stopTip: "Stop this task",
     // ---- menus
-    mApp: "Daybreak",
-    mAbout: "About Daybreak",
+    mApp: "DayBreak",
+    mAbout: "About DayBreak",
     mSettings: "Settings…",
     mServices: "Services",
-    mHide: "Hide Daybreak",
+    mHide: "Hide DayBreak",
     mHideOthers: "Hide Others",
     mShowAll: "Show All",
-    mQuit: "Quit Daybreak",
+    mQuit: "Quit DayBreak",
     mFile: "File",
     mNewTab: "New Tab",
     mNewSpace: "New Desk",
@@ -273,7 +273,7 @@
     sTitle: "Settings",
     sSearch: "Search settings",
     sNoResults: "No settings match your search.",
-    sOpenFromMenu: "Open Settings from the Daybreak menu (⌘,).",
+    sOpenFromMenu: "Open Settings from the DayBreak menu (⌘,).",
     sGeneral: "General",
     sAppearance: "Appearance",
     sDownloads: "Downloads",
@@ -332,8 +332,8 @@
     sNothingChosen: "Choose what to clear",
     sRecheck: "Check again",
     sRechecked: "Access checked",
-    sSystemMedia: "Daybreak access on macOS",
-    sSystemMediaNote: "Sites still need your permission. If a change hasn’t taken effect, quit and reopen Daybreak.",
+    sSystemMedia: "DayBreak access on macOS",
+    sSystemMediaNote: "Sites still need your permission. If a change hasn’t taken effect, quit and reopen DayBreak.",
     sAccess: (state) =>
       ({
         granted: "Allowed",
@@ -419,16 +419,16 @@
     sImportNote:
       "Bring a profile over from Chrome, Edge, Brave, Arc or Chromium. It is only read; that browser is not changed.",
     systemMediaOff: (kind) =>
-      `macOS has not let Daybreak use the ${
+      `macOS has not let DayBreak use the ${
         kind === "camera" ? "camera" : "microphone"
-      }. Turn Daybreak on in System Settings → Privacy & Security.`,
+      }. Turn DayBreak on in System Settings → Privacy & Security.`,
     sImportFrom: "From",
     sImportFromNote: (n) => `${n} found on this Mac`,
     sImportIntoNote: "A new profile, or one you already have",
-    sImportLocked: (names) => `Daybreak can’t read data from ${names} yet`,
+    sImportLocked: (names) => `DayBreak can’t read data from ${names} yet`,
     sImportLockedNote:
-      "Enable this copy of Daybreak in Full Disk Access. We’ll check again when you return. If access is still blocked, reopen Daybreak. This stops running tasks.",
-    sImportReopen: "Reopen Daybreak",
+      "Enable this copy of DayBreak in Full Disk Access. We’ll check again when you return. If access is still blocked, reopen DayBreak. This stops running tasks.",
+    sImportReopen: "Reopen DayBreak",
     sImportGrant: "Open System Settings",
     sImportWhat: "What to bring",
     iCookiesNote: "Stay signed in; macOS asks once",
@@ -448,12 +448,12 @@
     sImporting: "Importing…",
     sImported: (r) =>
       `Imported ${r.cookies} cookies, ${r.bookmarks} bookmarks, ${r.history} pages of history and ${r.extensions} extensions.`,
-    sImportNoKey: "macOS did not give Daybreak the browser's key, so its logins were not imported.",
+    sImportNoKey: "macOS did not give DayBreak the browser's key, so its logins were not imported.",
     // ---- extensions
     sExtensions: "Extensions",
     sExtStore: "Chrome Web Store",
     sExtStoreNote:
-      "On an extension's page in the store, the address bar offers “Add to Daybreak”. What you add keeps itself up to date.",
+      "On an extension's page in the store, the address bar offers “Add to DayBreak”. What you add keeps itself up to date.",
     sExtStoreOpen: "Open the store",
     sExtAdd: "Add an extension",
     sExtNote:
@@ -568,11 +568,11 @@
     newProfilePh: "新 Profile 的名字",
     add: "添加",
     cancel: "取消",
-    storeAddBtn: "添加到 Daybreak",
+    storeAddBtn: "添加到 DayBreak",
     storeAdding: "正在添加…",
     storeAdded: "已添加",
     storeFailed: (name) => `没能从 Chrome 应用商店添加“${name}”。`,
-    storeAdd: (name) => `把“${name}”添加到 Daybreak？`,
+    storeAdd: (name) => `把“${name}”添加到 DayBreak？`,
     storeAddNote: "它会在所有普通 Profile 中运行，包括 Agent 的工作台，并随商店的新版本更新。隐私工作台不运行扩展。",
     doneBtn: "完成",
     changeColour: "更换颜色",
@@ -585,14 +585,14 @@
     takeOverTip: "让 Agent 停下，自己操作这个页面 (⌘⇧Y)",
     returnTip: "把页面交还给 Agent (⌘⇧Y)",
     stopTip: "停止这个任务",
-    mApp: "Daybreak",
-    mAbout: "关于 Daybreak",
+    mApp: "DayBreak",
+    mAbout: "关于 DayBreak",
     mSettings: "设置…",
     mServices: "服务",
-    mHide: "隐藏 Daybreak",
+    mHide: "隐藏 DayBreak",
     mHideOthers: "隐藏其他",
     mShowAll: "全部显示",
-    mQuit: "退出 Daybreak",
+    mQuit: "退出 DayBreak",
     mFile: "文件",
     mNewTab: "新建标签页",
     mNewSpace: "新建工作台",
@@ -710,7 +710,7 @@
     sTitle: "设置",
     sSearch: "搜索设置",
     sNoResults: "没有符合搜索的设置。",
-    sOpenFromMenu: "请从 Daybreak 菜单打开设置 (⌘,)。",
+    sOpenFromMenu: "请从 DayBreak 菜单打开设置 (⌘,)。",
     sGeneral: "通用",
     sAppearance: "外观",
     sDownloads: "下载",
@@ -767,8 +767,8 @@
     sNothingChosen: "请选择要清除的内容",
     sRecheck: "重新检测",
     sRechecked: "已重新检测权限",
-    sSystemMedia: "macOS 授予 Daybreak 的权限",
-    sSystemMediaNote: "网站仍需单独获得你的允许。如果更改尚未生效，请退出并重新打开 Daybreak。",
+    sSystemMedia: "macOS 授予 DayBreak 的权限",
+    sSystemMediaNote: "网站仍需单独获得你的允许。如果更改尚未生效，请退出并重新打开 DayBreak。",
     sAccess: (state) =>
       ({
         granted: "已允许",
@@ -851,16 +851,16 @@
     sImport: "从其他浏览器导入",
     sImportNote: "把 Chrome、Edge、Brave、Arc 或 Chromium 里的一个 Profile 搬过来。只读取，不会改动原来的浏览器。",
     systemMediaOff: (kind) =>
-      `macOS 没有允许 Daybreak 使用${
+      `macOS 没有允许 DayBreak 使用${
         kind === "camera" ? "摄像头" : "麦克风"
-      }，在 系统设置 → 隐私与安全性 里打开 Daybreak。`,
+      }，在 系统设置 → 隐私与安全性 里打开 DayBreak。`,
     sImportFrom: "来源",
     sImportFromNote: (n) => `这台 Mac 上找到 ${n} 个`,
     sImportIntoNote: "新建一个，或者合并进已有的 Profile",
-    sImportLocked: (names) => `Daybreak 暂时无法读取 ${names} 的数据`,
+    sImportLocked: (names) => `DayBreak 暂时无法读取 ${names} 的数据`,
     sImportLockedNote:
-      "请在「完全磁盘访问权限」中开启当前这份 Daybreak，返回后会自动检测。如果仍无法读取，请重新打开 Daybreak，这会中断正在运行的任务。",
-    sImportReopen: "重新打开 Daybreak",
+      "请在「完全磁盘访问权限」中开启当前这份 DayBreak，返回后会自动检测。如果仍无法读取，请重新打开 DayBreak，这会中断正在运行的任务。",
+    sImportReopen: "重新打开 DayBreak",
     sImportGrant: "打开系统设置",
     sImportWhat: "带上哪些",
     iCookiesNote: "不用重新登录，需授权一次钥匙串",
@@ -880,11 +880,11 @@
     sImporting: "正在导入…",
     sImported: (r) =>
       `已导入 ${r.cookies} 个 Cookie、${r.bookmarks} 个书签、${r.history} 条历史和 ${r.extensions} 个扩展。`,
-    sImportNoKey: "macOS 没有给 Daybreak 这个浏览器的钥匙串授权，所以没有导入登录状态。",
+    sImportNoKey: "macOS 没有给 DayBreak 这个浏览器的钥匙串授权，所以没有导入登录状态。",
     // ---- 扩展
     sExtensions: "扩展",
     sExtStore: "Chrome 应用商店",
-    sExtStoreNote: "打开某个扩展的商店页面，地址栏里会出现“添加到 Daybreak”。添加后会自动更新。",
+    sExtStoreNote: "打开某个扩展的商店页面，地址栏里会出现“添加到 DayBreak”。添加后会自动更新。",
     sExtStoreOpen: "打开商店",
     sExtAdd: "添加扩展",
     sExtNote:

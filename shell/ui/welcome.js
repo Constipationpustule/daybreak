@@ -6,7 +6,7 @@ const zh = /^zh/i.test(data.lang || navigator.language || "");
 document.documentElement.lang = zh ? "zh-CN" : "en";
 if (data.still) document.documentElement.classList.add("still");
 const say = (en, cn) => (zh ? cn : en);
-document.title = say("Welcome", "欢迎使用 Daybreak");
+document.title = say("Welcome", "欢迎使用 DayBreak");
 const BURST = `<svg viewBox="0 0 22 22" class="burst">${
   [0, 45, 90, 180, 225, 270, 315].map((a, i) =>
     `<path class="d" style="--i:${i}" d="M8.5 1.6v2.8" transform="rotate(${a} 8.5 8.5)"/>`
@@ -47,7 +47,7 @@ const STEPS = [
   {
     solo: true,
     html:
-      `<div class="halo a"><img class="hero" src="../../mac/icon.svg" alt="" onerror="this.parentNode.remove()"></div><h1 class="a" style="--i:1">Daybreak <em>${
+      `<div class="halo a"><img class="hero" src="../../mac/icon.png" alt="" onerror="this.parentNode.remove()"></div><h1 class="a" style="--i:1">DayBreak <em>${
         say("is ready", "准备好了")
       }</em></h1>
 <p class="lede a" style="--i:2">${

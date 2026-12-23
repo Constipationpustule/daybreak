@@ -298,7 +298,7 @@ function importCard() {
         h("span", { text: src.browser + " · " + src.name }),
         h("i", { class: "arrow", text: "→" }),
         face({ name: into, color: imp.into === "new" ? "#8a8f98" : S.profiles.find((p) => p.id === imp.into).color }),
-        h("span", { text: "Daybreak · " + into }),
+        h("span", { text: "DayBreak · " + into }),
       ),
       go,
     ),
@@ -777,14 +777,14 @@ function sections() {
           "div",
           { class: "about", "data-find": "daybreak electron chromium licence license version" },
           (() => {
-            const im = h("img", { src: "../../mac/icon.svg", alt: "" });
+            const im = h("img", { src: "../../mac/icon.png", alt: "" });
             im.addEventListener("error", () => im.remove());
             return im;
           })(),
           h(
             "div",
             {},
-            h("b", { text: "Daybreak" }),
+            h("b", { text: "DayBreak" }),
             h("span", { text: t("sVersion", S.about.version) }),
             h("small", { text: t("sBuiltOn", S.about.electron, S.about.chrome) }),
             h("small", { text: t("sSdk") }),

@@ -12,7 +12,7 @@ const RUNNER = fileURLToPath(new URL("./runner.mjs", import.meta.url).href.split
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const err = (error, error_code) => ({ error, error_code });
 
-/** The scripts' environment: the SDK keeps its state and reads its settings in Daybreak's data folder. */
+/** The scripts' environment: the SDK keeps its state and reads its settings in DayBreak's data folder. */
 const sdkEnv = () => ({
   ...process.env,
   DAYBREAK_BROWSER_STATE_DIR: join(paths.root, "sdk-state"),

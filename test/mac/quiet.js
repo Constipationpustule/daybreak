@@ -11,7 +11,7 @@ const site = createServer((_q, r) => {
 });
 await new Promise((ok) => site.listen(0, "127.0.0.1", ok));
 const JXA =
-  `ObjC.import('CoreGraphics');ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0,0))).filter(w=>w.kCGWindowOwnerName=='Daybreak'&&w.kCGWindowBounds.Height>40).map(w=>(w.kCGWindowIsOnscreen?'+':'-')+w.kCGWindowLayer+':'+w.kCGWindowBounds.Width+'x'+w.kCGWindowBounds.Height).join(' ')`;
+  `ObjC.import('CoreGraphics');ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0,0))).filter(w=>w.kCGWindowOwnerName=='DayBreak'&&w.kCGWindowBounds.Height>40).map(w=>(w.kCGWindowIsOnscreen?'+':'-')+w.kCGWindowLayer+':'+w.kCGWindowBounds.Width+'x'+w.kCGWindowBounds.Height).join(' ')`;
 const windows = () => execFileSync("osascript", ["-l", "JavaScript", "-e", JXA], { encoding: "utf8" }).trim();
 const front = () =>
   execFileSync("sh", ["-c", "lsappinfo info -only name $(lsappinfo front)"], { encoding: "utf8" }).trim();

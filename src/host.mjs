@@ -29,7 +29,7 @@ if (!existsSync(prefs)) {
 const t0 = performance.now();
 const kind = engine();
 // On the Mac the browser is started responsible for itself (mac/disclaim.c), so macOS asks about the camera or another
-// app's data for Daybreak, whoever started it; the starter hands the focus guard on to the browser.
+// app's data for DayBreak, whoever started it; the starter hands the focus guard on to the browser.
 const disclaim = process.platform === "darwin" && existsSync(DISCLAIM);
 const guard = existsSync(NOFOCUS) && process.platform === "darwin" &&
   (disclaim ? { DAYBREAK_INSERT: NOFOCUS } : { DYLD_INSERT_LIBRARIES: NOFOCUS });

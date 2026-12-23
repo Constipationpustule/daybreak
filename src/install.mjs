@@ -1,5 +1,5 @@
 // `daybreak install`: everything needed, in one go. On a Mac it fetches Electron (a fixed version, checked against the
-// checksums Electron publishes), builds /Applications/Daybreak.app, puts a `daybreak` command on the PATH and writes
+// checksums Electron publishes), builds /Applications/DayBreak.app, puts a `daybreak` command on the PATH and writes
 // the shared skill under ~/.agents/skills, linked into the agents' own skill folders. The browser then opens on a welcome page. Running it again repairs or updates
 // the installation. `daybreak uninstall` removes the installation; browser data stays unless --purge is given.
 import { createHash } from "node:crypto";
@@ -28,7 +28,7 @@ import { say } from "./i18n.mjs";
 export const ELECTRON = "44.12.2";
 const HOME = homedir();
 const tilde = (p) => p.replace(HOME, "~");
-const APP = process.env.DAYBREAK_APP || "/Applications/Daybreak.app";
+const APP = process.env.DAYBREAK_APP || "/Applications/DayBreak.app";
 const BIN_DIR = join(HOME, ".local", "bin");
 const BIN = join(BIN_DIR, "daybreak");
 const SKILL = join(HOME, ".agents", "skills", "daybreak");
@@ -36,7 +36,7 @@ const SKILL = join(HOME, ".agents", "skills", "daybreak");
 const AGENT_SKILLS = [join(HOME, ".claude", "skills", "daybreak"), join(HOME, ".codex", "skills", "daybreak")];
 const MARK = "installed by `daybreak install`";
 const DESCRIPTION =
-  "Use the user's own browser (Daybreak) for web tasks: open sites with the user's sign-ins, read pages, click, fill forms, download, take screenshots. Each task runs in its own Desk in the background without taking focus; the user can watch and take over.";
+  "Use the user's own browser (DayBreak) for web tasks: open sites with the user's sign-ins, read pages, click, fill forms, download, take screenshots. Each task runs in its own Desk in the background without taking focus; the user can watch and take over.";
 const sq = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
 
 // ---- how it looks in the terminal: the app's blue, a ticking mark while a step runs, a tick when it is done ----------
@@ -47,7 +47,7 @@ const BLUE = [91, 140, 255], VIOLET = [123, 97, 255];
 const cols = (s) => [...s].reduce((n, ch) => n + (ch.codePointAt(0) > 0x2e80 ? 2 : 1), 0);
 const pad = (s, n) => s + " ".repeat(Math.max(1, n - cols(s)));
 function banner(line) {
-  const word = "Daybreak";
+  const word = "DayBreak";
   const t = (i) => BLUE.map((f, k) => Math.round(f + ((VIOLET[k] - f) * i) / (word.length - 1)));
   console.log(
     `\n  ${rgb(BLUE, "◉")} ${paint("1", [...word].map((ch, i) => rgb(t(i), ch)).join(""))}\n    ${paint("2", line)}\n`,
@@ -122,14 +122,14 @@ export async function install(argv = []) {
     );
   }
   const dev = argv.includes("--dev");
-  banner(say("Daybreak · 把网页上的事交给 Agent · 安装", "Daybreak · hand web tasks to your agents · install"));
+  banner(say("DayBreak · 把网页上的事交给 Agent · 安装", "DayBreak · hand web tasks to your agents · install"));
   // Run from inside a downloaded app: the app is already built, so only the command and the skill are added.
   const packed = existsSync(join(app, "..", "..", "MacOS", "Electron"));
   if (packed && app.startsWith("/Volumes/")) {
     throw new Error(
       say(
-        "先把 Daybreak 拖进「应用程序」文件夹，再从那里运行",
-        "Drag Daybreak into Applications first, then run this from there",
+        "先把 DayBreak 拖进「应用程序」文件夹，再从那里运行",
+        "Drag DayBreak into Applications first, then run this from there",
       ),
     );
   }
@@ -372,7 +372,7 @@ export function uninstall(argv) {
     rmSync(BIN);
     gone.push(tilde(BIN));
   }
-  const launcher = join(APP, "Contents", "MacOS", "Daybreak");
+  const launcher = join(APP, "Contents", "MacOS", "DayBreak");
   if (existsSync(launcher) && readFileSync(launcher, "utf8").includes("src/cli.mjs")) {
     rmSync(APP, { recursive: true, force: true });
     gone.push(APP);

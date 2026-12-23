@@ -3,7 +3,7 @@
 app = defines["app"]
 files = [app]
 symlinks = {"Applications": "/Applications"}
-volume_name = "Daybreak"
+volume_name = "DayBreak"
 format = "UDZO"
 background = defines["background"]
 window_rect = ((240, 180), (680, 440 + 28))  # the picture, plus the window's title bar
@@ -13,4 +13,4 @@ include_icon_view_settings = True
 arrange_by = None
 icon_size = 112
 text_size = 12
-icon_locations = {"Daybreak.app": (180, 200), "Applications": (500, 200)}
+icon_locations = {"DayBreak.app": (180, 200), "Applications": (500, 200)}

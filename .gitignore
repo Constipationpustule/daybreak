@@ -5,7 +5,6 @@
 mac/launcher
 mac/nofocus.dylib
 mac/disclaim
-mac/icon.png
 mac/AppIcon.icns
 mac/dmg-background.png
 mac/dmg-background@2x.png
