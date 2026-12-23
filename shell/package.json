@@ -1,7 +1,7 @@
 {
   "name": "daybreak",
   "productName": "DayBreak",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "private": true,
   "main": "main.cjs"
 }
