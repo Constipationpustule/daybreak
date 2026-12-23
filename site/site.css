@@ -72,7 +72,7 @@ kbd {
   font: 600 0.86em/1.5 -apple-system, system-ui, sans-serif;
   white-space: nowrap;
 }
-code {
+code, pre {
   font: 0.88em/1.6 ui-monospace, "SF Mono", Menlo, monospace;
 }
 
@@ -611,8 +611,9 @@ main > .story {
   background: light-dark(#fff, #0c0d22);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.copy code {
+.copy code, .copy pre {
   display: block;
+  margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -806,6 +807,9 @@ footer p + p {
   }
   .foot {
     width: 300%;
+  }
+  .foot img {
+    mask: linear-gradient(transparent 50%, #000 66%);
   }
   dl > div {
     grid-template-columns: 1fr;
