@@ -16,11 +16,13 @@
     <link rel="alternate" hreflang="zh-CN" href="../index.html">
     <link rel="stylesheet" href="../site.css">
 
+    <script src="../media.js"></script>
     <script src="../site.js" defer></script>
   </head>
   <body>
     <nav class="top" aria-label="Page">
       <a class="brand" href="#top"><img src="../icon.png" alt="" width="28" height="28">DayBreak</a>
+      <a href="#film">Film</a>
       <a href="#features">Features</a>
       <a href="#install">Install</a>
       <a href="#questions">Questions</a>
@@ -79,6 +81,31 @@
     </header>
 
     <main>
+      <section class="film" id="film">
+        <div class="head">
+          <h2>One sentence, one sunrise</h2>
+          <p>Watch it plan a weekend, in 42 seconds.</p>
+        </div>
+        <figure class="screen">
+          <video
+            controls
+            playsinline
+            preload="none"
+            width="1920"
+            height="1080"
+            poster="../film/sunrise-en.webp"
+            src="../film/sunrise-en.mp4"
+            aria-label="The DayBreak film: one sentence asks for a weekend sunrise at Huangshan, and DayBreak checks the trains and the weather, finds a room, and stops to ask before it pays"
+          >
+          </video>
+          <button class="play" hidden aria-label="Play the film">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5.4v13.2a1 1 0 0 0 1.5.86l11-6.6a1 1 0 0 0 0-1.72l-11-6.6A1 1 0 0 0 8 5.4z" />
+            </svg>
+          </button>
+        </figure>
+      </section>
+
       <section class="story">
         <h2>Say it once. Get on with your day</h2>
         <div class="arc" aria-hidden="true">
@@ -527,8 +554,9 @@
         >third-party notices</a>.
       </p>
       <p>
-        The pictures and the film show real websites: Unsplash, Wikipedia, Wikimedia Commons, GitHub, MDN, OpenStreetMap
-        and Hacker News. Their pages belong to those sites and their authors, and DayBreak is not affiliated with them.
+        The pictures and the moving window at the top show real websites: Unsplash, Wikipedia, Wikimedia Commons,
+        GitHub, MDN, OpenStreetMap and Hacker News. Their pages belong to those sites and their authors, and DayBreak is
+        not affiliated with them. The trains, weather, rooms and prices in the DayBreak film are made up.
       </p>
     </footer>
   </body>

@@ -16,11 +16,13 @@
     <link rel="alternate" hreflang="en" href="en/index.html">
     <link rel="stylesheet" href="site.css">
     <script src="language.js"></script>
+    <script src="media.js"></script>
     <script src="site.js" defer></script>
   </head>
   <body>
     <nav class="top" aria-label="页面导航">
       <a class="brand" href="#top"><img src="icon.png" alt="" width="28" height="28">DayBreak</a>
+      <a href="#film">短片</a>
       <a href="#features">功能</a>
       <a href="#install">安装</a>
       <a href="#questions">常见问题</a>
@@ -73,6 +75,31 @@
     </header>
 
     <main>
+      <section class="film" id="film">
+        <div class="head">
+          <h2>一趟日出，从一句话开始</h2>
+          <p>看它怎么把周末安排好，42 秒。</p>
+        </div>
+        <figure class="screen">
+          <video
+            controls
+            playsinline
+            preload="none"
+            width="1920"
+            height="1080"
+            poster="film/sunrise-zh.webp"
+            src="film/sunrise-zh.mp4"
+            aria-label="DayBreak 宣传片：一句话交代周末去黄山看日出，DayBreak 查车票、看天气、找住处，付款前停下来问你"
+          >
+          </video>
+          <button class="play" hidden aria-label="播放宣传片">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5.4v13.2a1 1 0 0 0 1.5.86l11-6.6a1 1 0 0 0 0-1.72l-11-6.6A1 1 0 0 0 8 5.4z" />
+            </svg>
+          </button>
+        </figure>
+      </section>
+
       <section class="story">
         <h2>说一句，就去忙你的</h2>
         <div class="arc" aria-hidden="true">
@@ -474,8 +501,9 @@
         >第三方声明</a>。
       </p>
       <p>
-        截图和短片里打开的都是真实网站：Unsplash、Wikipedia、Wikimedia Commons、GitHub、MDN、OpenStreetMap 和 Hacker
-        News，页面内容归各自的网站和作者所有，DayBreak 与它们没有隶属或合作关系。
+        截图和首屏动画里打开的都是真实网站：Unsplash、Wikipedia、Wikimedia Commons、GitHub、MDN、OpenStreetMap 和 Hacker
+        News，页面内容归各自的网站和作者所有，DayBreak
+        与它们没有隶属或合作关系。宣传片里的车票、天气、住处和价格是演示用的示例。
       </p>
     </footer>
   </body>

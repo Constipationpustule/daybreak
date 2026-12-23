@@ -304,6 +304,45 @@ main > section {
   font-size: clamp(18px, 1.8vw, 22px);
 }
 
+/* The film waits behind its first picture until someone asks for it, sound and all. */
+main > .film {
+  margin-top: clamp(50px, 7vw, 100px);
+}
+.screen {
+  position: relative;
+}
+.screen video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: clamp(16px, 2.4vw, 30px);
+  background: #05060f;
+  box-shadow: 0 40px 80px -50px rgb(24 24 90 / 70%);
+}
+.play:not([hidden]) {
+  position: absolute;
+  inset: auto 0 6%;
+  margin: auto;
+  width: clamp(44px, 7.6vw, 88px);
+  height: clamp(44px, 7.6vw, 88px);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 92%);
+  color: #121735;
+  cursor: pointer;
+  transition: transform 0.3s var(--out);
+}
+.play:hover {
+  transform: scale(1.06);
+}
+.play svg {
+  width: 44%;
+  fill: currentColor;
+}
+
 /* A task from the asking to the morning after: the sun goes over, and each part of it lights up in turn. */
 .story {
   text-align: center;

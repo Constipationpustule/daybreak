@@ -48,3 +48,16 @@ if (film && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   load();
   film.append(video);
 }
+
+// The film shows one large play button until it starts, and its own controls from then on.
+const play = document.querySelector(".play");
+if (play) {
+  const feature = play.previousElementSibling;
+  feature.controls = false;
+  play.hidden = false;
+  play.addEventListener("click", () => feature.play());
+  feature.addEventListener("play", () => {
+    play.hidden = true;
+    feature.controls = true;
+  }, { once: true });
+}
