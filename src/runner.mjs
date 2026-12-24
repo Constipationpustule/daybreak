@@ -1,8 +1,9 @@
 // One process per agent script. It has no connection to the browser of its own; every command goes through core.mjs.
 import { pathToFileURL } from "node:url";
+import { readPages } from "./pages.mjs";
 import { compile, explain, openTask, printed } from "./script.mjs";
 import { Snapshotter } from "./snapshot.mjs";
-import { runSteps } from "./steps.mjs";
+import { readAll, runSteps } from "./steps.mjs";
 
 let spaces = new Map();
 let current;
@@ -21,18 +22,18 @@ const call = (method, ...args) =>
     process.send({ n, method, args });
   });
 
-/** The snapshotter's own CDP channel. */
-const snapCdp = {
+/** The CDP channel of the snapshotter and of `readPages`, apart from the SDK's. */
+const ownCdp = {
   n: 0,
   pending: new Map(),
   listeners: new Set(),
-  send(method, params = {}, sessionId) {
+  send(method, params = {}, sessionId, timeout = 10000) {
     const id = ++this.n;
     return new Promise((ok, no) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         no(new Error(method + " timed out"));
-      }, 10000);
+      }, timeout);
       this.pending.set(id, (m) => {
         clearTimeout(timer);
         m.error || m.sendError
@@ -52,10 +53,10 @@ const snapCdp = {
     } else for (const l of this.listeners) l(m);
   },
 };
-const shots = new Snapshotter(snapCdp);
+const shots = new Snapshotter(ownCdp);
 
 process.on("message", (m) => {
-  if (m.ch === 2) return snapCdp.receive(m.m);
+  if (m.ch === 2) return ownCdp.receive(m.m);
   if (m.ch === 1) {
     return m.m.sendError
       ? hostApi.onSendCDPMessageError?.(...m.m.sendError)
@@ -173,7 +174,12 @@ try {
   spaces = new Map(start.spaces.map((s) => [s.id, s]));
   process.chdir(start.cwd);
   await sdk;
-  Object.assign(globalThis, { openTask, runSteps });
+  const channel = {
+    cdp: ownCdp,
+    session: (targetId) => shots.session(targetId),
+    tabs: async () => (await hostApi.listTabs()).tabs ?? [],
+  };
+  Object.assign(globalThis, { openTask, readAll, readPages: readPages.bind(null, channel), runSteps });
   const result = await compile(start.script)();
   if (result !== undefined) console.log(printed(result));
 } catch (e) {

@@ -224,6 +224,18 @@ test("a script that was switching tabs when the user took over is told so, not t
   assert.notEqual(r.exit, 0);
   assert.match(r.text, /Control of this task space is with the user/);
 });
+test("a takeover stops a script that is reading several pages", async () => {
+  await json(`${out} const t=await taskSpace('many'); await t.page('p1').goto('${base}/many'); out(1)`);
+  const running = agent(
+    `const t=await taskSpace('many'); await readPages(t, Array(5000).fill('${base}/several'), (p)=>p.title()); console.log('finished')`,
+  );
+  await sleep(1000);
+  await user("toggle", "/many");
+  const r = await running;
+  assert.notEqual(r.exit, 0);
+  assert.doesNotMatch(r.text, /finished/);
+  assert.match(r.text, /Control of this task space is with the user|manual_takeover/);
+});
 test("nothing the user does while in control reaches a running script", async () => {
   await json(`${out} const t=await taskSpace('quiet'); await t.page('p1').goto('${base}/quiet'); out(1)`);
   const s = [...state.spaces.values()].find((s) => s.name === "quiet");

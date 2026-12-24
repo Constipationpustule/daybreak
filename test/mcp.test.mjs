@@ -60,7 +60,13 @@ test("a client is told what there is and how to use it", async () => {
   assert.equal(result.protocolVersion, "2025-03-26");
   assert.match(result.instructions, /one call/);
   const { tools } = (await request("tools/list")).result;
-  assert.deepEqual(tools.map((t) => t.name), ["browser_steps", "browser_run", "browser_finish", "browser_guide"]);
+  assert.deepEqual(tools.map((t) => t.name), [
+    "browser_steps",
+    "browser_read",
+    "browser_run",
+    "browser_finish",
+    "browser_guide",
+  ]);
   assert.ok(tools.every((t) => t.inputSchema.type === "object" && !t.script));
   assert.equal((await request("nothing/like-this")).error.code, -32601);
   assert.match((await call("browser_guide", {})).text, /^# daybreak/);
@@ -107,6 +113,17 @@ test("a failed step stops the list and shows the page it stopped at", async () =
   assert.match(next.text, /1\. click a: ok, continued in the new page p2/);
   assert.match(next.text, /heading "Another page"/);
   assert.match((await call("browser_finish", { spaceId: idIn(r.text) })).text, /finished/);
+});
+
+test("several addresses are read in one call", async () => {
+  const urls = [base + "/other", "http://127.0.0.1:1/", base + "/hello?how=Hi&who=Ada"];
+  const r = await call("browser_read", { goal: "read", urls, target: "h1" });
+  assert.equal(r.isError, false, r.text);
+  const [first, failed, last] = r.text.split("\n").slice(1).map((line) => JSON.parse(line));
+  assert.deepEqual(first, { url: urls[0], value: ["Another page"] });
+  assert.match(failed.error, /ERR_/);
+  assert.deepEqual(last.value, ["Hi Ada"]);
+  await call("browser_finish", { spaceId: idIn(r.text) });
 });
 
 test("a script runs, and a cancelled one ends", async () => {

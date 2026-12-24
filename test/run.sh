@@ -7,5 +7,5 @@ sh mac/fetch-electron.sh
 E="$PWD/browser/electron/Electron.app/Contents/MacOS/Electron"
 OUT="${1:-$(mktemp -d)}"
 DAYBREAK_ARGS=--headless=new ELECTRON_RUN_AS_NODE=1 "$E" --test test/control.test.mjs test/runtime.test.mjs test/script.test.mjs
-ELECTRON_RUN_AS_NODE=1 "$E" --test test/sleep.test.mjs test/mcp.test.mjs
+ELECTRON_RUN_AS_NODE=1 "$E" --test test/sleep.test.mjs test/mcp.test.mjs test/pages.test.mjs
 ELECTRON_RUN_AS_NODE=1 "$E" test/feature-look.mjs "$OUT"

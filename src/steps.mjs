@@ -55,3 +55,12 @@ export async function runSteps({ goal, spaceId, page: label, steps = [], snapsho
   }
   if (failure) throw failure;
 }
+
+/** Prints the text of several addresses, or of what a CSS selector matches in them, loaded at the same time. */
+export async function readAll({ goal, spaceId, urls, target }) {
+  const { task } = await openTask(goal, spaceId);
+  console.log(`spaceId ${task.spaceId}`);
+  for (const result of await globalThis.readPages(task, urls, (page) => ACTIONS.text(page, target))) {
+    console.log(JSON.stringify(result));
+  }
+}

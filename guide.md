@@ -21,23 +21,15 @@ This command is all you need: do not also set up `daybreak mcp`, which offers th
 
 What the script returns is printed last, objects as JSON. Return data rather than logging it: logged lists stop at 100 items. If the command reports a sandbox, run it again outside the sandbox.
 
-Let one script do a whole step: loop, branch, wait and filter in code, and return only what the next decision needs. Work on several Pages at once when they do not depend on each other:
+Let one script do a whole step: loop, branch, wait and filter in code, and return only what the next decision needs. To read several addresses, use `readPages`, which loads up to six at the same time; `page.goto` calls wait for each other even inside `Promise.all`:
 
 ```js
 const { task } = await openTask("compare plans", 7);
 const urls = ["https://example.com/a", "https://example.com/b", "https://example.com/c"];
-return await Promise.all(urls.map(async (url) => {
-  const page = await task.newPage();
-  try {
-    await page.goto(url);
-    return { url, price: await page.evaluate(() => document.querySelector(".price")?.textContent.trim()) };
-  } catch (e) {
-    return { url, error: e.message };
-  } finally {
-    await page.close();
-  }
-}));
+return await readPages(task, urls, (page) => page.evaluate(() => document.querySelector(".price")?.textContent.trim()));
 ```
+
+It opens a Page for each address, calls your function once it has loaded, closes the Page, and returns `{ url, value }` or `{ url, error }` for each address in order. A last argument `{ timeout }` changes the 15000 ms each address may take. The list may be long, but do not send one site many requests in a row.
 
 When a sandbox blocks heredoc input, use `{{daybreak}} run -e '<code>'` instead. Use single quotes around the code and double quotes for JavaScript strings; single quotes within the code require shell quoting.
 

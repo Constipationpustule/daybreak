@@ -11,7 +11,7 @@ import { ACTION_NAMES } from "./steps.mjs";
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS =
   `The user's own browser, with the user's sign-ins. Each goal works in its own Desk in the background; pass its spaceId in later calls for the same goal.
-Put every action you can already foresee in one call. browser_steps takes a list of plain actions; browser_run takes JavaScript, for loops, conditions, several pages at once and picking out data. Read browser_guide once before the first browser_run.
+Put every action you can already foresee in one call. browser_steps takes a list of plain actions; browser_read reads several addresses at once; browser_run takes JavaScript, for loops, conditions and picking out data. Read browser_guide once before the first browser_run.
 Stop when the user takes control. Sign-ins, CAPTCHAs and permission prompts are the user's to handle. When the goal is done, call browser_finish.`;
 
 const text = (description) => ({ type: "string", description });
@@ -53,6 +53,22 @@ const TOOLS = [
       required: ["goal"],
     },
     script: (args) => `await runSteps(${JSON.stringify(args)})`,
+  },
+  {
+    name: "browser_read",
+    description:
+      "Read several addresses in one call. They load at the same time and are closed again; one that fails does not stop the others. Returns a line of JSON for each.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        goal: text("A short name for the goal, shown to the user."),
+        spaceId,
+        urls: { type: "array", items: { type: "string" }, description: "The addresses." },
+        target: text("Read only what matches this CSS selector. Default: the whole page's text."),
+      },
+      required: ["goal", "urls"],
+    },
+    script: (args) => `await readAll(${JSON.stringify(args)})`,
   },
   {
     name: "browser_run",
