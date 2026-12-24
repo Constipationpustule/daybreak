@@ -1,6 +1,8 @@
 // One process per agent script. It has no connection to the browser of its own; every command goes through core.mjs.
 import { pathToFileURL } from "node:url";
+import { compile, explain, openTask, printed } from "./script.mjs";
 import { Snapshotter } from "./snapshot.mjs";
+import { runSteps } from "./steps.mjs";
 
 let spaces = new Map();
 let current;
@@ -159,6 +161,9 @@ const hostApi = globalThis.daybreakHost = {
   onSendCDPMessageError: undefined,
 };
 
+// The kit writes everything a script logged in one go as the process ends. A pipe that does not block takes only its
+// first 64 KB of that.
+process.stdout._handle?.setBlocking?.(true);
 const nativeConsole = console;
 const { sdkPath } = await prepared;
 const sdk = import(pathToFileURL(sdkPath).href);
@@ -168,10 +173,12 @@ try {
   spaces = new Map(start.spaces.map((s) => [s.id, s]));
   process.chdir(start.cwd);
   await sdk;
-  await new (async () => {}).constructor(start.script)();
+  Object.assign(globalThis, { openTask, runSteps });
+  const result = await compile(start.script)();
+  if (result !== undefined) console.log(printed(result));
 } catch (e) {
   process.exitCode = 1;
-  nativeConsole.error(e?.stack || String(e));
+  nativeConsole.error(explain(e));
 }
 process.removeAllListeners("disconnect");
 process.disconnect();

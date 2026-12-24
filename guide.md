@@ -10,13 +10,33 @@ Pass the script to `{{daybreak}} run`.
 
 ```bash
 {{daybreak}} run <<'EOF'
-const task = await taskSpace("inspect example page");
-const page = task.page("p1");
+const { task, page } = await openTask("inspect example page");
 await page.goto("https://example.com");
-
-console.log({ taskSpaceId: task.spaceId, page: page.label });
 console.log(await page.snapshot());
+return { spaceId: task.spaceId, page: page.label };
 EOF
+```
+
+This command is all you need: do not also set up `daybreak mcp`, which offers the same browser to agents that cannot run commands.
+
+What the script returns is printed last, objects as JSON. Return data rather than logging it: logged lists stop at 100 items. If the command reports a sandbox, run it again outside the sandbox.
+
+Let one script do a whole step: loop, branch, wait and filter in code, and return only what the next decision needs. Work on several Pages at once when they do not depend on each other:
+
+```js
+const { task } = await openTask("compare plans", 7);
+const urls = ["https://example.com/a", "https://example.com/b", "https://example.com/c"];
+return await Promise.all(urls.map(async (url) => {
+  const page = await task.newPage();
+  try {
+    await page.goto(url);
+    return { url, price: await page.evaluate(() => document.querySelector(".price")?.textContent.trim()) };
+  } catch (e) {
+    return { url, error: e.message };
+  } finally {
+    await page.close();
+  }
+}));
 ```
 
 When a sandbox blocks heredoc input, use `{{daybreak}} run -e '<code>'` instead. Use single quotes around the code and double quotes for JavaScript strings; single quotes within the code require shell quoting.
@@ -145,27 +165,12 @@ await page.selectOption("select[name=month]", { label: "October" });
 
 Pass `null` or `[]` to clear the current selection.
 
-### Visual pages: screenshot, mouse, and keyboard
+### Visual pages, files and requests
 
-Use a screenshot with mouse and keyboard operations for canvas, rich-text, spreadsheets, maps, and other interfaces that lack useful DOM semantics:
+Read these when the task needs them:
 
-```js
-const path = await page.screenshot({ path: "/absolute/path/before.png" });
-await page.mouse.click(420, 260, { label: "open spreadsheet cell" });
-await page.mouse.wheel(0, 600, { label: "scroll project board" });
-await page.keyboard.paste("hello\tworld");
-console.log({ screenshot: path });
-```
-
-`path` must be absolute; relative paths are rejected. Omit `path` to write into the system temporary directory and use the returned file path.
-
-Inspect the screenshot with an image-viewing tool. Coordinates use CSS pixels; keyboard names and `+`-separated chords follow Playwright syntax. Use `ControlOrMeta` for portable shortcuts and verify the resulting page state. `mouse.wheel()` performs a short wheel-input motion at the current mouse position and resolves when that motion completes. In each script invocation, move or click over the intended scrollable area before using it.
-
-On macOS and Windows, `keyboard.paste()` sends the native paste shortcut and then restores the user's clipboard. Pass `{ text, html }` when a rich editor needs structured clipboard content; `text` is the plain-text fallback. On other platforms, use `keyboard.insertText()` for plain text.
-
-For rich-text editors and editable grids, validate a small edit before repeating it at scale. Canvas-backed editors may not expose visible content through DOM text or selectors; verify those results with a screenshot or an application-specific visible state.
-
-`page.screenshot()` can sometimes fail after about 15s with `DAYBREAK_PAGE_UNRESPONSIVE` on `Page.captureScreenshot`, even if `page.evaluate()` still works. Retry at most once. For a canvas, read its pixels through `page.evaluate()` with `canvas.toDataURL("image/png")` (tainted canvases throw; WebGL may read blank).
+- `{{daybreak}} skill visual`: canvas, spreadsheets, maps and rich-text editors, worked by screenshot, mouse and keyboard.
+- `{{daybreak}} skill files`: uploads, downloads, and `page.fetch()` requests with the page's sign-in.
 
 ### Page JavaScript and CDP
 
@@ -210,81 +215,16 @@ await page.acceptDialog("prompt response");
 
 A receipt describes only the dispatched action and immediate popup or dialog observations; it does not verify the resulting application state.
 
-## Files and requests
-
-Set an existing file input with absolute paths:
-
-```js
-await page.setInputFiles("input[type=file]", ["/absolute/path/report.pdf"]);
-```
-
-If a click creates the file input, start waiting before the click:
-
-```js
-const chooserPromise = page.waitForFileChooser({ timeout: 10_000 });
-await page.click("button.upload");
-const chooser = await chooserPromise;
-const result = await chooser.setFiles("/absolute/path/report.pdf");
-```
-
-An upload-triggered JavaScript dialog may be returned as `result.dialog`; when present, handle it with the dialog methods above.
-
-For a browser download, arm the event before the triggering action and save the returned artifact to an absolute path in the same script:
-
-```js
-const downloadPromise = page.waitForEvent("download", { timeout: 30_000 });
-await page.click("button.download");
-const download = await downloadPromise;
-console.log({
-  url: download.url(),
-  suggestedFilename: download.suggestedFilename(),
-});
-await download.saveAs("/absolute/path/report.pdf");
-```
-
-`download.saveAs()` waits for completion and creates missing parent directories. `download.path()` returns the round-local temporary file; `failure()`, `cancel()`, and `delete()` manage its lifecycle. Temporary download files are removed when the SDK round is disposed, so call `saveAs()` before the script ends. Do not set a download directory with raw CDP; the download wait manages the browser's single shared download setting.
-
-`page.fetch()` runs `window.fetch()` in the Page: relative URLs, cookies, and service workers use that Page, and browser CORS still applies. It returns `{ ok, status, statusText, url, headers, body }`:
-
-```js
-const response = await page.fetch("/api/items", {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ limit: 20 }),
-  timeout: 10_000,
-});
-```
-
-Save binary responses without converting them to text:
-
-```js
-await page.fetch("/image.png", { saveAs: "/absolute/path/image.png" });
-```
-
-Use standard Node.js `fetch()` for background requests that do not need Page browser semantics.
-
 ## Starting and ending a reply
 
-Begin the first script of each reply by choosing the space. A new goal gets a new space. A user message that continues an earlier goal, such as a further question, a correction, or a request to continue, continues in that goal's space if it still exists, whatever state your last reply left it in:
+Begin the first script of each reply with `openTask(name, spaceId)`. A new goal gets a new space, so leave `spaceId` out. A user message that continues an earlier goal, such as a further question, a correction, or a request to continue, passes the `spaceId` your last reply printed, whatever state that reply left the space in:
 
 ```js
-const SPACE_ID = 7; // printed by your last reply about this goal; null for a new goal
-const entry = SPACE_ID === null ? undefined : (await listTaskSpaces()).find((s) => s.id === SPACE_ID);
-const task = !entry
-  ? await taskSpace("descriptive goal name") // new goal, or the earlier space was closed
-  : entry.ownership === "user"
-  ? await claimTaskSpace(SPACE_ID) // you finished it with kept Pages
-  : entry.ownership === "agentDelegatedToUser"
-  ? await takeOverTaskSpace(SPACE_ID) // control is with the user
-  : await taskSpace(SPACE_ID); // still in your control
-// After a claim, no tab has a label yet: adopt the tab you kept.
-const page = (await task.pages())[0] ?? (await task.adopt((await task.tabs())[0].page));
-console.log({
-  taskSpaceId: task.spaceId,
-  page: page.label,
-  tabs: await task.tabs(),
-});
+const { task, page } = await openTask("descriptive goal name", 7);
+return { spaceId: task.spaceId, page: page.label, tabs: await task.tabs() };
 ```
+
+It resumes the space, claims it back if you finished it with kept Pages, or makes a new one if it was closed. `page` is the first Page; the others are in `await task.pages()`. Pass only the id of a space you used for this goal. Later scripts of the same reply use `await taskSpace(7)`.
 
 `finish()` ends all Page labels, kept Pages included. Until you claim a space you finished with kept Pages, neither `taskSpace()` nor `takeOverTaskSpace()` can resume it. After the claim, adopt each tab you kept and use the label `adopt()` returns.
 

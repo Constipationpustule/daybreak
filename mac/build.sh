@@ -84,7 +84,7 @@ for l in zh_CN zh-Hans; do mkdir -p "$APP/Contents/Resources/$l.lproj"; printf '
 L="$APP/Contents/MacOS/DayBreak"
 if [ -z "$DEV" ]; then
   RES="$APP/Contents/Resources/daybreak"; mkdir -p "$RES/mac"
-  for d in src shell vendor ext; do cp -R "$ROOT/$d" "$RES/$d"; done; cp "$ROOT/daybreak" "$ROOT/guide.md" "$RES/"
+  for d in src shell vendor ext guide; do cp -R "$ROOT/$d" "$RES/$d"; done; cp "$ROOT/daybreak" "$ROOT/guide.md" "$RES/"
   for f in nofocus.dylib disclaim; do [ -f "$f" ] && cp "$f" "$RES/mac/"; done
   cp icon.png "$RES/mac/" # the welcome page shows it (../../mac/icon.png from shell/ui)
   cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$RES/"

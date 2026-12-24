@@ -171,6 +171,27 @@ test("network events carry no HttpOnly cookies", async () => {
   );
   assert.equal(r, false);
 });
+test("a script's output arrives whole, and what it returns comes last", async () => {
+  const long = await agent(`console.log("x".repeat(400000)); return { done: true };`);
+  assert.equal(long.exit, 0);
+  assert.equal(long.text, "x".repeat(400000) + '\n{"done":true}\n');
+});
+test("a goal's Desk is picked up again in a later reply, also after it was finished with a kept Page", async () => {
+  const open = async (id) =>
+    JSON.parse(
+      (await agent(
+        `const { task, page } = await openTask("pick up", ${id}); return { id: task.spaceId, url: await page.url() };`,
+      )).text,
+    );
+  const { id } = await open();
+  await agent(`const t = await taskSpace(${id}); await t.page("p1").goto("${base}/kept");`);
+  assert.deepEqual(await open(id), { id, url: base + "/kept" });
+  await agent(`const t = await taskSpace(${id}); await t.finish({ keep: ["p1"] });`);
+  assert.deepEqual(await open(id), { id, url: base + "/kept" });
+  await agent(`const t = await taskSpace(${id}); await t.finish({ keep: [] });`);
+  assert.notEqual((await open(id)).id, id);
+  await agent(`const { task } = await openTask("pick up"); await task.finish({ keep: [] });`);
+});
 test("a takeover stops the agent at once, and only the user can give control back", async () => {
   await json(`${out} const t=await taskSpace('own'); await t.page('p1').goto('${base}/own'); out(1)`);
   const running = agent(
@@ -195,7 +216,7 @@ test("a script that was switching tabs when the user took over is told so, not t
     `${out} const t=await taskSpace('swap'); await t.page('p1').goto('${base}/swap-a'); await (await t.newPage()).goto('${base}/swap-b'); out(1)`,
   );
   const running = agent(
-    `const t=await taskSpace('swap'); const [a,b]=await t.pages(); for(let i=0;i<4000;i++) await (i%2?a:b).evaluate(()=>1); console.log('finished')`,
+    `const t=await taskSpace('swap'); const [a,b]=await t.pages(); for(let i=0;i<40000;i++) await (i%2?a:b).evaluate(()=>1); console.log('finished')`,
   );
   await sleep(800);
   await user("toggle", "/swap-a");

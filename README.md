@@ -95,7 +95,17 @@
 
 > 用 daybreak 打开 example.com，截一张图给我。
 
-Agent 会按安装好的技能说明，通过 `daybreak run` 执行脚本。你也可以自己用这些命令：
+Agent 会按安装好的技能说明，通过 `daybreak run` 执行脚本，一次做完一串操作。
+
+能运行命令的 Agent 用上面的方式就够了，不用再接 MCP。只有不能运行命令的 Agent 才需要，在它的 MCP 设置里加上：
+
+```json
+{ "mcpServers": { "daybreak": { "command": "/Users/你的用户名/.local/bin/daybreak", "args": ["mcp"] } } }
+```
+
+它同样可以一次做完一串操作：能写代码的用 `browser_run` 交一段脚本，不能的用 `browser_steps` 交一串步骤。
+
+你也可以自己用这些命令：
 
 | 命令                | 作用                                   |
 | ------------------- | -------------------------------------- |
@@ -103,7 +113,7 @@ Agent 会按安装好的技能说明，通过 `daybreak run` 执行脚本。你�
 | `daybreak show [n]` | 把浏览器调到前面，带编号就切到那个任务 |
 | `daybreak status`   | 查看正在进行的任务                     |
 | `daybreak stop`     | 关闭浏览器                             |
-| `daybreak skill`    | 打印给 Agent 看的使用说明              |
+| `daybreak skill`    | 打印给 Agent 看的使用说明，可加主题名  |
 
 常用快捷键：
 

@@ -14,6 +14,7 @@ export const paths = {
   log: join(root, "daemon.log"),
   sdk: join(app, "vendor", "browser-sdk", "index.js"),
   guide: join(app, "guide.md"),
+  topics: join(app, "guide"),
 };
 /** The plain Chromium for the extension build: DAYBREAK_BIN, or the system's. */
 export function browserBinary() {

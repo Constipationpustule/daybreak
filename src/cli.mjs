@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { connect } from "node:net";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { join, resolve } from "node:path";
-import { openSync, readFileSync } from "node:fs";
+import { openSync, readdirSync, readFileSync } from "node:fs";
+import * as client from "./client.mjs";
 import { app, paths, showBrowser } from "./paths.mjs";
 import { say } from "./i18n.mjs";
 const argv = process.argv.slice(2);
@@ -12,30 +12,13 @@ const flag = (f) => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 const verb = argv[0]?.startsWith("-") ? "run" : argv[0] || "run";
-const dial = () =>
-  new Promise((ok) => {
-    const s = connect(paths.socket);
-    s.once("connect", () => ok(s));
-    s.once("error", () => ok(null));
-  });
-async function ensure() {
-  let s = await dial();
-  if (s) return [s, false];
-  const log = openSync(paths.log, "a", 0o600);
-  spawn(process.execPath, [join(app, "src", "host.mjs"), ...(argv.includes("--dev") ? ["--dev"] : [])], {
-    detached: true,
-    stdio: ["ignore", log, log],
-  }).unref();
-  for (let k = 0; k < 400 && !s; k++) {
-    await new Promise((r) => setTimeout(r, 50));
-    s = await dial();
-  }
-  if (!s) {
-    console.error(say("没有启动成功，日志在 ", "Could not start; the log is at ") + paths.log);
-    process.exit(1);
-  }
-  return [s, true];
-}
+/** A command that cannot reach the browser says why and ends. */
+const orStop = (e) => {
+  console.error(e.message);
+  process.exit(1);
+};
+const dial = () => client.dial().catch(orStop);
+const ensure = () => client.ensure({ dev: argv.includes("--dev") }).catch(orStop);
 const ask = (s, req) =>
   new Promise((ok) => {
     s.write(JSON.stringify(req) + "\n");
@@ -175,26 +158,32 @@ if (verb === "start") {
     }
   }
 } else if (verb === "skill") {
-  process.stdout.write(readFileSync(paths.guide, "utf8").replaceAll("{{daybreak}}", join(app, "daybreak")));
+  const topic = argv[1];
+  if (topic && !readdirSync(paths.topics).includes(topic + ".md")) {
+    console.error(say("没有这个主题：", "No such topic: ") + topic);
+    process.exit(2);
+  }
+  const file = topic ? join(paths.topics, topic + ".md") : paths.guide;
+  process.stdout.write(readFileSync(file, "utf8").replaceAll("{{daybreak}}", join(app, "daybreak")));
 } else if (verb === "run" || verb === "nodejs") {
   let script = flag("-e") ?? "";
   if (!script) { for await (const c of process.stdin.setEncoding("utf8")) script += c; }
   const [sock] = await ensure();
   const sdk = flag("--sdk-path");
-  process.exitCode = 1;
-  sock.write(JSON.stringify({ script, cwd: process.cwd(), ...(sdk && { sdkPath: resolve(sdk) }) }) + "\n");
-  createInterface({ input: sock }).on("line", (l) => {
-    const m = JSON.parse(l);
-    if (m.out) process.stdout.write(m.out);
-    if (m.err) process.stderr.write(m.err);
-    if (m.exit !== undefined) process.exitCode = m.exit;
-  });
+  process.exitCode = await client.run(
+    sock,
+    { script, cwd: process.cwd(), ...(sdk && { sdkPath: resolve(sdk) }) },
+    { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) },
+  );
+} else if (verb === "mcp") {
+  const { serve } = await import("./mcp.mjs");
+  serve();
 } else {
   console.error(
     say("用法", "Usage") +
       `: daybreak install [--dev] [--no-start] | uninstall [--purge] | start [--dev] [--background] | show [${
         say("任务编号", "desk id")
-      }] | run | status | stop | ui [--no-open|--stop] | skill`,
+      }] | run | mcp | status | stop | ui [--no-open|--stop] | skill [${say("主题", "topic")}]`,
   );
   process.exitCode = 2;
 }
