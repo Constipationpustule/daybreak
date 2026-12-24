@@ -71,11 +71,12 @@ browser.on("cursor", (next) => {
   document.body.hidden = !next;
   document.documentElement.classList.toggle("still", !!next?.still);
   if (next && previous?.left !== next.left) {
-    wash.style.inset = `${next.gutter}px ${next.gutter}px ${next.gutter}px ${next.left}px`;
+    wash.style.inset = `${next.top}px ${next.gutter}px ${next.gutter}px ${next.left}px`;
+    wash.style.setProperty("--corner", (next.radius || 14) + "px");
   }
   if (next && (previous?.barX !== next.barX || previous?.barY !== next.barY || previous?.left !== next.left)) {
     wash.style.setProperty("--bar-x", next.barX - next.left + "px");
-    wash.style.setProperty("--bar-y", next.barY - next.gutter + "px");
+    wash.style.setProperty("--bar-y", next.barY - next.top + "px");
   }
   const animate = !!next && !next.still && !reduce.matches;
   if (!animate) { for (const a of sweep.getAnimations()) a.cancel(); }

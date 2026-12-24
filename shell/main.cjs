@@ -707,8 +707,11 @@ function showAgent(press = false) {
   agentOverlay ??= createAgentOverlay(win, PRELOAD);
   agentOverlay({
     tabId: t.id,
+    // With the tabs at the side the light keeps to the page: the toolbar above it belongs to another part of the card.
     left: strip.left,
+    top: strip.toolbar ?? 0,
     gutter: strip.gutter,
+    radius: strip.gutter && agentRadius(),
     point,
     label: s.cursorLabel || T("browsing"),
     still: prefs.still,

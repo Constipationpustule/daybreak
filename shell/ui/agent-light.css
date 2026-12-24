@@ -8,7 +8,7 @@
   --thin: rgb(0 0 0 / 60%), rgb(0 0 0 / 22%) 45%, transparent;
   position: absolute;
   inset: 4px;
-  border-radius: 14px;
+  border-radius: var(--corner, 14px);
   overflow: hidden;
   pointer-events: none;
   mask:

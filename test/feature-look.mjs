@@ -1458,6 +1458,12 @@ await check("vertical tabs leave the agent pointer aligned with the page and its
         ),
         [left + 4 + 170, 46 + 4 + 85, (width - 6 + left) / 2],
       );
+      const place = `(({ x, y, width, height }) => [x, y, width, height])`;
+      assert.deepEqual(
+        await ev(pointer, `${place}(document.querySelector('#wash').getBoundingClientRect())`),
+        await ev(ui, `${place}(document.querySelector('#frame').getBoundingClientRect())`),
+        "the light lies on the page's frame, not over the toolbar",
+      );
     }
   } finally {
     await ev(st, "settings.set('verticalTabs',false)");
