@@ -11,6 +11,8 @@ const home = mkdtempSync(join(tmpdir(), "daybreak-pages-"));
 const env = { ...process.env, DAYBREAK_HOME: home, DAYBREAK_HIDDEN: "1" };
 const CLI = join(import.meta.dirname, "..", "src", "cli.mjs");
 let site, base, loading = 0, most = 0;
+/** Answers kept back until six pages are waiting for theirs. */
+const held = [];
 
 const run = (script) =>
   new Promise((ok) =>
@@ -51,10 +53,13 @@ before(async () => {
     if (answers[q.url]) return answers[q.url](r);
     if (q.url === "/favicon.ico") return r.end();
     most = Math.max(most, ++loading);
-    setTimeout(() => {
+    const answer = () => {
       loading--;
       r.end(`<h1>${q.url} ${q.headers.cookie ?? "no cookie"}</h1>`);
-    }, 300);
+    };
+    if (!q.url.startsWith("/together")) return answer();
+    held.push(answer);
+    if (held.length === 6) held.splice(0).forEach((answer) => answer());
   });
   await new Promise((ok) => site.listen(0, "127.0.0.1", ok));
   base = `http://127.0.0.1:${site.address().port}`;
@@ -67,7 +72,7 @@ after(() => {
 });
 
 test("pages load at the same time, in order, six at most, and are closed", async () => {
-  const paths = Array.from({ length: 14 }, (_, i) => `/${i}`);
+  const paths = Array.from({ length: 12 }, (_, i) => `/together${i}`);
   const { results, left } = await read(paths);
   assert.deepEqual(results.map((r) => r.value), paths.map((p) => `${p} no cookie`));
   assert.equal(most, 6);
