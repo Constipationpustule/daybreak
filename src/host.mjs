@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { PipeCdp } from "./cdp.mjs";
 import { app, browserBinary, browserEnv, electronBinary, engine, paths } from "./paths.mjs";
@@ -49,6 +50,8 @@ const chrome = kind === "electron"
       DAYBREAK_WELCOME: join(paths.root, "welcome.json"),
       ...guard,
     }),
+    // Started from a folder on the Desktop, it would wait for macOS to ask the user whether DayBreak may read that folder.
+    cwd: homedir(),
     stdio,
   })
   : start(browserBinary(), [
