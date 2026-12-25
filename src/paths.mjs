@@ -10,6 +10,7 @@ export const paths = {
   root,
   profile: join(root, "profile"),
   socket: join(root, "daemon.sock"),
+  lock: join(root, "daemon.lock"),
   show: join(root, "show"),
   log: join(root, "daemon.log"),
   sdk: join(app, "vendor", "browser-sdk", "index.js"),

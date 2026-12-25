@@ -1,10 +1,21 @@
 // Long-lived process: owns the browser and the socket, and hot-reloads core.mjs and the extension.
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  watch,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PipeCdp } from "./cdp.mjs";
+import { dial } from "./client.mjs";
 import { app, browserBinary, browserEnv, electronBinary, engine, paths } from "./paths.mjs";
 
 const dev = process.argv.includes("--dev");
@@ -13,6 +24,29 @@ const SHELL = join(app, "shell");
 const NOFOCUS = join(app, "mac", "nofocus.dylib");
 const DISCLAIM = join(app, "mac", "disclaim");
 const log = (...a) => console.log(new Date().toTimeString().slice(0, 8), ...a);
+
+/**
+ * Two processes started in the same moment both find no browser, and two browsers must never share a profile. So only
+ * the one holding this lock starts it. The others end once it answers; if it was just closing, one of them takes over.
+ * macOS releases the lock with the process, however that ends, so a crash leaves nothing to clean up.
+ */
+async function claim() {
+  if (process.platform !== "darwin") return;
+  const O_EXLOCK = 0x20; // not among Node's constants
+  const { O_RDWR, O_CREAT, O_NONBLOCK } = constants;
+  for (let k = 0; k < 400; k++) {
+    try {
+      return openSync(paths.lock, O_RDWR | O_CREAT | O_NONBLOCK | O_EXLOCK, 0o600);
+    } catch (e) {
+      if (e.code !== "EAGAIN") throw e;
+    }
+    if (await dial()) process.exit(0);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  log("another process holds the browser but does not answer");
+  process.exit(1);
+}
+await claim();
 mkdirSync(join(paths.profile, "Default"), { recursive: true, mode: 0o700 });
 
 // First run: keep the control button visible in the toolbar.
