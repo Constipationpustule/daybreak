@@ -84,6 +84,7 @@ const {
   importPlaces,
   markKey,
   toggleBookmark,
+  removeBookmark,
   company,
   suggest,
   toUrl,
@@ -1276,6 +1277,21 @@ const act = {
   },
   bookmark() {
     toggleBookmark(activeTab());
+    if (prefs.verticalTabs) layout();
+    push();
+  },
+  /** The right-click menu of a bookmark in the bar. */
+  bookmarkMenu(url) {
+    const desk = spaces.get(current);
+    if (!barBookmarks(desk).some((b) => b.url === url)) return;
+    Menu.buildFromTemplate([
+      { label: T("mOpenLink"), click: () => addTab(desk.key, url, { activate: false }) },
+      { type: "separator" },
+      { label: T("mUnbookmark"), click: () => act.removeBookmark({ profile: desk.profile, url }) },
+    ]).popup({ window: win });
+  },
+  removeBookmark({ profile, url }) {
+    removeBookmark(profile, url);
     if (prefs.verticalTabs) layout();
     push();
   },

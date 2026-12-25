@@ -145,6 +145,11 @@ function toggleBookmark(t) {
   }
   writeJson("bookmarks.json", [...bookmarks.values()]);
 }
+function removeBookmark(profile, url) {
+  if (!bookmarks.delete(profile + " " + url)) return;
+  bookmarkLists.delete(profile);
+  writeJson("bookmarks.json", [...bookmarks.values()]);
+}
 
 const bare = (u) => String(u).replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
 /** What the address field offers for `text` typed in Desk `key`: open tabs first, then bookmarks and history. */
@@ -250,6 +255,7 @@ module.exports = {
   importPlaces,
   markKey,
   toggleBookmark,
+  removeBookmark,
   company,
   suggest,
   toUrl,

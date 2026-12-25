@@ -1408,6 +1408,10 @@ function renderBookmarks(previous = [], items = []) {
     button.lastElementChild.textContent = item.title || host(item.url);
     favicon(button.firstElementChild, item.url, item.fav);
     button.onclick = () => send("navigate", item.url);
+    button.oncontextmenu = (event) => {
+      event.preventDefault();
+      send("bookmarkMenu", item.url);
+    };
     return button;
   }));
 }

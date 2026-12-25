@@ -628,6 +628,19 @@ await check("sidebar motion is interruptible, respects reduced motion and leaves
     await until(() => ev(ui, "!state.strip.left"));
   }
 });
+await check("a bookmark can be removed from the bar without opening its page", async () => {
+  await ev(st, "settings.set('verticalTabs',true)");
+  try {
+    const top = () => ev(ui, `document.querySelector("#frame").getBoundingClientRect().top`);
+    await until(async () => (await ev(ui, "state.bookmarks.length")) === 1 && (await top()) === 81, 4000);
+    await ev(ui, "browser.send('removeBookmark', { profile: state.space.profile.id, url: state.bookmarks[0].url })");
+    await until(() => ev(ui, `!state.bookmarks.length && document.querySelector("#bookmarkBar").hidden`), 4000);
+    assert.equal(await top(), 46, "the page takes the room of the empty bar");
+  } finally {
+    await ev(st, "settings.set('verticalTabs',false)");
+    await until(() => ev(ui, "!state.strip.left"));
+  }
+});
 // What the tab search lists, and what it should: the tabs as they stand in the strip, or the one used last first.
 const typeQuery = (query) =>
   ev(
