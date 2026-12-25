@@ -30,6 +30,28 @@ function clock() {
     weekday: "long",
   });
 }
+// The window: the sky at this time of day behind misted glass, which the pointer wipes clear.
+const calm = !!data.still || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const view = document.querySelector(".sky"), picture = view.querySelector("img");
+let dew;
+async function lookOut() {
+  const { part } = document.documentElement.dataset;
+  const name = `sky/${part.toLowerCase()}${dark.matches ? "-dark" : ""}.webp`;
+  if (picture.getAttribute("src") === name) return;
+  picture.src = name;
+  await picture.decode();
+  const first = !dew;
+  dew ??= createDew(view.querySelector("canvas"), { still: calm });
+  dew.show(
+    picture,
+    dark.matches
+      ? { mist: "rgb(22 24 66 / 50%)", rim: "rgb(255 255 255 / 20%)", shine: 0.34, bloom: 9 }
+      : { mist: "rgb(246 248 255 / 54%)", rim: "rgb(255 255 255 / 46%)", shine: 0.1, bloom: 34 },
+  );
+  view.classList.add("ready");
+  if (first) dew.drip(2);
+}
 // Left alone for a minute, the page rests: only the clock stays, until the pointer or a key moves.
 const REST_AFTER = 60 * 1000;
 function watchRest() {
@@ -45,9 +67,12 @@ function watchRest() {
   let spot;
   addEventListener("pointermove", (e) => {
     const now = `${e.screenX},${e.screenY}`;
-    if (now !== spot) stir();
+    if (now === spot) return;
     spot = now;
+    stir();
+    dew?.wipe(e.clientX, e.clientY);
   });
+  document.documentElement.addEventListener("pointerleave", () => dew?.lift());
   document.addEventListener("visibilitychange", stir);
   stir();
 }
@@ -90,9 +115,11 @@ if (data.private) {
     clearTimeout(timer);
     if (document.hidden) return;
     clock();
+    lookOut();
     timer = setTimeout(syncClock, 60000 - Date.now() % 60000);
   };
   document.addEventListener("visibilitychange", syncClock);
+  dark.addEventListener("change", lookOut);
   if (document.hidden) clock();
   else syncClock();
   const m = tiles("marks", data.marks), v = tiles("top", data.top);

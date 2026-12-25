@@ -2,7 +2,7 @@
 // suggestions. Agents' pages are never recorded.
 const { NEWTAB, HISTORY, HIDDEN, enc, readJson, writeJson, tabs, spaces } = require("./shared.cjs");
 const { ENGINES, prefs, lang } = require("./prefs.cjs");
-const { profileOf, isPrivate } = require("./profiles.cjs");
+const { profiles, profileOf, isPrivate } = require("./profiles.cjs");
 const { iconData } = require("./icons.cjs");
 
 /** "profile host" -> { profile, host, n, url, title, fav, at }, for the start page. */
@@ -222,7 +222,8 @@ function newTabUrl(profile) {
     .slice(0, 12).map(({ url, title, host, fav }) => ({ url, title, host, fav }));
   const marks = bookmarksFor(p.id).slice(0, 12)
     .map(({ url, title, fav }) => ({ url, title, host: site(url), fav }));
-  return NEWTAB + "#" + enc({ profile: p.name, color: p.color, top, marks, ...options });
+  const who = profiles.length > 1 && { profile: p.name, color: p.color };
+  return NEWTAB + "#" + enc({ ...who, top, marks, ...options });
 }
 const historyUrl = (profile) => {
   const items = [...history.values()].filter((h) => h.profile === profile).slice(-500).reverse()
