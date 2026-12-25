@@ -9,6 +9,11 @@
   --plain: light-dark(#f3f6fe, #17182f);
   --blue: light-dark(#2f62f0, #8fb0ff);
   --coral: #ff8a55;
+  /* The light along the edge of a piece of glass: bright above, a glint below. */
+  --rim:
+    inset 0 0 0 0.5px rgb(255 255 255 / 55%),
+    inset 0 1.5px 1.5px rgb(255 255 255 / 80%),
+    inset 0 -1px 1.5px rgb(255 255 255 / 45%);
   --out: cubic-bezier(0.22, 1, 0.36, 1);
   --wide: min(1180px, 100% - 48px);
 }
@@ -90,7 +95,7 @@ code, pre {
   align-items: center;
   gap: 2px;
   border-radius: 28px;
-  background: light-dark(rgb(255 255 255 / 62%), rgb(22 22 52 / 55%));
+  background: light-dark(rgb(255 255 255 / 66%), rgb(22 22 52 / 72%));
   box-shadow:
     inset 0 0 0 0.5px light-dark(rgb(255 255 255 / 80%), rgb(255 255 255 / 18%)),
     inset 0 1px 1px light-dark(#fff, rgb(255 255 255 / 26%)),
@@ -150,17 +155,28 @@ code, pre {
 .pill.big {
   height: 54px;
   padding: 0 28px;
-  background: #fff;
-  color: #151a3c;
   font-size: 17px;
-  box-shadow: 0 14px 34px -14px rgb(14 22 80 / 55%);
 }
-.pill.glass {
-  background: rgb(255 255 255 / 18%);
-  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 60%), inset 0 1px 1px rgb(255 255 255 / 55%);
+/* Buttons that lie on a picture are glass too: milky where one is the thing to press, clear where it is not. */
+.pill.big, .ask .pill, .play {
+  background: rgb(255 255 255 / 84%);
+  box-shadow:
+    var(--rim),
+    0 14px 34px -14px rgb(14 22 80 / 55%);
   backdrop-filter: blur(16px) saturate(1.5);
   -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  color: #151a3c;
+}
+.pill.glass, .play {
+  background: rgb(255 255 255 / 16%);
   color: #fff;
+}
+/* Where the browser can bend what is behind (see site.js), the blur steps back so that the bending shows. */
+.lens:not(.top) {
+  backdrop-filter: blur(1.5px) var(--lens) saturate(1.4);
+}
+.top.lens {
+  backdrop-filter: blur(7px) var(--lens) saturate(1.7);
 }
 
 /* ---- the first screen ---- */
@@ -330,8 +346,6 @@ main > .film {
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: rgb(255 255 255 / 92%);
-  color: #121735;
   cursor: pointer;
   transition: transform 0.3s var(--out);
 }
@@ -468,16 +482,12 @@ main > .story {
   right: 34px;
   width: 205%;
 }
-/* Its lower edge, where the control bar is. */
+/* The middle of the window, from its toolbar down to the control bar. */
 .foot {
   bottom: 34px;
   left: 50%;
-  width: 225%;
+  width: 124%;
   translate: -50% 0;
-}
-/* Above that the page dissolves into the sky. */
-.foot img {
-  mask: linear-gradient(transparent 40%, #000 62%);
 }
 /* A small window whole, down to where its page is empty. */
 .sit {
@@ -664,8 +674,6 @@ main > .story {
   text-wrap: balance;
 }
 .ask .pill {
-  background: #fff;
-  color: #151a3c;
   text-shadow: none;
 }
 
@@ -806,10 +814,7 @@ footer p + p {
     right: 16px;
   }
   .foot {
-    width: 300%;
-  }
-  .foot img {
-    mask: linear-gradient(transparent 50%, #000 66%);
+    width: 150%;
   }
   dl > div {
     grid-template-columns: 1fr;

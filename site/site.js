@@ -61,3 +61,64 @@ if (play) {
     feature.controls = true;
   }, { once: true });
 }
+
+// Liquid glass: the bar and the buttons that lie on a picture bend what is behind their rims, as thick glass does.
+// Only Chromium can bend a backdrop, with an SVG filter; other browsers keep the frosted glass of the style sheet.
+// The bending is baked into a small picture once for each size, so that scrolling runs no script.
+// After https://github.com/shuding/liquid-glass and https://github.com/archisvaze/liquid-glass (both MIT).
+if (navigator.userAgentData?.brands.some(({ brand }) => brand === "Chromium")) {
+  const svg = (name, attributes, ...children) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    node.append(...children);
+    return node;
+  };
+  /** A picture whose red and green say how far each point looks sideways and up or down: grey is straight ahead. */
+  const bend = (width, height, rim) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width, height });
+    const pen = canvas.getContext("2d");
+    const picture = pen.createImageData(width, height);
+    const radius = height / 2;
+    for (let y = 0, at = 0; y < height; y++) {
+      for (let x = 0; x < width; x++, at += 4) {
+        // Every piece is a capsule: its nearest rim lies straight out from the line through its middle.
+        const px = x + 0.5, dy = y + 0.5 - radius;
+        const dx = px - Math.min(Math.max(px, radius), width - radius);
+        const out = Math.hypot(dx, dy) || 1;
+        const pull = Math.min(Math.max(1 - (radius - out) / rim, 0), 1) ** 2.4;
+        picture.data[at] = 127.5 - 127.5 * pull * dx / out;
+        picture.data[at + 1] = 127.5 - 127.5 * pull * dy / out;
+        picture.data[at + 3] = 255;
+      }
+    }
+    pen.putImageData(picture, 0, 0);
+    return canvas.toDataURL();
+  };
+  const filters = svg("svg", { width: 0, height: 0, "aria-hidden": true, style: "position:absolute" });
+  document.body.append(filters);
+  const sizes = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      const width = target.offsetWidth, height = target.offsetHeight;
+      if (!width) continue;
+      const id = `lens-${width}-${height}`;
+      if (!document.getElementById(id)) {
+        const whole = { x: 0, y: 0, width, height }, rim = height * 0.42;
+        filters.append(svg(
+          "filter",
+          { id, ...whole, filterUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" },
+          svg("feImage", { ...whole, href: bend(width, height, rim), preserveAspectRatio: "none", result: "bend" }),
+          svg("feDisplacementMap", {
+            in: "SourceGraphic",
+            in2: "bend",
+            scale: height * 1.1,
+            xChannelSelector: "R",
+            yChannelSelector: "G",
+          }),
+        ));
+      }
+      target.style.setProperty("--lens", `url(#${id})`);
+      target.classList.add("lens");
+    }
+  });
+  for (const piece of document.querySelectorAll(".top, .pill.big, .ask .pill, .play")) sizes.observe(piece);
+}
