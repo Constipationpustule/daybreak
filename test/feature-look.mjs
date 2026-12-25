@@ -203,13 +203,12 @@ const type = async (text) => {
 const tabs = () => ev(ui, `state.tabs.map(t=>t.title).join('|')`);
 const active = () => ev(ui, `state.tabs.find(t=>t.id===state.active).title`);
 
-await go(base + "/alpha-page");
-await ev(ui, `browser.send('newTab')`);
-await sleep(500);
-await go(base + "/beta-page");
-await ev(ui, `browser.send('newTab')`);
-await sleep(500);
-await go(base + "/gamma-page");
+for (const name of ["alpha-page", "beta-page", "gamma-page"]) {
+  if (name !== "alpha-page") await ev(ui, `browser.send('newTab')`);
+  await until(async () => (await active()) === "New Tab");
+  await go(`${base}/${name}`);
+  await until(async () => (await active()) === name);
+}
 await check("three tabs open in order", async () => assert.equal(await tabs(), "alpha-page|beta-page|gamma-page"));
 await check("a site opened from the start page puts its address in the field, and never over typed text", async () => {
   const field = "document.querySelector('#url')";
