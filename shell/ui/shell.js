@@ -1420,6 +1420,7 @@ function render(s) {
   const previous = state;
   state = s;
   const look = s.space.look && s.space.look.state !== "done" ? s.space.look.state : "";
+  const tab = s.tabs.find((tb) => tb.id === s.active);
   if (s.panel) {
     omniClose();
     dlMenu(false);
@@ -1433,6 +1434,7 @@ function render(s) {
     look,
     s.panel ? "board" : "",
     s.space.profile.private ? "private" : "",
+    !s.panel && !tab?.url ? "own-page" : "",
     document.body.classList.contains("loading") ? "loading" : "",
     overlayOn ? "over" : "",
   ].filter(Boolean).join(" ");
@@ -1476,7 +1478,6 @@ function render(s) {
   renderDownloads();
   // A Desk out of sight has begun to wait for the user: say so where Desks are found.
   if (previous && !s.panel && s.counts.away > previous.counts.away) send("deskCall", deskAnchor());
-  const tab = s.tabs.find((tb) => tb.id === s.active);
   const url = tab?.url ?? "";
   // Never replace what the user is typing, unless they have moved to another tab.
   const address = $("#url");

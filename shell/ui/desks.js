@@ -87,11 +87,12 @@ function paintRow(row, desk, manyProfiles) {
 }
 
 let tall;
-browser.on("state", ({ mode, room, desks, manyProfiles, still }) => {
+browser.on("state", ({ mode, room, beside, desks, manyProfiles, still }) => {
   document.documentElement.classList.toggle("still", !!still);
   menu.hidden = !mode;
   tall = mode && tall;
   if (!mode) return;
+  document.body.classList.toggle("beside", beside);
   menu.classList.toggle("call", mode === "call");
   menu.style.maxHeight = room + "px";
   const shown = mode === "call" ? desks.filter((desk) => desk.state === "wait" && !desk.current) : desks;

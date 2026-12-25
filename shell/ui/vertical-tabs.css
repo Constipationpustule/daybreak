@@ -18,7 +18,7 @@ body.vertical {
   --rail-ink: light-dark(#171c2c, #f3f5fb);
   --rail-text: light-dark(#363d50, #ccd3e1);
   --rail-muted: light-dark(#667087, #a1abbd);
-  --rail-active: light-dark(rgb(255 255 255 / 78%), rgb(255 255 255 / 13%));
+  --rail-active: light-dark(#fff, rgb(255 255 255 / 17%));
   --rail-accent: light-dark(#345fea, #91b2ff);
   --rail-hover: light-dark(rgb(40 56 96 / 6%), rgb(255 255 255 / 8%));
   --card: 12px;
@@ -26,11 +26,11 @@ body.vertical {
   display: grid;
   grid-template-columns: var(--rail-head) minmax(0, 1fr) auto;
   grid-template-rows: var(--toolbar-height) 1fr;
-  /* First light, very faint: cool above and warm below, as on the start page. */
+  /* First light, very faint, as on the start page. */
   background: linear-gradient(
     light-dark(rgb(150 176 255 / 20%), rgb(70 96 190 / 20%)),
     light-dark(rgb(210 214 245 / 12%), rgb(60 60 110 / 10%)) 50%,
-    light-dark(rgb(255 205 160 / 18%), rgb(150 90 120 / 14%))
+    light-dark(rgb(226 218 250 / 22%), rgb(70 74 150 / 16%))
   );
 }
 /* The window is one sheet of glass, and the toolbar and the page are a card let into it. This is that sheet: all that
@@ -42,19 +42,18 @@ body.vertical::before {
   inset: var(--gutter) var(--gutter) var(--gutter) var(--rail);
   border-radius: var(--card);
   box-shadow:
-    0 0 0 0.5px light-dark(rgb(24 36 72 / 14%), rgb(0 0 0 / 55%)),
-    0 1px 3px light-dark(rgb(24 36 72 / 10%), rgb(0 0 0 / 30%)),
-    0 4px 14px light-dark(rgb(24 36 72 / 9%), rgb(0 0 0 / 28%)),
+    0 0 0 0.5px light-dark(rgb(74 88 160 / 7%), rgb(255 255 255 / 7%)),
+    0 1px 9px light-dark(rgb(74 88 160 / 11%), rgb(0 0 0 / 20%)),
     0 0 0 100vmax var(--rail-bg);
   pointer-events: none;
 }
 /* Folded, the sidebar is narrower than the window buttons, so the toolbar stays out on the glass and only the page is
-   the card. */
-body.vertical.collapsed::before {
+   the card. A page of our own has no address to show: there, too, the toolbar steps back, and the page stands whole. */
+body.vertical:is(.collapsed, .own-page)::before {
   inset-block-start: var(--page-top);
 }
 body.vertical.mac {
-  --rail-bg: light-dark(rgb(243 246 252 / 42%), rgb(22 24 30 / 42%));
+  --rail-bg: light-dark(rgb(243 246 252 / 28%), rgb(16 18 26 / 30%));
 }
 body.vertical.private {
   background: none;
@@ -97,11 +96,11 @@ body.vertical #strip {
   border-radius: var(--card) var(--card) 0 0;
   box-shadow: none;
 }
-.vertical.collapsed :is(#toolbar, #bookmarkBar) {
+.vertical:is(.collapsed, .own-page) :is(#toolbar, #bookmarkBar) {
   background: none;
 }
 /* The page's own corners are round on every side; under the toolbar these two fill in what they leave. */
-.vertical:not(.collapsed) :is(#toolbar, #bookmarkBar)::after {
+.vertical:not(.collapsed, .own-page) :is(#toolbar, #bookmarkBar)::after {
   --fill-in: transparent calc(var(--card) - 0.5px), var(--bg) var(--card);
   content: "";
   position: absolute;
@@ -129,7 +128,7 @@ body.vertical #strip {
 .vertical #frame {
   border-radius: 0 0 var(--card) var(--card);
 }
-.vertical.collapsed #frame {
+.vertical:is(.collapsed, .own-page) #frame {
   border-radius: var(--card);
 }
 .vertical #toolbar > .icon {
@@ -155,6 +154,19 @@ body.vertical #strip {
 .vertical #address:focus-within {
   background: var(--bg);
   box-shadow: inset 0 0 0 1.5px var(--rail-accent), 0 0 0 3px color-mix(in srgb, var(--rail-accent) 10%, transparent);
+}
+.vertical.own-page:not(.private) #address {
+  background: transparent;
+  box-shadow: none;
+}
+.vertical.own-page:not(.private) #address:not(:hover, :focus-within) :is(.site, #url) {
+  opacity: 0;
+}
+.vertical.own-page:not(.private) #address:is(:hover, :focus-within) {
+  background: light-dark(rgb(255 255 255 / 55%), rgb(255 255 255 / 9%));
+}
+.vertical.own-page:not(.private) #address:focus-within {
+  box-shadow: inset 0 0 0 1px light-dark(rgb(24 36 72 / 9%), rgb(255 255 255 / 12%));
 }
 .vertical #chip {
   display: none;
@@ -401,7 +413,8 @@ body.vertical #strip {
   width: 16px;
   height: 16px;
 }
-/* The tab in front lies on a piece of glass, which slides there from the one before it (tab-motion.js). */
+/* The tab in front lies on a piece of its own, which slides there from the one before it (tab-motion.js): white as paper
+   in light mode, and in dark mode a brighter glass whose upper edge catches the light. */
 .vertical .tab.on, .vertical .tab.dragging, .vertical:not(.collapsed) #tabResults .here {
   color: var(--rail-ink);
 }
@@ -411,9 +424,9 @@ body.vertical #strip {
 .vertical .tab.on::before, .vertical:not(.collapsed) #tabResults .here {
   background: var(--rail-active);
   box-shadow:
-    inset 0 0 0 0.5px light-dark(rgb(255 255 255 / 80%), rgb(255 255 255 / 10%)),
-    0 0 0 0.5px light-dark(rgb(24 36 72 / 6%), transparent),
-    0 1px 2px light-dark(rgb(24 36 72 / 9%), rgb(0 0 0 / 16%));
+    inset 0 0.5px 0 light-dark(transparent, rgb(255 255 255 / 30%)),
+    0 0 0 0.5px light-dark(rgb(24 36 72 / 6%), rgb(255 255 255 / 5%)),
+    0 1px 2px light-dark(rgb(24 36 72 / 7%), rgb(0 0 0 / 16%));
 }
 .vertical .tab.on::before {
   content: "";

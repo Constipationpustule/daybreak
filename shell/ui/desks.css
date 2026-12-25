@@ -5,6 +5,13 @@ html, body {
 body {
   padding: 6px 44px 44px;
 }
+/* Beside the sidebar it opens out of the row it belongs to. */
+body.beside {
+  padding-left: 6px;
+}
+.beside #desks {
+  transform-origin: 0 17px;
+}
 #desks {
   display: flex;
   flex-direction: column;
