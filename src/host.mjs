@@ -121,6 +121,8 @@ chrome.on("exit", (c) => {
 });
 for (const s of ["SIGINT", "SIGTERM"]) {
   process.on(s, () => {
+    // Whoever calls from now on is to start a new browser, not to reach the one that is closing.
+    rmSync(paths.socket, { force: true });
     cdp.send("Browser.close").catch(() => {});
     setTimeout(() => {
       chrome.kill();

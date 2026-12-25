@@ -858,11 +858,8 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
           : call("front")).catch((e) => log("show failed:", e.message));
         return c.end("{}\n");
       }
-      if (req.stop) {
-        c.end("{}\n");
-        process.kill(process.pid, "SIGTERM");
-        return;
-      }
+      // The answer is the end of the connection, which comes when the browser has closed and this process ends.
+      if (req.stop) return process.kill(process.pid, "SIGTERM");
       run(c, req);
     });
   }
