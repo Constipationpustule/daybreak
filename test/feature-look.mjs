@@ -1017,7 +1017,9 @@ await check(
     const [glass, panel] = await ev(
       ui,
       `(() => {
-      const { x, y, width } = document.querySelector("#extPanel").getBoundingClientRect(), at = JSON.parse(glassAt);
+      const list = document.querySelector("#extPanel");
+      for (const opening of list.getAnimations()) opening.finish(); // the glass stands where the list settles
+      const { x, y, width } = list.getBoundingClientRect(), at = JSON.parse(glassAt);
       return [[at.x, at.y, at.width], [x, y, width].map(Math.round)];
     })()`,
     );
