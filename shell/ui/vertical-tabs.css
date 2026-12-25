@@ -10,10 +10,15 @@
 }
 body.vertical {
   --rail-head: max(108px, var(--rail));
+  /* Every row of the sidebar, and how far apart they stand: what acts on the tabs above the line, the tabs below it. */
+  --row: 34px;
+  --pitch: calc(var(--row) + 2px);
+  --fade: 8px;
   --rail-bg: light-dark(#f1f4f9, #1a1d24);
-  --rail-ink: light-dark(#1e2535, #f0f3fb);
-  --rail-muted: light-dark(#556177, #b3bdcf);
-  --rail-active: light-dark(rgb(255 255 255 / 86%), rgb(255 255 255 / 15%));
+  --rail-ink: light-dark(#171c2c, #f3f5fb);
+  --rail-text: light-dark(#363d50, #ccd3e1);
+  --rail-muted: light-dark(#667087, #a1abbd);
+  --rail-active: light-dark(rgb(255 255 255 / 78%), rgb(255 255 255 / 13%));
   --rail-accent: light-dark(#345fea, #91b2ff);
   --rail-hover: light-dark(rgb(40 56 96 / 6%), rgb(255 255 255 / 8%));
   --card: 12px;
@@ -21,7 +26,12 @@ body.vertical {
   display: grid;
   grid-template-columns: var(--rail-head) minmax(0, 1fr) auto;
   grid-template-rows: var(--toolbar-height) 1fr;
-  background: none;
+  /* First light, very faint: cool above and warm below, as on the start page. */
+  background: linear-gradient(
+    light-dark(rgb(150 176 255 / 20%), rgb(70 96 190 / 20%)),
+    light-dark(rgb(210 214 245 / 12%), rgb(60 60 110 / 10%)) 50%,
+    light-dark(rgb(255 205 160 / 18%), rgb(150 90 120 / 14%))
+  );
 }
 /* The window is one sheet of glass, and the toolbar and the page are a card let into it. This is that sheet: all that
    lies outside the card, tinted, down to the thin edge around it. macOS blurs the desktop behind (main.cjs). */
@@ -47,9 +57,11 @@ body.vertical.mac {
   --rail-bg: light-dark(rgb(243 246 252 / 42%), rgb(22 24 30 / 42%));
 }
 body.vertical.private {
+  background: none;
   --rail-bg: #24252a;
   --rail-active: #ffffff1f;
   --rail-ink: #eeedf2;
+  --rail-text: #cfced8;
   --rail-muted: #bcbcc7;
   --rail-accent: #c7bfdc;
   --rail-hover: #ffffff10;
@@ -67,6 +79,14 @@ body.vertical #strip {
   width: var(--rail-head);
   height: var(--toolbar-height);
   -webkit-app-region: drag;
+}
+/* The window buttons stand lower beside a sidebar, and the overview's title and button stand level with them. */
+.vertical #top {
+  height: var(--toolbar-height);
+  padding-top: var(--gutter);
+}
+.vertical #count {
+  top: calc(50% + var(--gutter) / 2);
 }
 .vertical #toolbar {
   grid-area: 1 / 2;
@@ -191,7 +211,7 @@ body.vertical #strip {
   height: 18px;
 }
 
-/* The Desk, tabs and new-tab action share a single icon column, even when folded. */
+/* The Desk, the new-tab action and the tabs share a single icon column, even when folded. */
 .vertical :is(#railToggle, #spaceBtn, #searchTabs) {
   position: fixed;
   z-index: 2;
@@ -221,12 +241,27 @@ body.vertical #strip {
 .vertical:not(.collapsed) #spaceBtn {
   top: var(--toolbar-height);
   left: 12px;
-  height: 34px;
+  height: var(--row);
   width: calc(var(--rail) - 24px);
-  grid-template-columns: 16px minmax(0, 1fr) 18px;
+  grid-template-columns: 16px minmax(0, 1fr) auto 18px;
   padding: 0 8px;
   gap: 10px;
   text-align: left;
+}
+.vertical:not(.collapsed) #spaceBtn > svg {
+  grid-area: 1 / 4;
+}
+/* The counts stand in the row, and have no ring: there is no one colour behind them to draw it in. */
+.vertical .n, .vertical #spaceBtn.busy::after {
+  box-shadow: none;
+}
+.vertical:not(.collapsed) .n, .vertical:not(.collapsed) #spaceBtn.busy::after {
+  position: static;
+  grid-area: 1 / 3;
+}
+.vertical:not(.collapsed) .n.wait {
+  background: color-mix(in srgb, var(--amber) 20%, transparent);
+  color: color-mix(in srgb, var(--amber) 60%, var(--rail-ink));
 }
 .vertical:not(.collapsed) #spaceBtn:active {
   transform: scale(0.98);
@@ -256,8 +291,9 @@ body.vertical #strip {
   justify-self: stretch;
   min-width: 0;
   color: var(--rail-ink);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -269,19 +305,22 @@ body.vertical #strip {
   transform: translateY(-1.5px);
 }
 .vertical.collapsed :is(#railToggle, #spaceBtn, #searchTabs) {
-  left: 14px;
+  left: 12px;
+  width: 32px;
+  height: var(--row);
+  border-radius: 9px;
 }
 .vertical.collapsed #railToggle {
-  top: calc(var(--toolbar-height) + 9px);
+  top: var(--toolbar-height);
 }
 .vertical.collapsed #railToggle .fold {
   transform: scaleX(-1);
 }
 .vertical.collapsed #spaceBtn {
-  top: calc(var(--toolbar-height) + 47px);
+  top: calc(var(--toolbar-height) + var(--pitch));
 }
 .vertical.collapsed #searchTabs {
-  top: calc(var(--toolbar-height) + 77px);
+  top: calc(var(--toolbar-height) + 2 * var(--pitch));
 }
 .vertical .tab:hover,
 .vertical :is(#railToggle, #spaceBtn, #searchTabs, #newTab):hover,
@@ -296,23 +335,34 @@ body.vertical #strip {
   position: fixed;
   inset: var(--toolbar-height) auto 0 0;
   width: var(--rail);
-  padding: 35px 12px 12px;
+  padding: var(--pitch) 12px 0;
+  reading-flow: flex-visual;
   -webkit-app-region: no-drag;
 }
 .vertical.collapsed #tabRail {
-  padding-top: 113px;
+  padding-top: calc(3 * var(--pitch));
 }
 .vertical #tabRail::before {
   content: "";
+  order: -1;
   flex: none;
   height: 1px;
-  margin-bottom: 8px;
+  margin: 6px 8px 0;
   background: var(--rail-rule);
 }
+.vertical.collapsed #tabRail::before {
+  margin-inline: 4px;
+}
+/* The list fades out at both ends instead of being cut. The room that takes is empty until the list is scrolled, and it
+   leaves the tab in front its shadow. */
 .vertical #tabs {
   flex: 0 1 auto;
   min-height: 0;
   height: auto;
+  margin: 0 -4px;
+  padding: var(--fade) 4px;
+  scroll-padding-block: var(--fade);
+  mask-image: linear-gradient(transparent, #000 var(--fade) calc(100% - var(--fade)), transparent);
   overflow: hidden auto;
   overscroll-behavior: contain;
   flex-direction: column;
@@ -323,19 +373,19 @@ body.vertical #strip {
   position: relative;
   width: 100%;
   min-width: 0;
-  flex: 0 0 34px;
-  height: 34px;
+  flex: 0 0 var(--row);
+  height: var(--row);
   padding: 0 5px 0 8px;
   gap: 10px;
-  border-radius: 11px;
-  color: var(--rail-muted);
+  border-radius: 9px;
+  color: var(--rail-text);
 }
 .vertical .tab .title, .vertical:not(.collapsed) #tabResults .st {
   font-size: 13px;
   font-weight: 450;
 }
 .vertical .tab.on .title, .vertical:not(.collapsed) #tabResults .here .st {
-  font-weight: 550;
+  font-weight: 600;
 }
 .vertical .tab .dot, .vertical #tabResults .dot {
   border-radius: 5px;
@@ -361,9 +411,9 @@ body.vertical #strip {
 .vertical .tab.on::before, .vertical:not(.collapsed) #tabResults .here {
   background: var(--rail-active);
   box-shadow:
-    inset 0 0.5px 0.5px light-dark(#fff, rgb(255 255 255 / 26%)),
-    0 0 0 0.5px light-dark(rgb(24 36 72 / 9%), rgb(255 255 255 / 7%)),
-    0 1px 3px light-dark(rgb(24 36 72 / 13%), rgb(0 0 0 / 22%));
+    inset 0 0 0 0.5px light-dark(rgb(255 255 255 / 80%), rgb(255 255 255 / 10%)),
+    0 0 0 0.5px light-dark(rgb(24 36 72 / 6%), transparent),
+    0 1px 2px light-dark(rgb(24 36 72 / 9%), rgb(0 0 0 / 16%));
 }
 .vertical .tab.on::before {
   content: "";
@@ -387,10 +437,10 @@ body.vertical #strip {
   background: var(--rail-rule);
 }
 .vertical #newTab {
-  flex: 0 0 34px;
+  order: -2;
+  flex: 0 0 var(--row);
   width: 100%;
-  margin-top: 4px;
-  border-radius: 11px;
+  border-radius: 9px;
   color: var(--rail-muted);
 }
 .vertical:not(.collapsed) #newTab {
@@ -407,6 +457,11 @@ body.vertical #strip {
   margin-left: auto;
   font: 11px system-ui, sans-serif;
   color: var(--rail-muted);
+  opacity: 0;
+  transition: opacity 140ms;
+}
+.vertical #newTab:is(:hover, :focus-visible) kbd {
+  opacity: 1;
 }
 .vertical #newTab svg {
   width: 16px;
@@ -455,18 +510,18 @@ body.vertical #strip {
   opacity: 0.66;
 }
 
-/* Tab search in the sidebar. Open, the sidebar itself is the search: the field takes the Desk's row, and the results
+/* Tab search in the sidebar. Open, the sidebar itself is the search: the field takes the new-tab row, and the results
    stand where the tabs do, drawn as tabs (they share the tabs' rules above). Folded, the same list floats beside it. */
 .vertical #tabPicker {
   --mark: var(--rail-accent);
   --pick: color-mix(in srgb, var(--rail-muted) 13%, transparent);
 }
 .vertical.collapsed #tabPicker {
-  inset: calc(var(--toolbar-height) + 70px) auto auto calc(var(--rail) + 6px);
+  inset: calc(var(--toolbar-height) + 2 * var(--pitch)) auto auto calc(var(--rail) + 6px);
 }
 .vertical:not(.collapsed) #tabPicker {
   --rule: var(--rail-rule);
-  inset: var(--toolbar-height) auto 0 0;
+  inset: calc(var(--toolbar-height) + var(--pitch)) auto 0 0;
   width: var(--rail);
   height: auto;
   max-height: none;
@@ -478,12 +533,12 @@ body.vertical #strip {
   transition: none;
 }
 /* It stands on the same glass, so what it takes the place of steps aside. */
-.vertical:not(.collapsed):has(#tabPicker:popover-open) :is(#tabRail, #spaceBtn) {
+.vertical:not(.collapsed):has(#tabPicker:popover-open) #tabRail {
   visibility: hidden;
 }
 .vertical:not(.collapsed) #tabField {
-  height: 36px;
-  padding: 0 8px;
+  height: calc(var(--row) + 7px);
+  padding: 0 8px 6px;
   font-size: 13px;
 }
 .vertical:not(.collapsed) #tabResults {
@@ -491,7 +546,7 @@ body.vertical #strip {
   flex-direction: column;
   gap: 2px;
   max-height: none;
-  padding: 8px 0 0;
+  padding: var(--fade) 0 0;
 }
 .vertical:not(.collapsed) #tabResults .sug.on {
   color: var(--rail-ink);

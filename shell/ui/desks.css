@@ -84,7 +84,7 @@ body {
   object-fit: cover;
   object-position: top;
 }
-/* A hairline over the picture, which may be as white as the glass. The Desk in front has the accent there. */
+/* A hairline over the picture, which may be as white as the glass. The Desk in front has a dark ring there. */
 .look::after {
   content: "";
   position: absolute;
@@ -93,7 +93,7 @@ body {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .desk.current .look::after {
-  box-shadow: inset 0 0 0 2px var(--blue), inset 0 0 0 3px color-mix(in srgb, var(--bg) 70%, transparent);
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px color-mix(in srgb, var(--bg) 70%, transparent);
 }
 .desk.private .look {
   background: #202125;
@@ -118,7 +118,7 @@ body {
   border-radius: 50%;
   color: #fff;
   background: var(--blue);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 24%);
+  box-shadow: 0 0 0 1.5px var(--bg), 0 1px 4px rgb(0 0 0 / 20%);
 }
 .doing svg {
   width: 13px;

@@ -5,19 +5,16 @@
     <title>Welcome</title>
     <link rel="stylesheet" href="welcome.css">
   </head>
-  <body>
-    <div class="sky"><i></i></div>
-    <header>
-      <img src="../../mac/icon.png" alt="" onerror="this.remove()"><span>DayBreak</span><button class="ghost" id="skip">
-      </button>
-    </header>
+  <body data-at="0">
+    <div class="sky"></div>
+    <div id="blind"><button id="cord"></button></div>
+    <button id="skip"></button>
     <main id="stage"></main>
     <footer>
       <button class="pill quiet" id="back"></button>
       <div id="dots" role="tablist"></div>
       <button class="pill" id="next"></button>
     </footer>
-    <span class="hint"><kbd>←</kbd><kbd>→</kbd></span>
     <script src="welcome.js"></script>
   </body>
 </html>

@@ -71,7 +71,7 @@ function paintRow(row, desk, manyProfiles) {
   if (!icon.hidden) tabIcon(icon, desk.url, desk.fav);
   txt(row.querySelector("b"), desk.name);
   const count = desk.tabCount ?? desk.tabs.length;
-  const site = [host(desk.url), count > 1 || !desk.url ? t("privateTabs", count) : ""].filter(Boolean).join(" · ");
+  const site = [host(desk.url), count > 1 || !desk.url ? t("tabsN", count) : ""].filter(Boolean).join(" · ");
   const said = {
     wait: desk.status || t("agentNeedsYouHere"),
     agent: desk.status || t("agentInControl"),

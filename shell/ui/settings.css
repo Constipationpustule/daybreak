@@ -1,16 +1,16 @@
-/* The browser's settings, in a tab of their own. Graphite, as the start page: no colour but the state of things. */
+/* The browser's settings, in a tab of their own. Cool greys, as the window: no colour but the state of things. */
 :root {
   color-scheme: light dark;
-  --bg: #f7f7f8;
-  --side: #efeff1;
-  --fg: #111113;
-  --mut: #5c5c62;
-  --faint: #8a8a90;
+  --bg: #f6f7fa;
+  --side: #ebeef5;
+  --fg: #14182b;
+  --mut: #555d74;
+  --faint: #6d7489;
   --card: #fff;
-  --card-2: #f4f4f6;
+  --card-2: #f2f4f8;
   --line: rgba(0, 0, 0, 0.08);
   --line-2: rgba(0, 0, 0, 0.14);
-  --on: #111113;
+  --on: #14182b;
   --on-fg: #fff;
   --knob: #fff;
   --red: #c93a22;
@@ -20,18 +20,18 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b0b0c;
-    --side: #111113;
-    --fg: #f5f5f6;
-    --mut: #b2b2b7;
-    --faint: #7b7b81;
-    --card: #161618;
-    --card-2: #1e1e21;
+    --bg: #0f1116;
+    --side: #13151a;
+    --fg: #f6f7fc;
+    --mut: #bdc3d2;
+    --faint: #959cae;
+    --card: #1a1d24;
+    --card-2: #232731;
     --line: rgba(255, 255, 255, 0.08);
     --line-2: rgba(255, 255, 255, 0.16);
-    --on: #f2f2f4;
-    --on-fg: #111113;
-    --knob: #111113;
+    --on: #f6f7fc;
+    --on-fg: #13151a;
+    --knob: #13151a;
     --red: #ff6a47;
     --agent: #6b97ff;
     --shadow: none;
@@ -666,6 +666,10 @@ button.avatar:hover {
   text-align: left;
   color: var(--mut);
   font: 12.5px ui-monospace, "SF Mono", Menlo, monospace;
+}
+/* A long path is cut at its start, which takes right-to-left text; this mark keeps a leading "~/" in its place. */
+.path code::before {
+  content: "\200e";
 }
 .say {
   display: flex;

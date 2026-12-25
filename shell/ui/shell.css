@@ -1,19 +1,19 @@
-/* The window's own chrome: white, grey-filled pills, bold labels, round pictures, no outlines. */
+/* The window's own chrome: white, cool grey pills, bold labels, round pictures, no outlines. */
 :root {
   --bg: #fff;
-  --fg: #111;
-  --mut: #5f5f5f;
-  --faint: #767676;
-  --fill: #efefef;
-  --fill-2: #e2e2e2;
-  --fill-3: #cdcdcd;
-  --soft: #f6f6f6;
-  --ink: #111;
+  --fg: #14182b;
+  --mut: #555d74;
+  --faint: #6d7489;
+  --fill: #eff1f6;
+  --fill-2: #e1e5ee;
+  --fill-3: #c9cfdd;
+  --soft: #f6f7fa;
+  --ink: #14182b;
   --ink-fg: #fff;
   --knob: #fff;
   --line: rgba(0, 0, 0, 0.08);
-  --ring: #d5d5d5;
-  --glass: rgba(22, 22, 25, 0.9);
+  /* Behind the cards of the overview. */
+  --desk: #f1f3f8;
   --blue: #2f6fed;
   --amber: #e08a00;
   --green: #108a50;
@@ -41,19 +41,19 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111;
-    --fg: #fff;
-    --mut: #c4c4c4;
-    --faint: #9a9a9a;
-    --fill: #2b2b2b;
-    --fill-2: #3a3a3a;
-    --fill-3: #4a4a4a;
-    --soft: #1c1c1c;
-    --ink: #fff;
-    --ink-fg: #111;
-    --knob: #484848;
+    --bg: #13151a;
+    --fg: #f6f7fc;
+    --mut: #bdc3d2;
+    --faint: #959cae;
+    --fill: #292c35;
+    --fill-2: #373b47;
+    --fill-3: #484d5b;
+    --soft: #1c1f26;
+    --ink: #f6f7fc;
+    --ink-fg: #13151a;
+    --knob: #474c5a;
     --line: rgba(255, 255, 255, 0.1);
-    --ring: #4c4c4c;
+    --desk: #0c0e12;
     --blue: #6b97ff;
     --hair: rgba(255, 255, 255, 0.08);
     --float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.6);
@@ -353,8 +353,7 @@ body.wait #chip::before, body.user #chip::before {
   background: var(--fill-2);
 }
 body.board #spaceBtn, #boardBtn {
-  background: var(--ink);
-  color: var(--ink-fg);
+  background: var(--fill-2);
 }
 #spaceBtn svg, #boardBtn svg {
   width: 18px;
@@ -579,17 +578,18 @@ body:not(.loading) #progress::after {
   inset: 0;
   z-index: 10;
   overflow: auto;
-  background: var(--bg);
+  background: var(--desk);
   font-size: 14px;
 }
 #sticky {
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--bg);
+  background: var(--desk);
 }
 #top {
   position: relative;
+  background: none;
 }
 #count {
   position: absolute;
@@ -607,18 +607,18 @@ body:not(.loading) #progress::after {
 #search {
   flex: 0 1 240px;
   min-width: 120px;
-  height: 36px;
+  height: 34px;
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 5px 0 12px;
-  border-radius: 18px;
-  background: var(--fill);
+  padding: 0 5px 0 11px;
+  border-radius: 11px;
+  background: var(--fill-2);
   color: var(--faint);
   cursor: text;
 }
 #search:hover {
-  background: var(--fill-2);
+  background: color-mix(in srgb, var(--fill-3) 45%, var(--fill-2));
 }
 #search:focus-within {
   background: var(--bg);
@@ -662,14 +662,14 @@ body:not(.loading) #progress::after {
 }
 .pill {
   flex: none;
-  height: 36px;
-  padding: 0 16px;
+  height: 34px;
+  padding: 0 14px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 18px;
+  border-radius: 11px;
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .pill svg {
@@ -697,12 +697,12 @@ body:not(.loading) #progress::after {
   display: flex;
 }
 .split #newSpace {
-  border-radius: 18px 0 0 18px;
+  border-radius: 11px 0 0 11px;
   padding-right: 11px;
 }
 .caret {
   padding: 0 12px 0 9px;
-  border-radius: 0 18px 18px 0;
+  border-radius: 0 11px 11px 0;
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ink-fg) 22%, transparent);
 }
 .caret svg {
@@ -812,16 +812,16 @@ body:not(.loading) #progress::after {
   position: relative;
   display: inline-flex;
   gap: 2px;
-  padding: 3px;
-  border-radius: 18px;
-  background: var(--fill);
+  padding: 2px;
+  border-radius: 11px;
+  background: var(--fill-2);
 }
 .knob {
   position: absolute;
   left: 0;
-  top: 3px;
+  top: 2px;
   height: 30px;
-  border-radius: 15px;
+  border-radius: 9px;
   background: var(--knob);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
   transition: transform 0.38s var(--out), width 0.38s var(--out);
@@ -837,7 +837,7 @@ body:not(.loading) #progress::after {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 15px;
+  border-radius: 9px;
   color: var(--mut);
   font-size: 13px;
   font-weight: 500;
@@ -856,19 +856,20 @@ body:not(.loading) #progress::after {
   display: none;
 }
 .quiet {
-  height: 36px;
-  padding: 0 12px;
+  height: 34px;
+  padding: 0 11px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 18px;
-  color: var(--fg);
-  font-size: 13.5px;
+  border-radius: 11px;
+  color: var(--mut);
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
 .quiet:hover {
-  background: var(--fill);
+  background: var(--fill-2);
+  color: var(--fg);
 }
 .quiet:active, .quiet[aria-expanded="true"] {
   background: var(--fill-2);
@@ -900,10 +901,10 @@ body:not(.loading) #progress::after {
   flex: none;
 }
 #pfilter .faces .avatar {
-  box-shadow: 0 0 0 2px var(--bg);
+  box-shadow: 0 0 0 2px var(--desk);
 }
 #pfilter:hover .faces .avatar {
-  box-shadow: 0 0 0 2px var(--fill);
+  box-shadow: 0 0 0 2px var(--fill-2);
 }
 .dd {
   position: relative;
@@ -924,16 +925,16 @@ body:not(.loading) #progress::after {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 7px 7px 13px;
-  border-radius: 14px;
-  background: var(--soft);
-  box-shadow: inset 0 0 0 1px var(--hair);
+  padding: 7px 8px 7px 13px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--amber) 9%, var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 22%, transparent);
   transition: background 0.15s;
   cursor: pointer;
   min-width: 0;
 }
 #attention li:hover {
-  background: var(--fill);
+  background: color-mix(in srgb, var(--amber) 14%, var(--bg));
 }
 #attention li::before {
   content: "";
@@ -978,8 +979,12 @@ body:not(.loading) #progress::after {
 }
 #attention .pill {
   height: 28px;
-  padding: 0 13px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--fg);
   font-size: 12.5px;
+  box-shadow: 0 0 0 0.5px var(--line), 0 1px 2px rgb(24 36 72 / 10%);
 }
 
 #grid {
@@ -1005,7 +1010,7 @@ body:not(.loading) #progress::after {
   container-type: inline-size;
   border-radius: 12px;
   background: var(--bg);
-  box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 0 0 0.5px var(--line), 0 1px 2px rgb(24 36 72 / 6%), 0 6px 18px -6px rgb(24 36 72 / 14%);
   transition: box-shadow 0.25s var(--out), translate 0.3s var(--out);
 }
 .card:focus-visible {
@@ -1216,18 +1221,18 @@ body:not(.loading) #progress::after {
   background: var(--ink);
   color: var(--ink-fg);
 }
-/* Below the window: its name on the left, its profile in grey on the right. */
+/* Below the window: its name on the left; its profile, or how many tabs it has, in grey on the right. */
 .meta {
   display: flex;
   align-items: baseline;
   gap: 12px;
-  padding: 12px 3px 0;
+  padding: 11px 3px 0;
 }
 .name {
   flex: 1;
   min-width: 0;
-  font-size: 14.5px;
-  font-weight: 500;
+  font-size: 13.5px;
+  font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.005em;
   overflow: hidden;
@@ -1238,14 +1243,14 @@ body:not(.loading) #progress::after {
   flex: none;
   max-width: 45%;
   color: var(--faint);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .status {
-  padding: 3px 3px 0;
+  padding: 2px 3px 0;
   color: var(--mut);
   font-size: 12.5px;
   line-height: 1.35;
@@ -1260,7 +1265,7 @@ body:not(.loading) #progress::after {
 .card.wait .status {
   color: color-mix(in srgb, var(--amber) 75%, var(--fg));
 }
-/* New Desk: an empty window outline with a plus, nothing else. */
+/* New Desk: an empty place among the windows. */
 .card.add {
   cursor: pointer;
 }
@@ -1270,44 +1275,47 @@ body:not(.loading) #progress::after {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 10px;
+  border: 1.5px dashed var(--fill-3);
   background: none;
-  box-shadow: inset 0 0 0 1.5px var(--fill-2);
+  box-shadow: none;
+  transition: background 0.15s, border-color 0.15s;
 }
 .add .thumb::after {
   display: none;
 }
 .add:hover .thumb {
-  background: var(--soft);
-  box-shadow: inset 0 0 0 1.5px var(--fill-3);
+  border-color: var(--faint);
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  box-shadow: none;
 }
 .plus {
-  width: 52px;
-  height: 52px;
+  width: 38px;
+  height: 38px;
   display: grid;
   place-items: center;
-  color: var(--fill-3);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--mut);
+  box-shadow: 0 0 0 0.5px var(--line), 0 1px 3px rgb(24 36 72 / 12%);
   transition: color 0.15s;
 }
 .plus svg {
-  width: 44px;
-  height: 44px;
-  stroke-width: 1.5;
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.2;
 }
 .add:hover .plus {
-  color: var(--mut);
+  color: var(--fg);
 }
 .add .in {
   max-width: calc(100% - 32px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--faint);
+  color: var(--mut);
   font-size: 12.5px;
-  font-weight: 400;
-}
-.add .in:empty {
-  display: none;
+  font-weight: 500;
 }
 .card.drag {
   opacity: 0.35;
@@ -1602,14 +1610,14 @@ body:not(.loading) #progress::after {
   --edge-you: color-mix(in srgb, var(--amber) 78%, var(--bg));
 }
 .card:hover .thumb {
-  box-shadow: 0 0 0 1px var(--line), 0 10px 24px -14px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 0.5px var(--line), 0 2px 4px rgb(24 36 72 / 7%), 0 14px 30px -8px rgb(24 36 72 / 26%);
 }
 .sweeping .card.finished {
   opacity: 0.35;
 }
-/* The Desk you are in: a grey ring standing a little off the window. */
+/* The Desk you are in: a thin dark ring standing a little off the window. Blue is for agents. */
 .card.current .thumb, .card.current:hover .thumb {
-  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--ring);
+  box-shadow: 0 0 0 2.5px var(--desk), 0 0 0 4px color-mix(in srgb, var(--ink) 72%, var(--desk));
 }
 .card.wait .thumb::after {
   content: "";
@@ -1646,7 +1654,7 @@ body:not(.loading) #progress::after {
   align-items: center;
   gap: 5px;
   border-radius: 14px;
-  background: var(--fill);
+  background: var(--fill-2);
   color: var(--fg);
   font-size: 12.5px;
   font-weight: 600;
@@ -1654,7 +1662,7 @@ body:not(.loading) #progress::after {
   transition: background 0.15s, color 0.15s;
 }
 #busy:hover {
-  background: var(--fill-2);
+  background: var(--fill-3);
 }
 #busy.on {
   background: var(--ink);
@@ -1685,26 +1693,26 @@ body:not(.loading) #progress::after {
   margin-top: 14px;
 }
 
-/* ---- a card's control bar: the page's control bar in small. Its one button shows when you point at the card. ---- */
+/* ---- a card's control bar: who has the page, on a light tag in its corner. Its one button shows when you point at
+   the card. ---- */
 .cbar {
   position: absolute;
-  left: 50%;
+  left: 8px;
   bottom: 8px;
   z-index: 2;
-  translate: -50% 0;
   max-width: calc(100% - 16px);
   height: 26px;
   padding: 0 3px 0 8px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   border-radius: 9px;
-  background: var(--glass);
-  color: #fff;
+  background: color-mix(in srgb, var(--bg) 95%, transparent);
+  color: color-mix(in srgb, var(--blue) 86%, var(--fg));
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 0 0 0.5px var(--line), 0 2px 8px rgb(24 36 72 / 16%);
 }
 .cbar .ci {
   width: 13px;
@@ -1715,13 +1723,12 @@ body:not(.loading) #progress::after {
   padding-right: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #8fb2ff;
 }
-.card:is(.wait, .user) .cbar .ct, .card:is(.wait, .user) .cbar .ci {
-  color: #ffc46b;
+.card:is(.wait, .user) .cbar {
+  color: color-mix(in srgb, var(--amber) 72%, var(--fg));
 }
-.card.done .cbar .ct {
-  color: #dcdcdc;
+.card.done .cbar {
+  color: var(--mut);
 }
 .cbar .cb {
   display: none;
@@ -1729,8 +1736,8 @@ body:not(.loading) #progress::after {
   height: 20px;
   padding: 0 8px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  background: var(--fill);
+  color: var(--fg);
   font-size: 11px;
   font-weight: 600;
   transition: background 0.15s;
@@ -1739,7 +1746,7 @@ body:not(.loading) #progress::after {
   display: inline-flex;
 }
 .cbar .cb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--fill-2);
 }
 .card:hover .cbar .ct, .card:focus-within .cbar .ct {
   padding-right: 2px;

@@ -1,4 +1,4 @@
-/* The start page: the horizon from the app's icon, the time, one field, and the sites you go to most. */
+/* The start page: the sky at this time of day, the time, one field, and the sites you go to most. */
 :root {
   color-scheme: light dark;
 
@@ -15,8 +15,10 @@ html, body {
   height: 100%;
 }
 body {
+  display: flex;
+  flex-direction: column;
   overflow: hidden auto;
-  background: radial-gradient(120% 80% at 50% -10%, var(--bg2), var(--bg) 62%);
+  background: var(--bg);
   color: var(--fg);
   font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", Roboto, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -24,75 +26,18 @@ body {
 ::selection {
   background: rgba(91, 140, 255, 0.28);
 }
-/* The horizon: the lit edge of a sphere rising from below, with a point of light that travels along it. */
 .sky {
   position: fixed;
-  left: 50%;
-  top: 82vh;
-  width: 240vmax;
-  height: 240vmax;
-  translate: -50% 0;
-  border-radius: 50%;
-  pointer-events: none;
-  background: radial-gradient(closest-side, transparent 97.2%, var(--glow));
-  box-shadow: 0 -1.5px 0 var(--rim), 0 -22px 70px -6px var(--glow), inset 0 60px 90px -50px var(--glow);
-  animation: dawn 0.65s var(--expo) backwards;
-}
-.sky i {
-  position: absolute;
   inset: 0;
-  border-radius: 50%;
-  animation: orbit 2.8s var(--expo) backwards;
-}
-/* The light runs on the curve itself: a ring exactly as thick as the rim, lit over a few degrees, inside a soft bloom.
-   Drawn with gradients and masks only: a blur filter on a circle this size would be slow and smear the edge. */
-.sky i::before, .sky i::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.sky i::after {
-  inset: -1.5px;
-  background: conic-gradient(
-    from -7deg,
-    transparent,
-    var(--beam) 4deg,
-    var(--core) 7deg,
-    var(--beam) 10deg,
-    transparent 14deg
-  );
-  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 1.9px), #000 calc(100% - 1.2px));
-  mask: radial-gradient(closest-side, transparent calc(100% - 1.9px), #000 calc(100% - 1.2px));
-}
-.sky i::before {
-  inset: -14px;
-  background: conic-gradient(from -6deg, transparent, var(--bloom) 6deg, transparent 12deg);
-  -webkit-mask: radial-gradient(
-    closest-side,
-    transparent calc(100% - 28px),
-    #000 calc(100% - 14px),
-    transparent 100%
-  );
-  mask: radial-gradient(closest-side, transparent calc(100% - 28px), #000 calc(100% - 14px), transparent 100%);
-}
-@keyframes orbit {
-  from {
-    transform: rotate(-8deg);
-    opacity: 0;
-  }
-}
-@keyframes dawn {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
+  z-index: -1;
+  background: linear-gradient(var(--top), var(--middle) 58%, var(--low));
 }
 main {
   position: relative;
-  width: min(720px, 100%);
+  flex: 1 0 auto;
+  width: min(760px, 100%);
   margin: 0 auto;
-  padding: 15vh 24px 120px;
+  padding: 13vh 24px 32px;
   text-align: center;
 }
 .who {
@@ -122,28 +67,29 @@ main {
   font: 700 10.5px/1 inherit;
   font-style: normal;
 }
-.stamp {
-  color: var(--faint);
-  font: 600 11.5px/1 ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+#clock {
+  margin-bottom: 36px;
+  transition: translate 1.4s var(--expo), scale 1.4s var(--expo);
+}
+time {
+  display: block;
+  font-size: 104px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
 }
-.stamp b {
-  color: var(--blue);
-  font-weight: 600;
-}
 h1 {
-  margin: 14px 0 30px;
-  font-size: 40px;
-  line-height: 1.1;
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  color: color-mix(in srgb, var(--fg) 44%, transparent);
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0 0;
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 500;
 }
-h1 em {
-  color: var(--fg);
-  font-style: normal;
+#date {
+  color: var(--mut);
 }
 form {
   position: relative;
@@ -157,7 +103,7 @@ form {
   box-shadow: inset 0 0 0 1px var(--line), 0 18px 50px -24px rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(16px);
   cursor: text;
-  transition: box-shadow 0.25s var(--expo), background 0.2s;
+  transition: box-shadow 0.25s var(--expo), background 0.2s, opacity 0.2s;
 }
 form:hover {
   background: var(--card-2);
@@ -205,7 +151,7 @@ kbd {
   background: var(--card-2);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--faint);
-  font: 600 11px/1 ui-monospace, "SF Mono", Menlo, monospace;
+  font: 500 12px/1 -apple-system, system-ui, sans-serif;
 }
 form kbd {
   height: 26px;
@@ -213,20 +159,21 @@ form kbd {
   margin-right: 6px;
 }
 .tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
 }
-main > .tiles:first-of-type {
-  margin-top: 0;
+form ~ .tiles:not(:empty) {
+  margin-top: 12px;
+}
+h2[hidden] + .tiles:not(:empty) {
+  margin-top: 28px;
 }
 h2 {
-  margin: 30px 4px 10px;
-  text-align: left;
-  color: var(--faint);
-  font: 600 11px/1 ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  margin: 28px 0 0;
+  color: var(--mut);
+  font-size: 13px;
+  font-weight: 600;
   animation: rise 0.7s var(--expo) 200ms backwards;
 }
 .tiles a {
@@ -234,8 +181,9 @@ h2 {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 14px 8px 12px;
+  gap: 9px;
+  width: 101px;
+  padding: 12px 6px;
   border-radius: 18px;
   color: var(--fg);
   text-decoration: none;
@@ -291,14 +239,12 @@ h2 {
   font-size: 13px;
 }
 .keys {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 18px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 18px;
-  color: var(--faint);
+  gap: 8px 18px;
+  padding: 0 24px 18px;
+  color: var(--mut);
   font-size: 12px;
   pointer-events: none;
 }
@@ -317,11 +263,8 @@ h2 {
     transform: translateY(6px);
   }
 }
-.stamp, h1, form, .tiles a, #none, .keys, .who {
+#clock, form, .tiles a, #none, .keys, .who {
   animation: rise 0.29s var(--expo) backwards;
-}
-h1 {
-  animation-delay: 25ms;
 }
 form {
   animation-delay: 40ms;
@@ -335,9 +278,31 @@ form {
 .keys {
   animation-delay: 130ms;
 }
+/* At rest: the clock alone, in the middle of the sky. */
+.tiles, h2, #none, .keys, .who {
+  transition: opacity 0.2s;
+}
+.rest :is(form, .tiles, h2, #none, .keys, .who) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+.rest #clock {
+  translate: 0 18vh;
+  scale: 1.45;
+}
+.rest {
+  cursor: none;
+}
 @media (max-height: 560px) {
   main {
-    padding-top: 8vh;
+    padding-top: 6vh;
+  }
+  time {
+    font-size: 72px;
+  }
+  #clock {
+    margin-bottom: 24px;
   }
   .keys {
     display: none;
@@ -353,39 +318,70 @@ html.still *, html.still *::before, html.still *::after {
   animation: none !important;
   transition: none !important;
 }
-/* Graphite and white light: these pages carry no colour of their own (the app's icon is the colour); blue is kept for what an agent is doing. */
+/* Four skies, pale in light mode and deep in dark mode, so that a new tab at night does not glare. */
 :root {
-  --bg: #f7f7f8;
-  --bg2: #ececee;
-  --fg: #111113;
-  --mut: #5c5c62;
-  --faint: #8a8a90;
-  --card: rgba(255, 255, 255, 0.75);
-  --card-2: #fff;
-  --line: rgba(0, 0, 0, 0.09);
-  --blue: #1c1c1f;
-  --core: #18181b;
-  --beam: rgba(24, 24, 27, 0.32);
-  --bloom: rgba(255, 255, 255, 0.95);
-  --rim: rgba(0, 0, 0, 0.17);
-  --glow: rgba(0, 0, 0, 0.03);
+  --bg: #dfe6fa;
+  --fg: #14182b;
+  --mut: #474f6b;
+  --faint: #5b6380;
+  --card: rgba(255, 255, 255, 0.62);
+  --card-2: rgba(255, 255, 255, 0.92);
+  --line: rgba(20, 24, 43, 0.08);
+  --rim: rgba(20, 24, 43, 0.16);
+  --top: var(--bg);
+  --middle: var(--bg);
+  --low: var(--bg);
+}
+[data-part="Morning"] {
+  --top: #b4c6fa;
+  --middle: #dfe2fa;
+  --low: #ffe3c6;
+}
+[data-part="Afternoon"] {
+  --top: #a5c5fb;
+  --middle: #d3e2fc;
+  --low: #f4f3f1;
+}
+[data-part="Evening"] {
+  --top: #a9b2f2;
+  --middle: #d9cbec;
+  --low: #ffcfae;
+}
+[data-part="Night"] {
+  --top: #aab4e4;
+  --middle: #c9cff0;
+  --low: #e4e0f0;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0a0a0b;
-    --bg2: #1b1b1d;
-    --fg: #f5f5f6;
-    --mut: #b2b2b7;
-    --faint: #7b7b81;
-    --card: rgba(255, 255, 255, 0.05);
-    --card-2: rgba(255, 255, 255, 0.09);
-    --line: rgba(255, 255, 255, 0.09);
-    --blue: #ededf0;
-    --glow: rgba(255, 255, 255, 0.1);
-    --rim: rgba(255, 255, 255, 0.4);
-    --core: #fff;
-    --beam: rgba(255, 255, 255, 0.5);
-    --bloom: rgba(255, 255, 255, 0.13);
+    --bg: #0c1234;
+    --fg: #f6f7fc;
+    --mut: #c0c6de;
+    --faint: #a5adca;
+    --card: rgba(255, 255, 255, 0.1);
+    --card-2: rgba(255, 255, 255, 0.16);
+    --line: rgba(255, 255, 255, 0.1);
+    --rim: rgba(255, 255, 255, 0.3);
+  }
+  [data-part="Morning"] {
+    --top: #0c1540;
+    --middle: #22327e;
+    --low: #7d6494;
+  }
+  [data-part="Afternoon"] {
+    --top: #0d1a4a;
+    --middle: #1c3580;
+    --low: #41619f;
+  }
+  [data-part="Evening"] {
+    --top: #0b1038;
+    --middle: #2a2766;
+    --low: #7a4a72;
+  }
+  [data-part="Night"] {
+    --top: #05081c;
+    --middle: #0d1440;
+    --low: #252a62;
   }
 }
 /* The private start page has no live background, recent sites or shortcuts. */
@@ -410,15 +406,18 @@ html.still *, html.still *::before, html.still *::after {
   padding: max(32px, calc(41vh - 102px)) 24px 32px;
   text-align: left;
 }
+.private #clock {
+  margin: 0;
+  animation: none;
+}
 .private h1 {
-  display: flex;
+  justify-content: flex-start;
   align-items: center;
   gap: 10px;
   margin: 0 0 20px;
   color: var(--fg);
   font-size: 22px;
   font-weight: 550;
-  animation: none;
 }
 .private h1::before {
   content: "";

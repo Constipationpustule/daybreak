@@ -17,15 +17,39 @@ if (data.profile && !data.private) {
   i.style.background = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : "#5b7cfa";
   w.querySelector("span").textContent = data.profile;
 }
-// The time of day, said plainly, and the date in small print.
+// The time, a greeting and the date; the sky outside is the one of that part of the day.
 function clock() {
   const d = new Date(), h = d.getHours();
   const part = h < 5 ? "Night" : h < 12 ? "Morning" : h < 18 ? "Afternoon" : "Evening";
-  document.getElementById("hello").innerHTML = t("hello" + part); // our own words, never anything from a page
-  const day = d.toLocaleDateString(LOCALE, { weekday: "short" }),
-    date = d.toLocaleDateString(LOCALE, { month: "short", day: "numeric" }),
-    time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  document.getElementById("stamp").innerHTML = `${day} · ${date} · <b>${time}</b>`;
+  document.documentElement.dataset.part = part;
+  document.getElementById("time").textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  document.getElementById("hello").textContent = t("hello" + part);
+  document.getElementById("date").textContent = d.toLocaleDateString(LOCALE, {
+    month: "long",
+    day: "numeric",
+    weekday: "long",
+  });
+}
+// Left alone for a minute, the page rests: only the clock stays, until the pointer or a key moves.
+const REST_AFTER = 60 * 1000;
+function watchRest() {
+  const page = document.documentElement, input = document.querySelector("input");
+  let timer;
+  const stir = () => {
+    page.classList.remove("rest");
+    clearTimeout(timer);
+    timer = setTimeout(() => page.classList.toggle("rest", !input.value), REST_AFTER);
+  };
+  for (const kind of ["pointerdown", "keydown", "wheel", "focus"]) addEventListener(kind, stir);
+  // The browser also reports a move when the page changes under a still pointer.
+  let spot;
+  addEventListener("pointermove", (e) => {
+    const now = `${e.screenX},${e.screenY}`;
+    if (now !== spot) stir();
+    spot = now;
+  });
+  document.addEventListener("visibilitychange", stir);
+  stir();
 }
 function tiles(box, list) { // not a variable called `top`: that name is the window's own
   const sites = document.getElementById(box);
@@ -57,7 +81,7 @@ function tiles(box, list) { // not a variable called `top`: that name is the win
 if (data.private) {
   document.documentElement.classList.add("private");
   document.title = document.getElementById("hello").textContent = t("privateDesk");
-  document.getElementById("stamp").hidden = true;
+  document.getElementById("time").hidden = true;
   document.getElementById("privacy").hidden = false;
 } else {
   // A background start page does not need a running clock.
@@ -75,6 +99,7 @@ if (data.private) {
   document.getElementById("marksHead").hidden = !m;
   document.getElementById("topHead").hidden = !v || !m;
   document.getElementById("none").hidden = m + v > 0;
+  watchRest();
 }
 const search = /^https:\/\//.test(data.search || "") ? data.search : "https://www.bing.com/search?q=";
 document.querySelector("form").addEventListener("submit", (e) => {

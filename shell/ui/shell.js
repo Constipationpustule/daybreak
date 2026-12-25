@@ -663,17 +663,14 @@ function place(animate = true) {
   const w = cw + "px";
   for (const e of items) if (e.style.width !== w) e.style.width = w;
   const hs = items.map((e) => e.offsetHeight);
-  const cols = new Array(n).fill(0);
+  let top = 0;
   const jump = [];
   let fresh = 0;
   const moving = animate && !calm();
   items.forEach((e, i) => {
-    // The shortest column, but cards of nearly the same height still fill a row left to right.
-    const low = Math.min(...cols);
-    const c = cols.findIndex((h) => h <= low + 48);
-    const x = c * (cw + GX), y = cols[c];
-    cols[c] += hs[i] + GY;
-    const to = `translate(${x}px, ${y}px)`;
+    const col = i % n;
+    if (col === 0 && i) top += Math.max(...hs.slice(i - n, i)) + GY;
+    const to = `translate(${col * (cw + GX)}px, ${top}px)`;
     const isNew = !e.dataset.at;
     if (e.dataset.at !== to) {
       if (isNew || !moving) {
@@ -696,7 +693,8 @@ function place(animate = true) {
     void grid.offsetHeight;
     for (const e of jump) e.classList.remove("set");
   }
-  const H = Math.max(0, Math.max(...cols) - GY) + "px";
+  const last = hs.slice(Math.floor((hs.length - 1) / n) * n);
+  const H = Math.max(0, top + Math.max(...last)) + "px";
   if (grid.style.height !== H) grid.style.height = H;
 }
 new ResizeObserver(() => place(false)).observe($("#grid"));
@@ -1145,7 +1143,9 @@ function renderCard(e, c) {
   const st = e.querySelector(".status");
   st.hidden = !c.status || !c.state;
   txt(st, c.status);
-  txt(e.querySelector(".sub"), c.profile.private ? t("privateTabs", c.tabCount) : c.profile.name);
+  // The profile only tells Desks apart when there is more than one.
+  const byProfile = state.profiles.length > 1 && !c.profile.private;
+  txt(e.querySelector(".sub"), byProfile ? c.profile.name : t("tabsN", c.tabCount ?? c.tabs.length));
   txt(e.querySelector(".mh"), h ? h : t("addressPh"));
   e.querySelector(".maddr").classList.toggle("empty", !h);
   const pin = e.querySelector(".pin");
@@ -1210,7 +1210,7 @@ function renderPanel() {
   add.hidden = filter !== "all" || !!query;
   const profile = who === "all" ? state.space.profile : state.profiles.find((x) => x.id === who);
   const label = add.querySelector(".in");
-  txt(label, state.profiles.length > 1 || profile.private ? t("inProfile", profile.name) : "");
+  txt(label, state.profiles.length > 1 || profile.private ? t("inProfile", profile.name) : t("newSpace"));
   label.title = label.textContent;
   for (const c of p.cards) {
     const e = cards.get(c.key);
@@ -1476,7 +1476,9 @@ function render(s) {
   const url = tab?.url ?? "";
   // Never replace what the user is typing, unless they have moved to another tab.
   const address = $("#url");
-  if ((switchedTab || document.activeElement !== address) && address.value !== url) address.value = url;
+  // The field stays the active element after the page has taken the keyboard, so ask whether its text was touched, too.
+  const typing = document.activeElement === address && (address.matches(":focus") || address.value !== shownUrl);
+  if ((switchedTab || !typing) && address.value !== url) address.value = url;
   if (shownUrl !== url || document.body.classList.contains("loading") !== !!tab?.loading) {
     renderAddress(url, tab?.loading);
   }

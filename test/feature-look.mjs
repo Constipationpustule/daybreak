@@ -211,6 +211,23 @@ await ev(ui, `browser.send('newTab')`);
 await sleep(500);
 await go(base + "/gamma-page");
 await check("three tabs open in order", async () => assert.equal(await tabs(), "alpha-page|beta-page|gamma-page"));
+await check("a site opened from the start page puts its address in the field, and never over typed text", async () => {
+  const field = "document.querySelector('#url')";
+  await ev(ui, "browser.send('newTab')");
+  await until(() => ev(ui, `state.tabs.length === 4 && document.activeElement === ${field} && !${field}.value`));
+  // The page has the keyboard now, though the field is still the active element of its own document.
+  const open = async (path) => {
+    await ev(ui, `browser.send('navigate', ${JSON.stringify(base + path)})`);
+    await until(() => ev(ui, `state.tabs.at(-1).url.endsWith(${JSON.stringify(path)})`));
+  };
+  await open("/alpha-page");
+  assert.equal(await ev(ui, `${field}.value`), `${base}/alpha-page`);
+  await ev(ui, `${field}.value = "half a thought"`);
+  await open("/beta-page");
+  assert.equal(await ev(ui, `${field}.value`), "half a thought");
+  await ev(ui, "browser.send('closeTab')");
+  await until(() => ev(ui, "state.tabs.length === 3"));
+});
 await check("the tab in front shows its close button, and the others keep theirs out of sight", async () => {
   // Where each button rests, not how far its fade has got: a window that is not drawn does not advance a transition.
   const shown = await ev(
@@ -492,11 +509,11 @@ await check("vertical tabs reorder, resize and collapse without replacing the pa
     assert.deepEqual(
       await ev(
         ui,
-        `["#toolbar","#bookmarkBar","#frame","#tabs"].map(s => {
+        `["#toolbar","#bookmarkBar","#frame",".tab"].map(s => {
       const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top];
     })`,
       ),
-      [[240, 6], [240, 46], [240, 81], [12, 90]],
+      [[240, 6], [240, 46], [240, 81], [12, 131]],
     );
     assert.equal(await ev(st, "innerHeight"), await ev(ui, "innerHeight - 81 - 6"));
     assert.equal(await ev(ui, "document.querySelector('#tabs').getAttribute('aria-orientation')"), "vertical");
@@ -512,11 +529,11 @@ await check("vertical tabs reorder, resize and collapse without replacing the pa
     assert.deepEqual(
       await ev(
         ui,
-        `["#toolbar","#bookmarkBar","#frame","#tabs"].map(s => {
+        `["#toolbar","#bookmarkBar","#frame",".tab"].map(s => {
       const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top];
     })`,
       ),
-      [[108, 6], [56, 46], [56, 81], [12, 168]],
+      [[108, 6], [56, 46], [56, 81], [12, 203]],
     );
     assert.equal(await ev(ui, "document.querySelector('.tab.on .title').offsetWidth"), 0);
     assert.equal(
@@ -533,17 +550,21 @@ await check("vertical tabs reorder, resize and collapse without replacing the pa
     const controls = () =>
       ev(
         ui,
-        `['#railToggle','#spaceBtn','#searchTabs'].map(s => {
+        `['#railToggle','#spaceBtn','#searchTabs','#newTab'].map(s => {
       const r = document.querySelector(s).getBoundingClientRect();
       return [r.x + r.width/2, r.y + r.height/2];
     })`,
       );
-    assert.deepEqual(await controls(), [[28, 69], [28, 107], [28, 137]]);
+    assert.deepEqual(
+      await controls(),
+      [[28, 63], [28, 99], [28, 135], [28, 171]],
+      "folded, the controls stand as far apart as the tabs",
+    );
     await ev(ui, toggle);
     await waitWidth(280);
     await ev(ui, "browser.send('resizeTabs',240)");
     await waitWidth(240);
-    assert.deepEqual(await controls(), [[214, 26], [120, 63], [182, 26]]);
+    assert.deepEqual(await controls(), [[214, 26], [120, 63], [182, 26], [120, 99]]);
     assert.equal(
       await ev(
         ui,
@@ -630,8 +651,12 @@ await check("the open sidebar searches its tabs in place, by any words, and Retu
   try {
     await ev(st, "settings.set('verticalTabs',true)");
     await until(() => ev(ui, "state.strip.left === 240"));
+    const rows = (list) =>
+      ev(ui, `[...document.querySelectorAll("${list}")].map(e => Math.round(e.getBoundingClientRect().top)).join()`);
+    const tabRows = await rows("#tabs .tab");
     await ev(ui, "document.querySelector('#searchTabs').click()");
     await searchOpen();
+    assert.equal(await rows("#tabResults .sug"), tabRows, "no row moves when the search takes the list's place");
     assert.equal(
       await ev(
         ui,
@@ -1060,6 +1085,25 @@ await check("the overview is just the Desks when there are few, with the agents 
   );
   assert.equal(await ev(ui, `document.querySelector('.card.agent .cbar .ct').textContent`), "Agent is in control");
   assert.equal(await ev(ui, `document.querySelectorAll('#attention li').length`), 1);
+  assert.deepEqual(
+    await ev(
+      ui,
+      `[...document.querySelectorAll('.card[data-key]:not([hidden]) .sub')].map(e => e.textContent).filter(s => !/^\\d+ tabs?$/.test(s))`,
+    ),
+    [],
+    "with one profile, a card says how many tabs its Desk has",
+  );
+  assert.equal(
+    await ev(
+      ui,
+      `(() => {
+      const seen = [...document.querySelectorAll("#grid > .card:not([hidden])")].map((e) => e.dataset.at.match(/-?[\\d.]+/g).map(Number));
+      return seen.every(([x, y], i) => !i || (x === 0 ? y > seen[i - 1][1] : y === seen[i - 1][1]));
+    })()`,
+    ),
+    true,
+    "the cards of a row stand level",
+  );
   await shot(ui, "f4-overview.png");
 });
 await check("refreshing the overview keeps keyboard focus and the active filter in sync", async () => {
@@ -1233,7 +1277,7 @@ await check("a narrow sidebar scrolls the selected tab into view and keeps New T
       const rect = s => document.querySelector(s).getBoundingClientRect();
       const list = rect('#tabs'), active = rect('.tab.on'), add = rect('#newTab');
       return active.top >= list.top && active.bottom <= list.bottom &&
-        list.bottom <= add.top && add.bottom <= innerHeight &&
+        add.top === 82 && add.bottom <= list.top && list.bottom <= innerHeight &&
         rect('#spaceBtn').right < rect('#back').left && rect('#who').right <= innerWidth;
     })()`;
     await waitForUi(fits);

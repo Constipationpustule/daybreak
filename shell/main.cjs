@@ -616,7 +616,10 @@ function layout() {
   const [w, h] = win.getContentSize();
   const s = spaces.get(current);
   const next = tabLayout(prefs, w, barBookmarks(s).length > 0);
-  if (strip && (next.left !== strip.left || next.top !== strip.top || next.max !== strip.max)) push();
+  if (strip && (next.left !== strip.left || next.top !== strip.top || next.max !== strip.max)) {
+    deskMenu.close(); // the button it hangs from has moved
+    push();
+  }
   strip = next;
   const { left, gutter } = strip;
   shell.setBounds({ x: 0, y: 0, width: w, height: h });
