@@ -122,3 +122,42 @@ if (navigator.userAgentData?.brands.some(({ brand }) => brand === "Chromium")) {
   });
   for (const piece of document.querySelectorAll(".top, .pill.big, .ask .pill, .play")) sizes.observe(piece);
 }
+
+// Over the night the bar at the top is dark glass, whichever theme the page is in.
+const bar = document.querySelector(".top");
+new IntersectionObserver(([{ isIntersecting }]) => bar.classList.toggle("late", isIntersecting), {
+  rootMargin: "0px 0px -100%",
+}).observe(document.querySelector(".hours"));
+
+// The window that can be wiped. It is the start page's own (dew.js), with the sky and the time of the visitor's hour.
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pane = document.querySelector("[data-sky]");
+if (pane) {
+  const picture = pane.querySelector("img"), clock = pane.querySelector("time");
+  const dew = createDew(pane.querySelector("canvas"), { still: calm });
+  const setClock = () => {
+    const now = new Date(), hour = now.getHours();
+    const part = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+    clock.textContent = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    return part;
+  };
+  const wiping = ({ clientX, clientY }) => {
+    const { left, top } = pane.getBoundingClientRect();
+    dew.wipe(clientX - left, clientY - top);
+  };
+  // Nothing is made before the window comes near.
+  new IntersectionObserver(async ([{ isIntersecting }], observer) => {
+    if (!isIntersecting) return;
+    observer.disconnect();
+    setInterval(setClock, 20000);
+    // It may come only on the second try, from beside the page (media.js).
+    await new Promise((ok) => {
+      picture.addEventListener("load", ok, { once: true });
+      picture.src = `${pane.dataset.sky}${setClock()}.webp`;
+    });
+    dew.show(picture, { mist: "rgb(22 24 66 / 50%)", rim: "rgb(255 255 255 / 20%)", shine: 0.34, bloom: 9 });
+    dew.drip(3);
+    pane.addEventListener("pointermove", wiping);
+    pane.addEventListener("pointerleave", dew.lift);
+  }, { rootMargin: "300px" }).observe(pane);
+}
