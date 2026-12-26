@@ -8,6 +8,7 @@
   --amber: #e08a00;
   --expo: cubic-bezier(0.16, 1, 0.3, 1);
   --slat: 7.6vh;
+  --pull: 138px; /* from the blind to the name under its pull */
 }
 * {
   box-sizing: border-box;
@@ -210,7 +211,7 @@ section:first-child > :is(h1, p) {
   transition: translate 1.5s cubic-bezier(0.45, 0, 0.15, 1), opacity 0.6s 1.2s;
 }
 body:not(.open) section:first-child > :is(h1, p) {
-  translate: 0 calc(5 * var(--slat) + 138px - 24vh);
+  translate: 0 calc(5 * var(--slat) + var(--pull) - 24vh);
 }
 body:not(.open) #hint {
   opacity: 0;
@@ -699,8 +700,65 @@ body:not(.open) #skip {
   .tasks, .control, .foot {
     display: none;
   }
+  .panel {
+    padding: 14px 20px 8px;
+  }
+  .panel h3 {
+    margin-bottom: 2px;
+    font-size: 17px;
+  }
+  .panel p {
+    padding: 5px 0;
+  }
+}
+@media (max-width: 600px) {
+  section {
+    padding-top: 52px;
+  }
   .limits {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 540px) {
+  :root {
+    --slat: 3.6vh;
+    --pull: clamp(100px, 50vh - 78px, 138px);
+  }
+  section {
+    padding-top: 20px;
+  }
+  h1 {
+    font-size: 28px;
+  }
+  section > p {
+    margin-top: 8px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  section:first-child h1 {
+    font-size: clamp(40px, 12vh, 64px);
+  }
+  section:first-child > p {
+    margin-top: 6px;
+    font-size: 18px;
+  }
+  .art {
+    margin-top: 16px;
+  }
+  .errands {
+    gap: 8px;
+  }
+  .errand {
+    min-height: 50px;
+    padding-block: 4px;
+  }
+}
+@media (max-height: 600px) and (max-width: 600px) {
+  section {
+    padding-top: 52px;
+  }
+  .limits {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
