@@ -150,12 +150,13 @@ if (pane) {
     if (!isIntersecting) return;
     observer.disconnect();
     setInterval(setClock, 20000);
-    // It may come only on the second try, from beside the page (media.js).
-    await new Promise((ok) => {
-      picture.addEventListener("load", ok, { once: true });
-      picture.src = `${pane.dataset.sky}${setClock()}.webp`;
-    });
-    dew.show(picture, { mist: "rgb(22 24 66 / 50%)", rim: "rgb(255 255 255 / 20%)", shine: 0.34, bloom: 9 });
+    const part = setClock(), small = new Image();
+    small.src = SMALL_SKIES[`${part}-dark`];
+    // The large one may come only on the second try, from beside the page (media.js).
+    const come = new Promise((ok) => picture.addEventListener("load", ok, { once: true }));
+    picture.src = `${pane.dataset.sky}${part}.webp`;
+    await Promise.all([come, small.decode()]);
+    dew.show(small, { mist: "rgb(22 24 66 / 50%)", shine: 0.34, ground: [0.02, 0.03, 0.12], light: [0.6, 0.68, 1] });
     dew.drip(3);
     pane.addEventListener("pointermove", wiping);
     pane.addEventListener("pointerleave", dew.lift);
