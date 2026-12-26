@@ -25,6 +25,7 @@
   const en = {
     // ---- tab strip and toolbar
     newTab: "New Tab",
+    welcome: "Welcome to DayBreak",
     newTabTip: "New tab (⌘T)",
     newTabAria: "New tab",
     closeTabTip: "Close tab (⌘W)",
@@ -489,6 +490,7 @@
   };
   const zh = {
     newTab: "新标签页",
+    welcome: "欢迎使用 DayBreak",
     newTabTip: "新标签页 (⌘T)",
     newTabAria: "新标签页",
     closeTabTip: "关闭标签页 (⌘W)",

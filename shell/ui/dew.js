@@ -549,3 +549,8 @@ window.createDew = function (canvas, { still = false, covers = [] } = {}) {
     },
   };
 };
+/** The mist on that glass, before a deep sky and before a pale one. */
+window.MISTED = {
+  dark: { mist: "rgb(22 24 66 / 50%)", shine: 0.34, ground: [0.02, 0.03, 0.12], light: [0.6, 0.68, 1] },
+  light: { mist: "rgb(246 248 255 / 54%)", shine: 0.1, ground: [0.1, 0.17, 0.42], light: [1, 1, 1] },
+};

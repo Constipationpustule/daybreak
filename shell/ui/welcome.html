@@ -6,15 +6,24 @@
     <link rel="stylesheet" href="welcome.css">
   </head>
   <body data-at="0">
-    <div class="sky"></div>
-    <div id="blind"><button id="cord"></button></div>
+    <div class="sky">
+      <img src="sky/morning-dark.webp" alt="">
+      <img src="sky/morning.webp" alt="" class="day">
+      <canvas></canvas>
+    </div>
+    <div id="blind"></div>
     <button id="skip"></button>
     <main id="stage"></main>
     <footer>
-      <button class="pill quiet" id="back"></button>
-      <div id="dots" role="tablist"></div>
+      <button id="back">
+        <svg viewBox="0 0 16 16"><path d="M10 3.2 5.2 8l4.8 4.8" /></svg>
+      </button>
       <button class="pill" id="next"></button>
+      <div id="dots" role="tablist"></div>
     </footer>
+    <script src="strings.js"></script>
+    <script src="sky/small.js"></script>
+    <script src="dew.js"></script>
     <script src="welcome.js"></script>
   </body>
 </html>

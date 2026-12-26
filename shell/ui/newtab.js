@@ -41,12 +41,7 @@ async function lookOut() {
     still: calm || saving,
     covers: [document.querySelector("form"), document.getElementById("who")],
   });
-  dew.show(
-    small,
-    dark.matches
-      ? { mist: "rgb(22 24 66 / 50%)", shine: 0.34, ground: [0.02, 0.03, 0.12], light: [0.6, 0.68, 1] }
-      : { mist: "rgb(246 248 255 / 54%)", shine: 0.1, ground: [0.1, 0.17, 0.42], light: [1, 1, 1] },
-  );
+  dew.show(small, MISTED[dark.matches ? "dark" : "light"]);
   view.classList.add("ready");
   if (first) dew.drip(2);
 }
