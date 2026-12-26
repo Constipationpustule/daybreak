@@ -97,5 +97,27 @@ window.parts = (() => {
     }
   }
 
-  return { X, PIN, BURST, el, img, host, cap, hue, txt, face, mark, favicon, tabIcon, orderChildren };
+  // A navigation or download update does not invalidate every tab, nor should a new thumbnail reflow the grid.
+  const sameList = (a, b, same) => a.length === b.length && a.every((item, i) => same(item, b[i]));
+  const sameTab = (a, b) =>
+    a.id === b.id && a.url === b.url && a.title === b.title && a.fav === b.fav &&
+    a.loading === b.loading && a.sound === b.sound;
+
+  return {
+    X,
+    PIN,
+    BURST,
+    el,
+    img,
+    host,
+    cap,
+    hue,
+    txt,
+    face,
+    favicon,
+    tabIcon,
+    orderChildren,
+    sameList,
+    sameTab,
+  };
 })();

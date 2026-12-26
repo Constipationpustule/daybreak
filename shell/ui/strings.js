@@ -948,7 +948,20 @@
     for (const e of root.querySelectorAll("[data-t-title]")) e.title = t(e.dataset.tTitle);
     for (const e of root.querySelectorAll("[data-t-aria]")) e.setAttribute("aria-label", t(e.dataset.tAria));
   }
-  const api = { LANGS, NAMES, pick, make, apply };
+  /** How a page of ours in a tab begins: what its address carries after "#", its words in place, and its title. */
+  function begin(title) {
+    let data = {};
+    try {
+      data = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}");
+    } catch {}
+    const lang = pick(data.lang || navigator.language), t = make(lang), root = document.documentElement;
+    root.lang = lang;
+    root.classList.toggle("still", !!data.still);
+    apply(t, document);
+    document.title = t(title);
+    return { data, t, locale: lang === "zh-CN" ? "zh-CN" : "en-US" };
+  }
+  const api = { LANGS, NAMES, pick, make, apply, begin };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.I18N = api;
 })(this);

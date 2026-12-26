@@ -1,14 +1,4 @@
-let data = {};
-try {
-  data = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}");
-} catch {}
-const LANG = I18N.pick(data.lang || navigator.language),
-  t = I18N.make(LANG),
-  LOCALE = LANG === "zh-CN" ? "zh-CN" : "en-US";
-document.documentElement.lang = LANG;
-I18N.apply(t, document);
-document.title = t("history");
-if (data.still) document.documentElement.classList.add("still");
+const { data, t, locale: LOCALE } = I18N.begin("history");
 const items = (Array.isArray(data.items) ? data.items : []).filter((x) => x && /^https?:\/\//.test(x.url));
 const day = (at) => {
   const d = new Date(at), now = new Date();

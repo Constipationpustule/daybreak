@@ -1,18 +1,16 @@
 /* The pages you have been to in this profile (agents' pages are never recorded). It has no powers of its own: clearing
    and removing are asked for through the part of its address after "#!", which the browser acts on. */
 :root {
-  color-scheme: light dark;
-
   --red: #c93a22;
-  --expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --blue: #14182b;
+  --card-2: #fff;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --red: #ff6a47;
+    --blue: #f6f7fc;
+    --card-2: rgba(255, 255, 255, 0.09);
   }
-}
-* {
-  box-sizing: border-box;
 }
 [hidden] {
   display: none !important;
@@ -168,39 +166,4 @@ a.row:hover .x {
 }
 header, h2, a.row, #none {
   animation: rise 0.5s var(--expo) backwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-html.still * {
-  animation: none !important;
-  transition: none !important;
-}
-/* The cool greys of the window; blue is kept for what an agent is doing. */
-:root {
-  --bg: #f6f7fa;
-  --bg2: #e6ebf6;
-  --fg: #14182b;
-  --mut: #555d74;
-  --faint: #6d7489;
-  --card: rgba(255, 255, 255, 0.75);
-  --line: rgba(20, 24, 43, 0.09);
-  --blue: #14182b;
-  --card-2: #fff;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1116;
-    --bg2: #1c2130;
-    --fg: #f6f7fc;
-    --mut: #bdc3d2;
-    --faint: #959cae;
-    --card: rgba(255, 255, 255, 0.05);
-    --line: rgba(255, 255, 255, 0.09);
-    --blue: #f6f7fc;
-    --card-2: rgba(255, 255, 255, 0.09);
-  }
 }

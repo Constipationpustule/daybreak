@@ -1,14 +1,4 @@
-let data = {};
-try {
-  data = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}");
-} catch {}
-const LANG = I18N.pick(data.lang || navigator.language),
-  t = I18N.make(LANG),
-  LOCALE = LANG === "zh-CN" ? "zh-CN" : "en-US";
-document.documentElement.lang = LANG;
-I18N.apply(t, document);
-document.title = t("newTab");
-if (data.still) document.documentElement.classList.add("still");
+const { data, t, locale: LOCALE } = I18N.begin("newTab");
 if (data.profile && !data.private) {
   const w = document.getElementById("who");
   w.hidden = false;

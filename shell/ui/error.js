@@ -1,11 +1,4 @@
-let data = {};
-try {
-  data = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}");
-} catch {}
-const t = I18N.make(data.lang || navigator.language);
-document.documentElement.lang = I18N.pick(data.lang || navigator.language);
-I18N.apply(t, document);
-document.title = t("cantReach");
+const { data, t } = I18N.begin("cantReach");
 const url = /^https?:\/\//.test(data.url || "") ? data.url : "";
 let host = "";
 try {

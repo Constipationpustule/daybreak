@@ -7,7 +7,6 @@ const {
   BrowserWindow,
   WebContentsView,
   ipcMain,
-  Menu,
   clipboard,
   nativeTheme,
   dialog,
@@ -17,11 +16,9 @@ const { createAgentOverlay } = require("./lib/agent-overlay.cjs");
 const { createDeskMenu } = require("./lib/desk-menu.cjs");
 const { createGlass } = require("./lib/glass.cjs");
 const { tabLayout, validTabWidth, fitPage } = require("./lib/tab-layout.cjs");
-const I18N = require("./ui/strings.js");
 const os = require("node:os");
 const path = require("node:path");
 const fs = require("node:fs");
-const { spawn } = require("node:child_process");
 
 const {
   UI,
@@ -42,7 +39,7 @@ const {
   ui,
   withDebugger,
 } = require("./lib/shared.cjs");
-const { ENGINES, prefs, PREF_OK, loadPrefs, lang, T, systemLang, resolveLang, downloadDir, tilde, userAsked } = require(
+const { ENGINES, prefs, loadPrefs, lang, T, resolveLang, userAsked } = require(
   "./lib/prefs.cjs",
 );
 const {
@@ -50,7 +47,6 @@ const {
   profiles,
   PRIVATE,
   isPrivate,
-  isOwn,
   forgetPrivate,
   profileOf,
   findProfile,
@@ -58,10 +54,6 @@ const {
   loadProfiles,
   partitionOf,
   sessionOf,
-  perms,
-  savePerms,
-  savedPermissions,
-  systemMedia,
   openMediaAccess,
   answer,
   leavePage,
@@ -80,39 +72,31 @@ const {
   bookmarksFor,
   loadPlaces,
   visited,
-  forget,
-  importPlaces,
   markKey,
   toggleBookmark,
   removeBookmark,
   company,
   suggest,
   toUrl,
-  searchUrl,
   newTabUrl,
   historyUrl,
   command,
 } = require("./lib/places.cjs");
-const { findIcon, forgetIcons, iconData } = require("./lib/icons.cjs");
+const { findIcon, iconData } = require("./lib/icons.cjs");
+const { cards, counts, isNewTab, profileInfo, shotsSent, tabInfo } = require("./lib/desk-info.cjs");
+const { createMenus } = require("./lib/menus.cjs");
+const { serveSettings } = require("./lib/settings.cjs");
 const { wake, resumeAll, watchIdle } = require("./lib/sleep.cjs");
-const { saving, saverChosen, batteryLevel, setBatteryLevel, refuseSaver, watchPower } = require("./lib/saver.cjs");
-const chrome = require("./lib/chrome.cjs");
+const { saving, batteryLevel, setBatteryLevel, refuseSaver, watchPower } = require("./lib/saver.cjs");
 const {
   loadExtensions,
   storeOffer,
   addFromStore,
   tabOpened,
   tabShown,
-  menuItems,
   attach,
-  importExtensions,
-  addExtension,
-  setEnabled,
-  removeExtension,
-  optionsOf,
   runningNames,
   serveIcons,
-  extensionsInfo,
   enabledExtensionCount,
 } = require("./lib/extensions.cjs");
 
@@ -275,8 +259,6 @@ function expect(ses, profile, url) {
 }
 
 // ---- tabs ----------------------------------------------------------------------
-const isNewTab = (u) => u.startsWith(NEWTAB) || u === "about:blank";
-const shownUrl = (u) => (isNewTab(u) || internal(u) ? "" : u);
 const targetOf = (wc) =>
   withDebugger(wc, async (send) => (await send("Target.getTargetInfo")).targetInfo.targetId).catch(() => undefined);
 /** Add a tab to a Desk. `adopt` is a page the browser already made for a popup. */
@@ -411,7 +393,7 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
       return options.webContents;
     },
   }));
-  wc.on("context-menu", (_, p) => pageMenu(t, p));
+  wc.on("context-menu", (_, p) => menus.page(t, p));
   // The settings page has powers no website may have, so its tab shows that page and nothing else.
   if (settings) {
     t.settings = true;
@@ -497,25 +479,6 @@ function moveTab(t, key) {
     }
   }
 }
-/** A tab of the user's own can go to another of their Desks with the same logins; never to an agent's. */
-function moveToDesk(t) {
-  const from = spaces.get(t.space);
-  const to = [...spaces.values()].filter((s) => s !== from && s.profile === from.profile && isOwn(s));
-  if (!isOwn(from) || t.settings || isPrivate(from.profile) || !to.length) return [];
-  return [{
-    label: T("mMoveToDesk"),
-    submenu: to.map((s) => ({
-      label: s.look?.name || s.name,
-      click: () => {
-        moveTab(t, s.key);
-        s.active = t.id;
-        layout();
-        push();
-        changed();
-      },
-    })),
-  }];
-}
 /** A Desk has closed. When it was the last private one, everything private Desks did is forgotten. */
 function gone(s) {
   for (const sent of Object.values(shotsSent)) sent.delete(s.key);
@@ -597,7 +560,7 @@ function setVerticalTabs(on) {
   prefs.verticalTabs = on;
   dressWindow();
   layout();
-  menu();
+  menus.menuBar();
 }
 function toggleTabPosition() {
   setVerticalTabs(!prefs.verticalTabs);
@@ -607,10 +570,6 @@ function toggleTabPosition() {
     if (t.settings && !t.wc.isDestroyed()) t.wc.send("settings:active");
   }
 }
-const tabPositionItem = () => ({
-  label: T(prefs.verticalTabs ? "mShowHorizontal" : "mShowVertical"),
-  click: toggleTabPosition,
-});
 function showPage(t, visible) {
   if (visible === !!t.visible) return;
   t.view.setVisible(visible);
@@ -734,10 +693,11 @@ function barLook() {
   const look = spaces.get(current)?.look;
   return look && look.state !== "done" && !panelOpen && !activeTab()?.full ? look : null;
 }
+const barMoved = () => barPos.x !== 0.5 || barPos.up !== 0;
 /** Tells the control bar's page what to show. */
 function tellBar() {
   if (!bar || bar.webContents.isDestroyed()) return;
-  bar.webContents.send("state", { look: barLook(), moved: barPos.x !== 0.5 || barPos.up !== 0, still: prefs.still });
+  bar.webContents.send("state", { look: barLook(), moved: barMoved(), still: prefs.still });
 }
 function placeBar(w, h) {
   if (!barUp) return barGlass.set(null);
@@ -761,93 +721,7 @@ function barBounds(w, h) {
     height: BAR.h,
   };
 }
-const sound = (t) => {
-  if (t.wc.isDestroyed() || spaces.get(t.space)?.muted) return "";
-  return t.wc.isAudioMuted()
-    ? (t.wc.isCurrentlyAudible() || t.hushed ? "muted" : "")
-    : t.wc.isCurrentlyAudible()
-    ? "on"
-    : "";
-};
-const tabInfo = (t) => ({
-  id: t.id,
-  title: shownUrl(t.url) || !isNewTab(t.url) ? t.title || t.url : T("newTab"),
-  url: t.failed && t.url.startsWith(ERRORPAGE) ? t.failed.url : shownUrl(t.url),
-  fav: t.fav,
-  loading: t.loading,
-  sound: sound(t),
-  usedAt: t.usedAt || 0,
-});
-const profileInfo = (id) => {
-  const p = profileOf(id);
-  return { id: p.id, name: p.name, color: p.color, private: !!p.private };
-};
-/** The pictures the overview and the Desk menu already have, so each is sent to them once. */
-const shotsSent = { overview: new Map(), menu: new Map() };
-function shotFor(sent, key, shot) {
-  if (sent.get(key) === shot) return undefined;
-  sent.set(key, shot);
-  return shot;
-}
-/** A preview can arrive after a tab switch. Never display it under another tab's title. */
-function preview(s, tab, remote) {
-  if (!tab) return null;
-  const matches = (picture) => picture?.tabId === tab.id && picture.url === tab.url;
-  const local = matches(s.thumb) ? s.thumb.data : null;
-  const live = matches(remote) ? remote.thumb : null;
-  return s.look?.state === "agent" ? live || local : local || live;
-}
-function cards(sent) {
-  const core = new Map((panelData.spaces || []).map((x) => [x.id, x]));
-  const all = [...spaces.values()];
-  const at = (s) => (order.indexOf(s.key) + 1) || 1e6 + s.key;
-  all.sort((a, b) => at(a) - at(b));
-  return all.map((s) => {
-    const t = tabs.get(s.active) || tabs.get(s.tabIds[0]);
-    const card = {
-      key: s.key,
-      state: s.look?.state || null,
-      by: s.look?.by || "user",
-      profile: profileInfo(s.profile),
-      current: s.key === current,
-      pinned: s.pinned,
-    };
-    // The shared overview, including its search and attention list, never receives private page details.
-    if (card.profile.private) {
-      return {
-        ...card,
-        name: T("privateDesk") + " " + s.key,
-        tabCount: s.tabIds.length,
-        tabs: [],
-        shot: null,
-        status: "",
-        url: "",
-        fav: "",
-      };
-    }
-    const c = s.look && core.get(s.look.id);
-    return {
-      ...card,
-      name: s.look?.name || s.name,
-      status: c?.status || "",
-      shot: shotFor(sent, s.key, preview(s, t, c)),
-      url: t ? shownUrl(t.url) : "",
-      fav: t?.fav || "",
-      tabs: s.tabIds.map((id) => tabInfo(tabs.get(id))),
-      active: s.active,
-    };
-  });
-}
-const counts = () => {
-  const c = { agent: 0, wait: 0, done: 0, away: 0 }; // away: waiting for the user out of their sight
-  for (const s of spaces.values()) {
-    const k = s.look?.state;
-    if (k === "done" && s.look.by !== "agent") continue;
-    if (k in c) c[k]++;
-    if (k === "wait" && s.key !== current) c.away++;
-  }
-  return c;
-};
+const deskState = () => ({ current, order, said: panelData.spaces || [] });
 let pushQueued = false;
 function push() {
   if (pushQueued) return;
@@ -875,7 +749,7 @@ function pushNow() {
       url,
       fav: iconData.get(fav) || "",
     })),
-    counts: counts(),
+    counts: counts(current),
     profiles: profiles.map((p) => ({ ...p, isDefault: p.id === "Default", spaces: usedBy(p.id) })),
     private: profileInfo(PRIVATE.id),
     palette: PALETTE,
@@ -894,7 +768,7 @@ function pushNow() {
       // Settings is no tab of theirs: with it in front, an extension acts on the tab it last saw (-1).
       ? { partition: partitionOf(s.profile), names: runningNames(), tab: t && !t.settings ? t.id : -1 }
       : null,
-    panel: panelOpen ? { cards: cards(shotsSent.overview), hint: panelData.hint || "" } : null,
+    panel: panelOpen ? { cards: cards(shotsSent.overview, deskState()), hint: panelData.hint || "" } : null,
     mac: process.platform === "darwin",
   });
   tellBar();
@@ -1227,49 +1101,7 @@ const act = {
     saveUi();
     layout();
   },
-  tabMenu(id) {
-    if (id == null) {
-      return void Menu.buildFromTemplate([
-        { label: T("mNewTab"), click: () => act.newTab() },
-        tabPositionItem(),
-      ]).popup({ window: win });
-    }
-    const t = tabs.get(id);
-    if (!t || t.space !== current) return;
-    const s = spaces.get(current);
-    Menu.buildFromTemplate([
-      {
-        label: T(prefs.verticalTabs ? "mNewTabBelow" : "mNewTabRight"),
-        click: () =>
-          addTab(current, newTabUrl(s.profile)).then((n) => {
-            act.moveTab({ id: n.id, index: s.tabIds.indexOf(id) + 1 });
-            askShell("focusAddress");
-          }),
-      },
-      { type: "separator" },
-      tabPositionItem(),
-      { label: T("mReload"), click: () => t.wc.reload() },
-      { label: T("mDuplicate"), enabled: /^https?:/.test(t.url), click: () => act.duplicateTab(id) },
-      { label: T("mCopyAddress"), enabled: /^https?:/.test(t.url), click: () => act.copyAddress(id) },
-      ...moveToDesk(t),
-      {
-        label: t.wc.isAudioMuted() ? T("mUnmuteSite") : T("mMuteSite"),
-        click: () => t.wc.setAudioMuted(!t.wc.isAudioMuted()),
-      },
-      ...(current === HOME && !s.agentBlocked && !t.settings && !internal(t.url)
-        ? [{ type: "separator" }, { label: T("mGive"), click: () => host({ type: "toggle", tabId: id, groupId: -1 }) }]
-        : []),
-      { type: "separator" },
-      {
-        label: T("mClose"),
-        accelerator: "CmdOrCtrl+W",
-        registerAccelerator: false,
-        click: () => closeTab(id),
-      },
-      { label: T("mCloseOthers"), enabled: s.tabIds.length > 1, click: () => act.closeOthers(id) },
-      { label: T("mReopen"), enabled: closed.length > 0, click: () => act.reopenTab() },
-    ]).popup({ window: win });
-  },
+  tabMenu: (id) => menus.tab(id),
   copyAddress(id) {
     const t = tabs.get(id ?? activeTab()?.id);
     if (/^https?:/.test(t?.url || "")) clipboard.writeText(t.url);
@@ -1286,16 +1118,7 @@ const act = {
     if (prefs.verticalTabs) layout();
     push();
   },
-  /** The right-click menu of a bookmark in the bar. */
-  bookmarkMenu(url) {
-    const desk = spaces.get(current);
-    if (!barBookmarks(desk).some((b) => b.url === url)) return;
-    Menu.buildFromTemplate([
-      { label: T("mOpenLink"), click: () => addTab(desk.key, url, { activate: false }) },
-      { type: "separator" },
-      { label: T("mUnbookmark"), click: () => act.removeBookmark({ profile: desk.profile, url }) },
-    ]).popup({ window: win });
-  },
+  bookmarkMenu: (url) => menus.bookmark(url),
   removeBookmark({ profile, url }) {
     removeBookmark(profile, url);
     if (prefs.verticalTabs) layout();
@@ -1316,17 +1139,7 @@ const act = {
     });
     if (response === 0) addFromStore(offer.id).catch(() => ui.notice(T("storeFailed", name)));
   },
-  allBookmarks() {
-    const desk = spaces.get(current);
-    const entries = barBookmarks(desk);
-    if (!entries.length) return;
-    Menu.buildFromTemplate(entries.map((b) => ({
-      label: (b.title || b.url).slice(0, 90),
-      click: () => {
-        if (spaces.get(current) === desk) act.navigate(b.url);
-      },
-    }))).popup({ window: win });
-  },
+  allBookmarks: () => menus.bookmarks(),
   history() {
     const key = ownDesk();
     addTab(key, historyUrl(spaces.get(key).profile)).then(async () => {
@@ -1547,52 +1360,16 @@ const act = {
       host({ type: "toggle", tabId: t.id, groupId: -1 });
     }
   },
-  addProfile(name) {
-    addProfile(name);
-  },
-  renameProfile(arg) {
-    renameProfile(arg);
-  },
-  colorProfile(arg) {
-    colorProfile(arg);
-  },
+  addProfile,
+  renameProfile,
+  colorProfile,
   deleteProfile(id) {
     removeProfile(id).catch((e) => {
       ui.notice(e.message);
       push();
     });
   },
-  /** The menu behind the profile picture, as in Chrome: profiles, then history, downloads and settings. */
-  profileMenu() {
-    const me = profileOf(spaces.get(current).profile);
-    const no = { registerAccelerator: false };
-    Menu.buildFromTemplate([
-      ...(profiles.length > 1 || me.private ? [{ label: me.name, enabled: false }, { type: "separator" }] : []),
-      ...profiles.map((p) => ({
-        label: profiles.length > 1 ? T("mNewSpaceInName", p.name) : T("mNewSpace"),
-        click: () => act.newSpace(p.id),
-      })),
-      { label: T("mNewPrivate"), accelerator: "CmdOrCtrl+Shift+P", ...no, click: () => act.newSpace(PRIVATE.id) },
-      { label: T("mManage"), click: manageProfiles },
-      { type: "separator" },
-      { label: T("mHistory"), accelerator: "CmdOrCtrl+Y", ...no, click: () => act.history() },
-      {
-        label: T("mDownloads"),
-        accelerator: "Alt+CmdOrCtrl+L",
-        ...no,
-        click: () => desktop.openPath(downloadDir()),
-      },
-      {
-        label: T("mBookmark"),
-        accelerator: "CmdOrCtrl+D",
-        ...no,
-        enabled: !!markKey(activeTab()),
-        click: () => act.bookmark(),
-      },
-      { type: "separator" },
-      { label: T("mSettings"), accelerator: "CmdOrCtrl+,", ...no, click: () => act.settings() },
-    ]).popup({ window: win });
-  },
+  profileMenu: () => menus.main(),
   // ---- the Desk menu
   deskHover: (at) => panelOpen || deskMenu.hover(at),
   deskFocus: (at) => deskMenu.focus(at),
@@ -1627,297 +1404,28 @@ ipcMain.on("ui", (e, name, arg) => {
   if (may && Object.hasOwn(act, name)) act[name](arg);
 });
 
-function pageMenu(t, p) {
-  const items = [];
-  const away = t.settings ? spaces.get(t.space).key : t.space; // links from the settings page open beside it, never in it
-  if (p.linkURL) {
-    items.push(
-      { label: T("mOpenLink"), click: () => addTab(away, p.linkURL, { activate: false }) },
-      { label: T("mCopyLink"), click: () => clipboard.writeText(p.linkURL) },
-      { label: T("mDownloadLink"), click: () => t.wc.downloadURL(p.linkURL) },
-      { type: "separator" },
-    );
-  }
-  if (p.mediaType === "image" && p.srcURL) {
-    items.push(
-      {
-        label: T("mOpenImage"),
-        click: () => addTab(away, p.srcURL, { activate: false }),
-      },
-      { label: T("mSaveImage"), click: () => t.wc.downloadURL(p.srcURL) },
-      { label: T("mCopyImage"), click: () => t.wc.copyImageAt(p.x, p.y) },
-      {
-        label: T("mCopyImageAddr"),
-        click: () => clipboard.writeText(p.srcURL),
-      },
-      { type: "separator" },
-    );
-  }
-  const picked = (p.selectionText || "").trim();
-  if (picked && !p.isEditable) {
-    items.push({
-      label: T("mSearchFor", prefs.engine, picked.length > 28 ? picked.slice(0, 28) + "…" : picked),
-      click: () => addTab(away, searchUrl(picked)),
-    });
-  }
-  if (p.isEditable) {
-    items.push(
-      { role: "cut", label: T("mCut") },
-      { role: "copy", label: T("mCopy") },
-      { role: "paste", label: T("mPaste") },
-      { role: "selectAll", label: T("mSelectAll") },
-      { type: "separator" },
-    );
-  } else if (p.selectionText) items.push({ role: "copy", label: T("mCopy") }, { type: "separator" });
-  items.push(
-    {
-      label: T("mBack"),
-      enabled: t.wc.navigationHistory.canGoBack(),
-      click: () => t.wc.navigationHistory.goBack(),
-    },
-    {
-      label: T("mForward"),
-      enabled: t.wc.navigationHistory.canGoForward(),
-      click: () => t.wc.navigationHistory.goForward(),
-    },
-    { label: T("mReload"), click: () => t.wc.reload() },
-    { type: "separator" },
-    ...menuItems(t.wc, p).flatMap((item, i, all) => (i === all.length - 1 ? [item, { type: "separator" }] : [item])),
-    { label: T("mInspect"), click: () => t.wc.inspectElement(p.x, p.y) },
-  );
-  Menu.buildFromTemplate(items).popup({ window: win });
-}
-function menu() {
-  const tabAt = (n) => ({
-    label: `Tab ${n}`,
-    accelerator: `CmdOrCtrl+${n}`,
-    visible: false,
-    click: () => {
-      const ids = spaces.get(current).tabIds;
-      const id = n === 9 ? ids.at(-1) : ids[n - 1];
-      if (id) act.selectTab(id);
-    },
-  }); // ⌘9 is the last tab, as in Chrome
-  const L = T;
-  app.setAboutPanelOptions({
-    applicationName: "DayBreak",
-    applicationVersion: app.getVersion(),
-    version: `Electron ${process.versions.electron}`,
-    copyright: L("sSdk"),
-  });
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(process.platform === "darwin"
-      ? [{
-        label: L("mApp"),
-        submenu: [
-          { role: "about", label: L("mAbout") },
-          { type: "separator" },
-          { label: L("mSettings"), accelerator: "CmdOrCtrl+,", click: () => act.settings() },
-          { type: "separator" },
-          { role: "services", label: L("mServices") },
-          { type: "separator" },
-          { role: "hide", label: L("mHide") },
-          { role: "hideOthers", label: L("mHideOthers") },
-          { role: "unhide", label: L("mShowAll") },
-          { type: "separator" },
-          { role: "quit", label: L("mQuit") },
-        ],
-      }]
-      : []),
-    {
-      label: L("mFile"),
-      submenu: [
-        { label: L("mNewTab"), accelerator: "CmdOrCtrl+T", click: () => act.newTab() },
-        {
-          label: L("mNewSpace"),
-          accelerator: "CmdOrCtrl+Shift+N",
-          click: () => act.newSpace(spaces.get(current).profile),
-        },
-        { label: L("mNewPrivate"), accelerator: "CmdOrCtrl+Shift+P", click: () => act.newSpace(PRIVATE.id) },
-        {
-          label: L("mCloseTab"),
-          accelerator: "CmdOrCtrl+W",
-          click: () => (panelOpen ? setPanel(false) : act.closeTab()),
-        },
-        { label: L("mReopen"), accelerator: "CmdOrCtrl+Shift+T", click: () => act.reopenTab() },
-        { label: L("mPrint"), accelerator: "CmdOrCtrl+P", click: () => activeTab()?.wc.print() },
-        { type: "separator" },
-        {
-          label: L("mOpenLocation"),
-          accelerator: "CmdOrCtrl+L",
-          click: () => setPanel(false).then(() => askShell("focusAddress")),
-        },
-        ...(process.platform === "darwin" ? [] : [{ type: "separator" }, {
-          label: L("mSettings"),
-          accelerator: "CmdOrCtrl+,",
-          click: () => act.settings(),
-        }]),
-      ],
-    },
-    {
-      label: L("mEdit"),
-      submenu: [
-        { role: "undo", label: L("mUndo") },
-        { role: "redo", label: L("mRedo") },
-        { type: "separator" },
-        { role: "cut", label: L("mCut") },
-        { role: "copy", label: L("mCopy") },
-        { role: "paste", label: L("mPaste") },
-        { role: "pasteAndMatchStyle", label: L("mPasteMatch") },
-        { role: "delete", label: L("mDelete") },
-        { role: "selectAll", label: L("mSelectAll") },
-        { label: L("mCopyAddress"), accelerator: "CmdOrCtrl+Shift+C", click: () => act.copyAddress() },
-        { type: "separator" },
-        // In the overview ⌘F searches the Desks; on a page it finds in the page. Our own page decides which.
-        {
-          label: L("mFind"),
-          accelerator: "CmdOrCtrl+F",
-          click: () => {
-            const t = activeTab();
-            if (t?.settings && !panelOpen) {
-              return void t.wc.executeJavaScript("document.querySelector('#q')?.focus()").catch(() => {});
-            }
-            shell.webContents.focus();
-            shell.webContents.send("find", "open");
-          },
-        },
-        { label: L("mFindNext"), accelerator: "CmdOrCtrl+G", click: () => shell.webContents.send("find", "next") },
-        {
-          label: L("mFindPrev"),
-          accelerator: "CmdOrCtrl+Shift+G",
-          click: () => shell.webContents.send("find", "prev"),
-        },
-      ],
-    },
-    {
-      label: L("mView"),
-      submenu: [
-        tabPositionItem(),
-        {
-          label: L("mSpaces"),
-          accelerator: "Alt+S",
-          click: () => act.togglePanel(),
-        },
-        {
-          label: L("mSpaces"),
-          accelerator: "CmdOrCtrl+Shift+S",
-          visible: false,
-          click: () => act.togglePanel(),
-        },
-        { type: "separator" },
-        { label: L("mReload"), accelerator: "CmdOrCtrl+R", click: () => act.reload() },
-        {
-          label: L("mHardReload"),
-          accelerator: "CmdOrCtrl+Shift+R",
-          click: () => activeTab()?.wc.reloadIgnoringCache(),
-        },
-        {
-          label: L("mSource"),
-          accelerator: "Alt+CmdOrCtrl+U",
-          click: () => {
-            const t = activeTab();
-            if (t && /^https?:/.test(t.url)) addTab(current, "view-source:" + t.url);
-          },
-        },
-        {
-          label: L("mEngine"),
-          submenu: Object.keys(ENGINES).map((name) => ({
-            label: name,
-            type: "radio",
-            checked: name === prefs.engine,
-            click: () => {
-              prefs.engine = name;
-              saveUi();
-              push();
-            },
-          })),
-        },
-        { label: L("mBack"), accelerator: "CmdOrCtrl+[", click: () => act.back() },
-        { label: L("mForward"), accelerator: "CmdOrCtrl+]", click: () => act.forward() },
-        { type: "separator" },
-        { role: "resetZoom", label: L("mActual") },
-        { role: "zoomIn", label: L("mZoomIn") },
-        { role: "zoomOut", label: L("mZoomOut") },
-        { type: "separator" },
-        { role: "togglefullscreen", label: L("mFull") },
-        {
-          label: L("mSearchTabs"),
-          accelerator: "CmdOrCtrl+Shift+A",
-          click: () => act.searchTabs(),
-        },
-        {
-          label: L("mNextTab"),
-          accelerator: "Ctrl+Tab",
-          click: () => act.stepTab(1),
-        },
-        { label: L("mPrevTab"), accelerator: "Ctrl+Shift+Tab", click: () => act.stepTab(-1) },
-        { label: L("mNextTab"), accelerator: "Alt+CmdOrCtrl+Right", visible: false, click: () => act.stepTab(1) },
-        {
-          label: L("mPrevTab"),
-          accelerator: "Alt+CmdOrCtrl+Left",
-          visible: false,
-          click: () => act.stepTab(-1),
-        },
-        { label: L("mDownloads"), accelerator: "Alt+CmdOrCtrl+L", click: () => desktop.openPath(downloadDir()) },
-        { type: "separator" },
-        {
-          label: L("mDevTools"),
-          accelerator: "Alt+CmdOrCtrl+I",
-          click: () => activeTab()?.wc.openDevTools({ mode: "detach" }),
-        },
-        ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(tabAt),
-      ],
-    },
-    {
-      label: L("mAgent"),
-      submenu: [
-        { label: L("mToggle"), accelerator: "CmdOrCtrl+Shift+Y", click: () => act.toggle() },
-        { label: L("mStopTask"), click: () => act.stop() },
-        { type: "separator" },
-        { label: L("mGive"), click: () => act.give() },
-        { label: L("sDeskAccess"), click: () => act.settings("agents") },
-        { label: L("mCleanUp"), click: () => act.cleanUp() },
-      ],
-    },
-    {
-      label: L("mBookmarks"),
-      submenu: [{ label: L("mBookmark"), accelerator: "CmdOrCtrl+D", click: () => act.bookmark() }, {
-        label: L("mBookmarkBar"),
-        type: "checkbox",
-        checked: prefs.bookmarkBar,
-        visible: prefs.verticalTabs,
-        accelerator: "CmdOrCtrl+Shift+B",
-        registerAccelerator: prefs.verticalTabs,
-        click: (item) => {
-          prefs.bookmarkBar = item.checked;
-          saveUi();
-          layout();
-        },
-      }, {
-        label: L("mHistory"),
-        accelerator: "CmdOrCtrl+Y",
-        click: () => act.history(),
-      }],
-    },
-    {
-      label: L("mProfiles"),
-      submenu: [{ label: L("mNewSpaceIn"), click: () => act.profileMenu() }, {
-        label: L("mManage"),
-        click: manageProfiles,
-      }],
-    },
-    {
-      label: L("mWindow"),
-      role: "windowMenu",
-      submenu: [
-        { role: "minimize", label: L("mMinimize") },
-        { role: "zoom", label: L("mZoom") },
-        { type: "separator" },
-        { role: "front", label: L("mFront") },
-      ],
-    },
-  ]));
-}
+const menus = createMenus({
+  win: () => win,
+  current: () => current,
+  panelOpen: () => panelOpen,
+  shellPage: () => shell.webContents,
+  act,
+  closed,
+  host,
+  activeTab,
+  addTab,
+  askShell,
+  barBookmarks,
+  changed,
+  closeTab,
+  layout,
+  manageProfiles,
+  moveTab,
+  push,
+  saveUi,
+  setPanel,
+  toggleTabPosition,
+});
 
 /** Our own pages (tab strip and control bar) are told the language in their address, and loaded again when it changes. */
 function loadOurs() {
@@ -1929,7 +1437,7 @@ function loadOurs() {
 function applyLang() {
   const was = lang();
   resolveLang();
-  menu();
+  menus.menuBar();
   if (was === lang()) return;
   loadOurs();
   for (const t of tabs.values()) {
@@ -1949,267 +1457,23 @@ function applyLang() {
     }
   }
 }
-// ---- Settings: what the settings page may read and change ---------------------------------------------
-function settingsState() {
-  const cmd = path.join(os.homedir(), ".local", "bin", "daybreak");
-  const lname = I18N.NAMES[I18N.pick(systemLang())];
-  return {
-    lang: lang(),
-    prefs: { ...prefs },
-    systemLangName: lname,
-    engine: prefs.engine,
-    engines: Object.keys(ENGINES),
-    barMoved: barPos.x !== 0.5 || barPos.up !== 0,
-    downloadDir: downloadDir(),
-    downloadDirShown: tilde(downloadDir()),
-    palette: PALETTE,
-    profiles: profiles.map((p) => ({
-      id: p.id,
-      name: p.name,
-      color: p.color,
-      isDefault: p.id === "Default",
-      spaces: usedBy(p.id),
-    })),
-    ...chrome.scan(),
-    systemMedia: systemMedia(),
-    extensions: extensionsInfo(),
-    perms: savedPermissions().map(([key, value]) => {
-      const [profile, origin, permission] = key.split(" ");
-      return { key, profile, origin, permission, value };
-    }).sort((a, b) => a.origin.localeCompare(b.origin)),
-    agents: {
-      desks: [...spaces.values()].map((s) => ({
-        key: s.key,
-        name: isPrivate(s.profile) ? T("privateDesk") + " " + s.key : s.look?.name || s.name,
-        profile: profileOf(s.profile).name,
-        allowed: !s.agentBlocked,
-        working: s.look?.state === "agent",
-      })),
-      skillInstalled: skillInstalled(),
-      command: fs.existsSync(cmd) ? tilde(cmd) : tilde(path.join(path.dirname(__dirname), "daybreak")),
-    },
-    about: {
-      version: app.getVersion(),
-      electron: process.versions.electron,
-      chrome: process.versions.chrome,
-      data: app.getPath("userData"),
-      dataShown: tilde(app.getPath("userData")),
-    },
-  };
-}
-const SETTERS = {
-  verticalTabs: setVerticalTabs,
-  lang: (v) => {
-    prefs.lang = v;
-    applyLang();
-  },
-  theme: (v) => {
-    prefs.theme = v;
-    nativeTheme.themeSource = v;
-  },
-  engine: (v) => {
-    prefs.engine = v;
-    menu();
-  },
-  startup: (v) => {
-    prefs.startup = v;
-  },
-  askDownload: (v) => {
-    prefs.askDownload = v;
-  },
-  idleMinutes: (v) => {
-    prefs.idleMinutes = v;
-  },
-  muteAgents: (v) => {
-    prefs.muteAgents = v;
-    for (const t of tabs.values()) if (spaces.get(t.space)?.muted && !t.wc.isDestroyed()) t.wc.setAudioMuted(v);
-  },
-  still: (v) => {
-    prefs.still = v;
-    showAgent();
-  },
-  sleepTabs: (v) => {
-    prefs.sleepTabs = v;
-  },
-  saver: (v) => {
-    prefs.saver = v;
-    saverChosen();
-  },
-};
-const RUN = {
+serveSettings({
+  win: () => win,
+  barMoved,
+  act,
+  closed,
+  menus,
+  addTab,
+  applyLang,
+  layout,
+  ownDesk,
+  push,
+  saveUi,
   setDeskAccess,
-  openMediaAccess,
-  async chooseDownloadDir() {
-    userAsked();
-    const r = await dialog.showOpenDialog(win, {
-      defaultPath: downloadDir(),
-      properties: ["openDirectory", "createDirectory"],
-    });
-    if (!r.canceled && r.filePaths[0]) {
-      prefs.downloadDir = r.filePaths[0];
-      saveUi();
-    }
-  },
-  showDownloads() {
-    desktop.openPath(downloadDir());
-  },
-  revealData() {
-    desktop.openPath(app.getPath("userData"));
-  },
-  resetBar() {
-    barPos = { x: 0.5, up: 0 };
-    saveUi();
-    layout();
-    push();
-  },
-  async clearData(arg) {
-    const p = profiles.find((x) => x.id === arg?.profile);
-    if (!p) throw new Error("no such profile");
-    const ses = sessionOf(p.id);
-    if (arg.history) {
-      forget(p.id);
-      for (let i = closed.length - 1; i >= 0; i--) if (closed[i].profile === p.id) closed.splice(i, 1);
-    }
-    if (arg.cookies) await ses.clearStorageData();
-    if (arg.cache) {
-      await ses.clearCache();
-      forgetIcons();
-    }
-    return { ok: true };
-  },
-  setPerm(arg) {
-    if (!perms.has(arg?.key) || !["allow", "block"].includes(arg.value)) return;
-    perms.set(arg.key, arg.value);
-    savePerms();
-  },
-  forgetPerm(key) {
-    perms.delete(key);
-    savePerms();
-  },
-  forgetAllPerms() {
-    perms.clear();
-    savePerms();
-  },
-  addProfile(name) {
-    if (typeof name === "string" && name.trim()) addProfile(name);
-  },
-  renameProfile(arg) {
-    act.renameProfile(arg);
-  },
-  colorProfile(arg) {
-    act.colorProfile(arg);
-  },
-  async deleteProfile(id) {
-    try {
-      await removeProfile(id);
-    } catch (e) {
-      return { error: e.message };
-    }
-  },
-  /** Bring a profile over from another browser. `into` is one of ours, or "new" for a profile named after it. */
-  async importBrowser(arg) {
-    const from = chrome.scan().imports.find((p) => p.id === arg?.id);
-    if (!from) throw new Error("no such profile");
-    const what = Object.fromEntries(["cookies", "bookmarks", "history", "extensions"].map((k) => [k, !!arg.what?.[k]]));
-    userAsked(); // macOS may ask for the browser's key
-    const got = await chrome.read(from.id, what);
-    const p = arg.into === "new" ? addProfile(from.name) : profiles.find((x) => x.id === arg.into);
-    if (!p) throw new Error("no such profile");
-    const ses = sessionOf(p.id);
-    let cookies = 0;
-    for (let i = 0; i < got.cookies.length; i += 200) {
-      const ok = await Promise.all(got.cookies.slice(i, i + 200).map((c) => ses.cookies.set(c).then(() => 1, () => 0)));
-      cookies += ok.reduce((a, b) => a + b, 0);
-    }
-    await ses.cookies.flushStore();
-    importPlaces(p.id, got);
-    if (prefs.verticalTabs) layout();
-    const { extensions, failed } = await importExtensions(got.extensions);
-    return {
-      cookies,
-      bookmarks: got.bookmarks.length,
-      history: got.history.length,
-      extensions,
-      failed,
-      noKey: got.noKey,
-      profile: p.id,
-    };
-  },
-  async importExtensions(id) {
-    if (!chrome.scan().imports.some((p) => p.id === id)) throw new Error("no such profile");
-    const { extensions } = await chrome.read(id, { extensions: true });
-    return importExtensions(extensions, { skipInstalled: true });
-  },
-  /** Quit and open again if macOS still reports the old access. Opened the way Finder opens apps, so the new
-   *  copy answers to macOS for itself whoever started this one. */
-  relaunch() {
-    const bundle = path.resolve(app.getPath("exe"), "..", "..", "..");
-    if (!bundle.endsWith(".app")) return;
-    userAsked();
-    spawn("/bin/sh", ["-c", 'sleep 1.5; open -a "$0"', bundle], { detached: true, stdio: "ignore" }).unref();
-    app.quit();
-  },
-  /** Where macOS gives an app Full Disk Access, which reading a protected browser's data needs. */
-  openDiskAccess() {
-    userAsked();
-    desktop.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles");
-  },
-  newDesk(id) {
-    act.newSpace(String(id));
-  },
-  async loadExtension() {
-    userAsked();
-    const r = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
-    if (r.canceled || !r.filePaths[0]) return;
-    try {
-      await addExtension(r.filePaths[0]);
-    } catch (e) {
-      return { error: e.message };
-    }
-  },
-  openStore() {
-    addTab(ownDesk(), "https://chromewebstore.google.com/").catch(() => {});
-  },
-  async setExtension(arg) {
-    await setEnabled(String(arg?.id), !!arg?.on);
-  },
-  removeExtension(id) {
-    removeExtension(String(id));
-  },
-  extensionOptions(id) {
-    const u = optionsOf(String(id));
-    if (u) addTab(ownDesk(), u).catch(() => {});
-  },
-  copy(text) {
-    clipboard.writeText(String(text || "").slice(0, 500));
-  },
-  showIntro() {
-    addTab(ownDesk(), welcomeUrl()).catch(() => {});
-  },
-};
-/** Only the settings tab, showing the settings page, in a Desk of the user's own, may call these. */
-const fromSettings = (e) => {
-  const t = tabs.get(e.sender.id);
-  const s = t && spaces.get(t.space);
-  return !!t?.settings && !!s && !s.look && !s.muted && e.sender.getURL().startsWith(SETTINGS);
-};
-ipcMain.handle("settings:get", (e) => {
-  if (!fromSettings(e)) throw new Error("refused");
-  return settingsState();
-});
-ipcMain.handle("settings:set", async (e, key, value) => {
-  if (!fromSettings(e) || !Object.hasOwn(SETTERS, key)) throw new Error("refused");
-  if (Object.hasOwn(PREF_OK, key) && !PREF_OK[key](value)) throw new Error("invalid value");
-  await SETTERS[key](value);
-  saveUi();
-  push();
-  return settingsState();
-});
-ipcMain.handle("settings:run", async (e, name, arg) => {
-  if (!fromSettings(e) || !Object.hasOwn(RUN, name)) throw new Error("refused");
-  const result = await RUN[name](arg);
-  push();
-  return { ...settingsState(), result };
+  setVerticalTabs,
+  showAgent,
+  skillInstalled,
+  welcomeUrl,
 });
 
 /** Energy is saved from now on, or no longer. */
@@ -2258,7 +1522,7 @@ function openWindow() {
     tell: (menu) =>
       desks.webContents.isDestroyed() || desks.webContents.send("state", {
         ...menu,
-        desks: menu.mode ? cards(shotsSent.menu) : [],
+        desks: menu.mode ? cards(shotsSent.menu, deskState()) : [],
         manyProfiles: profiles.length > 1,
         still: prefs.still,
       }),
@@ -2307,7 +1571,7 @@ app.whenReady().then(async () => {
   loadProfiles();
   loadPlaces();
   loadExtensions();
-  menu();
+  menus.menuBar();
   openWindow();
   bridge = new BrowserWindow({
     show: false,
