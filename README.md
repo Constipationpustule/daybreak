@@ -35,6 +35,12 @@
 
 天色跟着时间走：早上、下午、晚上、深夜各有一种，深色模式下会压暗。中间是时间、搜索框、书签和常去的网站。放着一分钟不动，页面只留下时钟，动一下鼠标或按任意键就恢复。
 
+窗上蒙着一层雾，用指针擦一擦，就能看见外面的云海和太阳。过一会儿，它又慢慢起雾。
+
+<img src="docs/start-page.webp" alt="早上的新标签页，玻璃上的雾被擦开一片，露出云海和刚升起的太阳，中间是时间、搜索框和常去的网站" width="100%">
+
+<img src="docs/start-hours.webp" alt="深色模式下的四种天色，依次是早上、下午、晚上和深夜" width="100%">
+
 ### Agent 操作与手动接管
 
 网页底部泛起蓝光，表示 Agent 正在操作；它接手时有一道光从下往上扫过一次，结束时蓝光慢慢退去。跟着指针的点阵尾迹就能看到它移到了哪里。点击时箭头轻轻缩放，没有闪光。系统或 DayBreak 的「减弱动态效果」都可以关闭动效。
@@ -92,15 +98,30 @@
 ./daybreak install
 ```
 
-它会下载固定版本的 Electron 并校验，生成 `/Applications/DayBreak.app`，把 `daybreak` 命令装到 `~/.local/bin`，再打开一段简短的使用介绍。
+它会下载固定版本的 Electron 并校验，生成 `/Applications/DayBreak.app`，把 `daybreak` 命令装到 `~/.local/bin`，再打开首次引导。
 
 卸载用 `daybreak uninstall`，登录数据默认保留。加 `--purge` 会一起删除登录数据。
+
+### 第一次打开
+
+装好以后，先拉开百叶窗，再擦开玻璃上的雾。接着花一分钟认识 DayBreak：几件事怎样同时在后台办，怎样接管和交还，Agent 能用什么、碰不到什么。最后挑一句话，复制给你的 Agent。以后想回顾，在「设置」的「使用介绍」一行点「再看一遍」。
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/welcome-blind.webp" alt="首次打开的第一屏，百叶窗半垂着，下面是天亮前的天空和「拉开百叶窗」按钮"></td>
+    <td width="50%"><img src="docs/welcome-errands.webp" alt="引导的最后一屏，天已经亮了，三句可以直接复制给 Agent 的话"></td>
+  </tr>
+  <tr>
+    <td align="center">从拉开百叶窗开始</td>
+    <td align="center">挑一件，交给它</td>
+  </tr>
+</table>
 
 ## 使用
 
 对你的 Agent 说：
 
-> 用 daybreak 打开 example.com，截一张图给我。
+> 用 daybreak 比一比这周五去上海的高铁，挑三班合适的给我。
 
 Agent 会按安装好的技能说明，通过 `daybreak run` 执行脚本，一次做完一串操作。要读好几个网页时，它用 `readPages` 同时打开最多 6 个，不用一个一个等。
 
