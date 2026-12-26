@@ -1292,7 +1292,7 @@ await check("a narrow sidebar scrolls the selected tab into view and keeps New T
       const list = rect('#tabs'), active = rect('.tab.on'), add = rect('#newTab');
       return active.top >= list.top && active.bottom <= list.bottom &&
         add.top === 82 && add.bottom <= list.top && list.bottom <= innerHeight &&
-        rect('#spaceBtn').right < rect('#back').left && rect('#who').right <= innerWidth;
+        rect('#spaceBtn').right < rect('#back').left && rect('#menu').right <= innerWidth;
     })()`;
     await waitForUi(fits);
     const count = await ev(ui, "state.tabs.length");

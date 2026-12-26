@@ -490,14 +490,8 @@ body.board #spaceBtn, #boardBtn {
 #address.pretty:not(:focus-within) #url {
   color: transparent;
 }
-#who {
-  width: 30px;
-  height: 30px;
-  margin-left: 4px;
-  font-size: 13px;
-}
-#who:hover {
-  filter: brightness(1.1);
+#menu svg {
+  stroke-width: 3;
 }
 #reload .st {
   display: none;
@@ -1542,7 +1536,7 @@ body:not(.loading) #progress::after {
     box-shadow 0.15s,
     filter 0.15s;
 }
-.icon:active, #boardBtn:active, #spaceBtn:active, #who:active, .act:active {
+.icon:active, #boardBtn:active, #spaceBtn:active, .act:active {
   transform: scale(0.9);
 }
 .pill:active, .quiet:active {
@@ -2232,28 +2226,35 @@ body.wait #frame::before {
   animation: rise 0.4s var(--expo) backwards;
 }
 /* Whatever hangs under a control arrives from it and leaves the way it came, quicker than it arrived. */
-#omni, #ask, .menu, #extPanel, #tabPicker, #accessPanel, #desks {
+#omni, #ask, .menu, #extPanel, #tabPicker, #accessPanel, #saverPanel, #desks {
   transition:
     opacity 0.16s var(--out),
     scale 0.16s var(--out),
     display 0.16s allow-discrete,
     overlay 0.16s allow-discrete;
 }
-:is(#omni, #ask, .menu, #desks)[hidden], :is(#extPanel, #tabPicker, #accessPanel):not(:popover-open) {
+:is(#omni, #ask, .menu, #desks)[hidden], :is(#extPanel, #tabPicker, #accessPanel, #saverPanel):not(:popover-open) {
   opacity: 0;
   scale: 0.985;
   pointer-events: none;
   transition-duration: var(--leave);
 }
 @starting-style {
-  #omni, #ask, .menu, #extPanel:popover-open, #tabPicker:popover-open, #accessPanel:popover-open, #desks {
+  #omni,
+  #ask,
+  .menu,
+  #extPanel:popover-open,
+  #tabPicker:popover-open,
+  #accessPanel:popover-open,
+  #saverPanel:popover-open,
+  #desks {
     opacity: 0;
     scale: 0.985;
   }
 }
 /* What floats is glass. Over a web page a view below blurs what shows through (glass.cjs), standing where the piece
    settles from the start, so a piece grows into it and never slides. Over our own page the piece blurs for itself. */
-#omni, #ask, .menu, #extPanel, #tabPicker, #accessPanel, #desks {
+#omni, #ask, .menu, #extPanel, #tabPicker, #accessPanel, #saverPanel, #desks {
   --fill: var(--pane-fill);
   --fill-2: var(--pane-fill-2);
   --knob: var(--pane-knob);
@@ -2392,7 +2393,7 @@ body.board #frame::before {
   opacity: 1;
 }
 /* What the site in front may use, under its button. */
-#accessPanel {
+#accessPanel, #saverPanel {
   position: fixed;
   inset: calc(var(--toolbar-height) + var(--hang)) auto auto auto;
   width: 320px;
@@ -2403,7 +2404,7 @@ body.board #frame::before {
   color: var(--fg);
   -webkit-app-region: no-drag;
 }
-#accessPanel h2 {
+#accessPanel h2, #saverPanel h2 {
   margin: 0 2px 8px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2465,6 +2466,25 @@ body.board #frame::before {
 }
 #accessPanel .foot .pill {
   flex: none;
+  height: 30px;
+  padding: 0 14px;
+  font-size: 12.5px;
+}
+#toolbar #saver {
+  color: var(--green);
+}
+#saverPanel p {
+  margin: 0 2px 14px;
+  color: var(--mut);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+#saverPanel .end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#saverPanel .pill {
   height: 30px;
   padding: 0 14px;
   font-size: 12.5px;
@@ -2589,13 +2609,6 @@ body.private #chip {
 }
 body.private #chip:hover {
   background: #bdb1eb24;
-}
-body.private #who {
-  background: transparent;
-  color: #cbc8d4;
-}
-body.private #who:hover {
-  background: var(--fill);
 }
 .avatar.incognito::before, .card.private .blank::before {
   content: "";

@@ -94,7 +94,8 @@ const {
   command,
 } = require("./lib/places.cjs");
 const { findIcon, forgetIcons, iconData } = require("./lib/icons.cjs");
-const { wake, watchIdle } = require("./lib/sleep.cjs");
+const { wake, resumeAll, watchIdle } = require("./lib/sleep.cjs");
+const { saving, saverChosen, batteryLevel, setBatteryLevel, refuseSaver, watchPower } = require("./lib/saver.cjs");
 const chrome = require("./lib/chrome.cjs");
 const {
   loadExtensions,
@@ -344,6 +345,7 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
     loadIcon(t, list);
   });
   wc.on("did-start-loading", () => {
+    if (t.paused) wake(t);
     t.loading = true;
     push();
   });
@@ -376,7 +378,9 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
   let aim;
   wc.on("update-target-url", (_, link) => {
     clearTimeout(aim);
-    if (link) aim = setTimeout(() => wc.isDestroyed() || expect(wc.session, spaces.get(t.space).profile, link), 100);
+    if (link && !saving()) {
+      aim = setTimeout(() => wc.isDestroyed() || expect(wc.session, spaces.get(t.space).profile, link), 100);
+    }
   });
   // A page on its way: what it will fetch from is known from last time, and greeted while the page itself is fetched.
   for (const step of ["did-start-navigation", "did-redirect-navigation"]) {
@@ -610,6 +614,7 @@ const tabPositionItem = () => ({
 function showPage(t, visible) {
   if (visible === !!t.visible) return;
   t.view.setVisible(visible);
+  if (visible && t.paused) wake(t);
   t.visible = visible;
 }
 function layout() {
@@ -876,6 +881,7 @@ function pushNow() {
     palette: PALETTE,
     radius: agentRadius(),
     still: prefs.still,
+    saver: saving() ? { level: batteryLevel() } : null,
     store: s.look || s.muted || isPrivate(s.profile) ? null : storeOffer(t?.url),
     canStar: !!markKey(t),
     starred: !!markKey(t) && bookmarks.has(markKey(t)),
@@ -1339,7 +1345,9 @@ const act = {
     // address is no place to call.
     const { profile } = spaces.get(current);
     const next = toUrl(found.complete || text, profile);
-    if (found.complete || next.startsWith(ENGINES[prefs.engine])) expect(sessionOf(profile), profile, next);
+    if (!saving() && (found.complete || next.startsWith(ENGINES[prefs.engine]))) {
+      expect(sessionOf(profile), profile, next);
+    }
   },
   /** `glass` is where on our own page the list stands that hangs over the web page. */
   overlay({ on, glass }) {
@@ -1450,6 +1458,11 @@ const act = {
   forward() {
     activeTab()?.wc.navigationHistory.goForward();
   },
+  battery(level) {
+    setBatteryLevel(level);
+    if (saving()) push();
+  },
+  refuseSaver,
   reload() {
     const t = activeTab();
     if (t) t.loading ? t.wc.stop() : t.wc.reload();
@@ -1554,9 +1567,11 @@ const act = {
     const me = profileOf(spaces.get(current).profile);
     const no = { registerAccelerator: false };
     Menu.buildFromTemplate([
-      { label: me.name, enabled: false },
-      { type: "separator" },
-      ...profiles.map((p) => ({ label: T("mNewSpaceInName", p.name), click: () => act.newSpace(p.id) })),
+      ...(profiles.length > 1 || me.private ? [{ label: me.name, enabled: false }, { type: "separator" }] : []),
+      ...profiles.map((p) => ({
+        label: profiles.length > 1 ? T("mNewSpaceInName", p.name) : T("mNewSpace"),
+        click: () => act.newSpace(p.id),
+      })),
       { label: T("mNewPrivate"), accelerator: "CmdOrCtrl+Shift+P", ...no, click: () => act.newSpace(PRIVATE.id) },
       { label: T("mManage"), click: manageProfiles },
       { type: "separator" },
@@ -2016,6 +2031,10 @@ const SETTERS = {
   sleepTabs: (v) => {
     prefs.sleepTabs = v;
   },
+  saver: (v) => {
+    prefs.saver = v;
+    saverChosen();
+  },
 };
 const RUN = {
   setDeskAccess,
@@ -2193,6 +2212,17 @@ ipcMain.handle("settings:run", async (e, name, arg) => {
   return { ...settingsState(), result };
 });
 
+/** Energy is saved from now on, or no longer. */
+function saverChanged(on) {
+  if (!on) resumeAll();
+  for (const t of tabs.values()) {
+    if (t.url.startsWith(NEWTAB) && !t.wc.isDestroyed()) {
+      t.wc.executeJavaScript(`saveEnergy(${on})`).catch(() => {});
+    }
+  }
+  push();
+}
+
 function openWindow() {
   win = new BaseWindow({
     width: 1320,
@@ -2288,4 +2318,5 @@ app.whenReady().then(async () => {
   await extensionsReady.get("Default"); // so the pages opening now already have them
   await restore();
   watchIdle();
+  watchPower(saverChanged);
 });

@@ -12,9 +12,7 @@ if (data.still) document.documentElement.classList.add("still");
 if (data.profile && !data.private) {
   const w = document.getElementById("who");
   w.hidden = false;
-  const i = w.querySelector("i");
-  i.textContent = data.profile[0].toUpperCase();
-  i.style.background = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : "#5b7cfa";
+  w.querySelector("i").style.background = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : "#5b7cfa";
   w.querySelector("span").textContent = data.profile;
 }
 // The time, a greeting and the date; the sky outside is the one of that part of the day.
@@ -34,7 +32,12 @@ function clock() {
 const calm = !!data.still || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const view = document.querySelector(".sky"), picture = view.querySelector("img");
-let dew;
+let dew, saving = !!data.saving;
+/** Called by the browser when it begins to save energy, and when it stops. */
+window.saveEnergy = (on) => {
+  saving = on;
+  dew?.hold(calm || on);
+};
 async function lookOut() {
   const { part } = document.documentElement.dataset;
   const name = `${part.toLowerCase()}${dark.matches ? "-dark" : ""}`, file = `sky/${name}.webp`;
@@ -44,7 +47,10 @@ async function lookOut() {
   small.src = SMALL_SKIES[name];
   await Promise.all([picture.decode(), small.decode()]);
   const first = !dew;
-  dew ??= createDew(view.querySelector("canvas"), { still: calm });
+  dew ??= createDew(view.querySelector("canvas"), {
+    still: calm || saving,
+    covers: [document.querySelector("form"), document.getElementById("who")],
+  });
   dew.show(
     small,
     dark.matches

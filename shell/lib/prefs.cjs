@@ -29,6 +29,7 @@ const prefs = {
   idleMinutes: 30,
   still: false,
   sleepTabs: true,
+  saver: "low",
 };
 /** What each preference may be set to. */
 const PREF_OK = {
@@ -47,6 +48,7 @@ const PREF_OK = {
   idleMinutes: (v) => [0, 10, 30, 60, 120].includes(v),
   still: (v) => typeof v === "boolean",
   sleepTabs: (v) => typeof v === "boolean",
+  saver: (v) => ["off", "low", "unplugged"].includes(v),
 };
 
 function loadPrefs() {

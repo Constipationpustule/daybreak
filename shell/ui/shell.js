@@ -300,7 +300,7 @@ function dragTab(e, ev, id) {
 }
 
 // ---- what hangs below the toolbar, over the page: the main process puts this page on top while any of it shows -------
-const HANGING = ["#omni", "#dlMenu", "#ask", "#extPanel", "#tabPicker", "#accessPanel"].map($);
+const HANGING = ["#omni", "#dlMenu", "#ask", "#extPanel", "#tabPicker", "#accessPanel", "#saverPanel"].map($);
 let overlayOn = false, lowering, glassAt;
 const LEAVE = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--leave")) * 1000;
 function overlaySync() {
@@ -541,6 +541,29 @@ accessPanel.addEventListener("beforetoggle", (e) => {
   paintAccess(state.access);
 });
 accessPanel.addEventListener("toggle", overlaySync);
+
+// ---- energy: a leaf while it is saved, and how to stop that --------------------------------------------
+const saverPanel = $("#saverPanel");
+function renderSaver(saver) {
+  $("#saver").hidden = !saver;
+  if (saver) txt($("#saverSays"), t("saverSays", Math.round(saver.level * 100)));
+  else saverPanel.hidePopover();
+}
+saverPanel.addEventListener("beforetoggle", (e) => {
+  if (e.newState !== "open") return;
+  saverPanel.style.right = `${innerWidth - $("#saver").getBoundingClientRect().right}px`;
+});
+saverPanel.addEventListener("toggle", overlaySync);
+$("#saverMore").addEventListener("click", () => {
+  saverPanel.hidePopover();
+  send("settings", "general");
+});
+$("#saverRefuse").addEventListener("click", () => send("refuseSaver"));
+navigator.getBattery?.().then((battery) => {
+  const tell = () => send("battery", battery.level);
+  battery.addEventListener("levelchange", tell);
+  tell();
+});
 
 // ---- find in page: a field in the toolbar, so the page stays yours to click ------------------------
 function findOpen() {
@@ -1454,8 +1477,11 @@ function render(s) {
   txt(chip, chipName);
   txt($("#deskLabel"), chipName);
   $("#ext").hidden = !s.extensions;
-  face($("#who"), s.space.profile);
-  $("#who").title = t("profileTip", s.space.profile.name) + " — " + t("menuTip");
+  renderSaver(s.saver);
+  // Only who has several profiles needs to be told which one this is: the button then wears its colour.
+  const { profile } = s.space, told = s.profiles.length > 1 && !profile.private;
+  $("#menu").style.color = told ? `color-mix(in srgb, ${profile.color} 82%, var(--fg))` : "";
+  $("#menu").title = (told ? t("profileTip", profile.name) + " — " : "") + t("menuTip");
   const w = $("#nWait"), d = $("#nDone");
   w.hidden = !s.counts.wait;
   txt(w, cap(s.counts.wait));
@@ -1510,7 +1536,7 @@ $("#boardBtn").addEventListener("click", () => send("togglePanel"));
 $("#back").addEventListener("click", () => send("back"));
 $("#forward").addEventListener("click", () => send("forward"));
 $("#reload").addEventListener("click", () => send("reload"));
-$("#who").addEventListener("click", () => send("profileMenu"));
+$("#menu").addEventListener("click", () => send("profileMenu"));
 // ---- extensions: behind the one button, each extension's own, with its badge -------------------------------------
 const extPanel = $("#extPanel");
 const watched = new Set();

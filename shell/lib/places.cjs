@@ -2,6 +2,7 @@
 // suggestions. Agents' pages are never recorded.
 const { NEWTAB, HISTORY, HIDDEN, enc, readJson, writeJson, tabs, spaces } = require("./shared.cjs");
 const { ENGINES, prefs, lang } = require("./prefs.cjs");
+const { saving } = require("./saver.cjs");
 const { profiles, profileOf, isPrivate } = require("./profiles.cjs");
 const { iconData } = require("./icons.cjs");
 
@@ -209,7 +210,7 @@ const searchUrl = (text) => ENGINES[prefs.engine] + encodeURIComponent(text);
 /** The start page, carrying a profile's most visited sites and bookmarks in its address. */
 function newTabUrl(profile) {
   const p = profileOf(profile);
-  const options = { search: ENGINES[prefs.engine], lang: lang(), still: prefs.still };
+  const options = { search: ENGINES[prefs.engine], lang: lang(), still: prefs.still, saving: saving() };
   if (p.private) return NEWTAB + "#" + enc({ private: true, ...options });
   const site = (u) => {
     try {

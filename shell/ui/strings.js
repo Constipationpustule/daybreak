@@ -69,6 +69,10 @@
     openSystemSettings: "Open System Settings",
     agentDeskMedia:
       "The camera and microphone stay off in an agent’s Desk. Open this page in a Desk of your own to use them.",
+    saverOn: "Energy Saver is on",
+    saverSays: (n) =>
+      `Battery at ${n}%. Tabs in the background are paused and go on when you return, and the start page keeps still.`,
+    saverRefuse: "Turn off for now",
     copyAddress: "Copy page address",
     copyAddressTip: "Copy page address (⇧⌘C)",
     // ---- downloads
@@ -299,6 +303,12 @@
     sSleep: "Put idle tabs to sleep",
     sSleepNote:
       "Your tabs left alone for an hour give back their memory and load again when you return. Tabs playing sound, allowed to notify you, or holding text you typed stay awake.",
+    sSaver: "Energy Saver",
+    sSaverNote:
+      "Pauses tabs left in the background for five minutes and keeps the start page still. Tabs playing sound or allowed to notify you go on. A leaf in the toolbar shows that it is on.",
+    sSaverLow: "When the battery is at 20% or lower",
+    sSaverUnplugged: "Whenever the Mac is unplugged",
+    sSaverOff: "Never",
     sRestore: "Continue where you left off",
     sNewTabPage: "Open the start page",
     sEngine: "Search engine",
@@ -520,6 +530,9 @@
     reloadToApply: "重新载入网页后生效。",
     openSystemSettings: "打开系统设置",
     agentDeskMedia: "Agent 的工作台里不能使用摄像头和麦克风。要用的话，在你自己的工作台打开这个网页。",
+    saverOn: "省电模式已开启",
+    saverSays: (n) => `电量 ${n}%。后台标签页会暂停，切回去就接着运行；起始页的水珠也停下来。`,
+    saverRefuse: "这次先关掉",
     copyAddress: "复制网页地址",
     copyAddressTip: "复制网页地址 (⇧⌘C)",
     downloading: (n) => `正在下载 ${n} 个文件`,
@@ -739,6 +752,12 @@
     sSleep: "闲置标签页自动休眠",
     sSleepNote:
       "你的标签页闲置一小时后会释放内存，点回去时重新加载。正在播放声音、允许发通知，或有未提交文字的标签页不会休眠。",
+    sSaver: "省电模式",
+    sSaverNote:
+      "暂停在后台放了五分钟的标签页，起始页也不再动。正在播放声音或允许发通知的标签页照常运行。开启时工具栏会出现一片叶子。",
+    sSaverLow: "电量不高于 20% 时开启",
+    sSaverUnplugged: "没接电源时就开启",
+    sSaverOff: "不开启",
     sRestore: "继续上次浏览的标签页",
     sNewTabPage: "打开起始页",
     sEngine: "搜索引擎",
