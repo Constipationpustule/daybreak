@@ -618,7 +618,7 @@ main > .story {
   text-wrap: balance;
 }
 
-/* ---- the night the work is done in: a blind is let down on the evening, and goes up again on the morning ---- */
+/* ---- the night the work is done in: a window opens on the sky, and night.js lets the hours go by in it ---- */
 .night {
   --night: #0b0d26;
   color-scheme: dark;
@@ -631,10 +631,7 @@ main > .story {
 .night > section {
   position: relative;
   z-index: 1;
-  margin-top: 26px;
-}
-.evening, .morning {
-  color-scheme: light dark;
+  margin-top: 40px;
 }
 .morning {
   margin-top: clamp(40px, 6vw, 90px);
@@ -643,86 +640,99 @@ main > .story {
   position: relative;
   isolation: isolate;
   overflow: clip;
-  height: clamp(420px, 50vw, 720px);
-  /* Until the picture is there. */
-  background: linear-gradient(var(--sky));
-}
-/* On a narrow screen the sun stays in the picture. */
-.evening .bg img {
-  object-position: 14% 60%;
-}
-.morning .bg img {
-  object-position: 88% 60%;
-}
-@media (prefers-color-scheme: dark) {
-  .evening .bg img {
-    object-position: 88% 60%;
-  }
-}
-/* The sky begins and ends in the colour of the page. */
-.view::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(var(--bg), transparent 42%);
-}
-.morning .view::before {
-  background: linear-gradient(transparent 85%, var(--bg));
-}
-/* Twelve slats, one below the other, each lit by the sky for as long as it lies flat. */
-.blind {
-  position: absolute;
-  inset: 0;
   display: grid;
-  grid-template-rows: repeat(12, 1fr);
+  grid-template-columns: 100%;
+  place-content: center;
+  min-height: clamp(420px, 50vw, 720px);
+  padding: 0 44px 12vh;
+  background: var(--night);
+  color: #fff;
+  text-align: center;
 }
-.blind i {
-  --way: calc(var(--i) / 11);
-  position: relative;
-  background: linear-gradient(#10122e, var(--night) 60%);
-  transform: scaleY(calc(0.03 + 0.98 * var(--way)));
-}
-.morning i {
-  --way: calc(1 - var(--i) / 11);
-}
-.blind i::after {
-  content: "";
+/* Without the hours going by, it is night in the first window and morning in the second. */
+.view img {
   position: absolute;
   inset: 0;
-  background: linear-gradient(var(--air), color-mix(in oklab, var(--air), #3a37a6 70%) 30%, #2c2a7c);
-  opacity: calc(1 - var(--way));
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 10% 100%;
 }
-.evening {
-  --air: #e3cbff;
-  --sky:
-    light-dark(#a48ee6, #1d1c58),
-    light-dark(#f0bce4, #a04a80) 52%,
-    light-dark(#ecd2a4, #f08a5c) 62%,
-    light-dark(#e6cdf6, #54408c) 70%;
+.morning img {
+  object-position: 90% 100%;
 }
-.morning {
-  --air: #d3d0ff;
-  --sky:
-    light-dark(#4a74e4, #1a1c5c),
-    light-dark(#e6b8ea, #a04a80) 48%,
-    light-dark(#f2dc94, #f08a5c) 62%,
-    light-dark(#dcdcfa, #54408c) 70%;
+.view img:not(.still), .view canvas, .view .sun, .said {
+  display: none;
 }
-/* The two cords it hangs from. */
-.blind::before {
-  content: "";
+/* It goes down behind the clouds, the last picture, and comes up from behind them. */
+.view .sun {
   position: absolute;
-  z-index: 1;
-  inset: 0 16%;
-  border: solid rgb(24 24 70 / 34%);
-  border-width: 0 1px;
+  inset: 0 auto auto 0;
+  z-index: -1;
+  border-radius: 50%;
+  background: #fff8ea;
+  box-shadow: 0 0 0.5em 0.12em rgb(255 236 190 / 75%), 0 0 2.6em 0.6em rgb(255 190 130 / 45%);
+}
+.said, .next {
+  font-size: clamp(36px, 6vw, 84px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.rest {
+  margin-top: 16px;
+  font-size: clamp(18px, 1.8vw, 22px);
+}
+/* The view stands still while its track goes by, and the way through the track is the hour. */
+.live .evening, .live .morning {
+  color-scheme: light dark;
+  background: var(--bg);
+}
+.live .evening {
+  height: 360vh;
+}
+.live .morning {
+  height: 330vh;
+}
+.live .view {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.live .view img, .live .view .sun, .live .said {
+  display: block;
+}
+.live .view img, .live .view .sun {
+  will-change: opacity, transform;
+}
+.live .view canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.live .said, .live .next {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+/* The first cards come up under the heading. */
+.live #features {
+  margin-top: -36vh;
+  scroll-margin-top: 64vh;
 }
 /* The hours of the night in which the bar at the top is dark glass: raised, as the bar hangs below the window's edge. */
 .hours {
   position: absolute;
-  inset: clamp(190px, 24vw, 340px) 0 clamp(210px, 25vw, 360px);
+  inset: 0;
   transform: translateY(-42px);
   pointer-events: none;
+}
+.live .hours {
+  inset: 30vh 0 176vh;
 }
 
 /* ---- setting it up ---- */
@@ -1028,75 +1038,6 @@ footer p + p {
     .story li:nth-child(4) {
       animation-range: contain 25% contain 70%;
     }
-    /* The view stays where it is while the scrolling works the blind: one screen and a half for each. */
-    .evening, .morning {
-      view-timeline: --hour;
-      height: 250vh;
-    }
-    .view {
-      position: sticky;
-      top: 0;
-      height: 100vh;
-    }
-    .evening + section {
-      margin-top: -52vh;
-    }
-    @media (max-width: 620px) {
-      .evening + section {
-        margin-top: -36vh;
-      }
-    }
-    .morning {
-      margin-top: -50vh;
-    }
-    .hours {
-      inset: 62vh 0 150vh;
-    }
-    .blind i, .blind i::after, .blind::before, .view .bg {
-      animation: linear both;
-      animation-timeline: --hour;
-    }
-    .evening .blind i {
-      animation-name: lower, shut;
-      animation-timing-function: linear, cubic-bezier(0.39, 0.58, 0.57, 1);
-      animation-range: entry 60% contain 26%, contain calc(22% + 32% * var(--way)) contain calc(48% + 32% * var(--way));
-    }
-    .evening .blind i::after {
-      animation-name: dim;
-      animation-range: contain calc(22% + 32% * var(--way)) contain calc(48% + 32% * var(--way));
-    }
-    .evening .blind::before {
-      animation-name: hang;
-      animation-range: entry 60% contain 26%;
-    }
-    .evening .bg {
-      animation-name: set;
-      animation-range: entry 40% contain 80%;
-    }
-    .morning .blind i {
-      animation-name: shut, lower;
-      animation-direction: reverse;
-      animation-timing-function:
-        cubic-bezier(0.39, 0.58, 0.57, 1),
-        linear;
-      animation-range:
-        contain calc(22% + 28% * var(--way)) contain calc(46% + 28% * var(--way)),
-        contain 66% contain 96%;
-    }
-    .morning .blind i::after {
-      animation-name: dim;
-      animation-direction: reverse;
-      animation-range: contain calc(22% + 28% * var(--way)) contain calc(46% + 28% * var(--way));
-    }
-    .morning .blind::before {
-      animation-name: hang;
-      animation-direction: reverse;
-      animation-range: contain 66% contain 96%;
-    }
-    .morning .bg {
-      animation-name: dawn;
-      animation-range: contain 20% contain 100%;
-    }
     .card:not(.pane-view), .steps li, .ask, .last {
       animation: arrive linear both;
       animation-timeline: view();
@@ -1165,42 +1106,6 @@ footer p + p {
   from {
     opacity: 0.3;
     transform: translateY(60px) scale(0.97);
-  }
-}
-@keyframes lower {
-  from {
-    translate: 0 calc(-100% * (var(--i) + 1));
-  }
-}
-@keyframes hang {
-  from {
-    translate: 0 -100%;
-  }
-}
-@keyframes shut {
-  from {
-    transform: scaleY(0.03);
-  }
-  to {
-    transform: scaleY(1.01);
-  }
-}
-@keyframes dim {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-@keyframes set {
-  from {
-    transform: scale(1.12) translateY(5%);
-  }
-}
-@keyframes dawn {
-  from {
-    transform: scale(1.12) translateY(5%);
   }
 }
 @keyframes float {
