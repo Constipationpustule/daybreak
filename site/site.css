@@ -618,7 +618,7 @@ main > .story {
   text-wrap: balance;
 }
 
-/* ---- the night the work is done in: a blind closes on the evening, and opens again on the morning ---- */
+/* ---- the night the work is done in: a blind is let down on the evening, and goes up again on the morning ---- */
 .night {
   --night: #0b0d26;
   color-scheme: dark;
@@ -628,90 +628,101 @@ main > .story {
   background: var(--night);
   color: var(--ink);
 }
-.dusk, .dawn {
-  color-scheme: light dark;
-  position: relative;
-  overflow: clip;
-}
-.dusk {
-  height: clamp(420px, 48vw, 700px);
-  background: linear-gradient(
-    var(--bg) 4%,
-    light-dark(#e3ebff, #1a1f55) 26%,
-    light-dark(#b9c6ff, #4a3d98) 48%,
-    light-dark(#e6a9dc, #b4589c) 70%,
-    #ff9d7c 88%,
-    #ffc48f
-  );
-}
-/* Nine slats, one below the other. From the light end to the dark end each is closed further than the one before. */
-.blind {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  display: grid;
-  grid-template-rows: repeat(9, 1fr);
-}
-.blind i {
-  --way: calc(var(--i) / 8);
-  --shut: calc(0.03 + 0.98 * var(--way));
-  /* Those at the light end are as light as the air around them, and turn through its blue into the night. */
-  --lit: color-mix(in oklab, var(--pale), var(--deep) min(100%, 260% * var(--way)));
-  --slat: color-mix(in oklab, var(--lit), var(--night) clamp(0%, 200% * var(--way) - 50%, 100%));
-  background: linear-gradient(color-mix(in oklab, var(--slat), #6d7cff 16%), var(--slat) 46%);
-  transform: scaleY(var(--shut));
-}
-.closing {
-  --pale: light-dark(#d3ddff, #1d2259);
-  --deep: light-dark(#6478ea, #171b4a);
-}
-.opening {
-  --pale: light-dark(#e2d4fb, #2c2350);
-  --deep: light-dark(#7d5fc9, #1f1b48);
-}
-.opening i {
-  --way: calc(1 - var(--i) / 8);
-}
 .night > section {
+  position: relative;
+  z-index: 1;
   margin-top: 26px;
 }
-.dawn {
-  height: clamp(420px, 50vw, 720px);
-  margin-top: clamp(40px, 6vw, 90px);
-  background: linear-gradient(
-    #0b0d26,
-    #1b1c56 26%,
-    #54409f 48%,
-    #c674b8 66%,
-    #ff9f86 79%,
-    #ffd9b0 90%
-  );
+.evening, .morning {
+  color-scheme: light dark;
 }
-.dawn .sun {
-  top: 60%;
-  left: 47.2%;
+.morning {
+  margin-top: clamp(40px, 6vw, 90px);
+}
+.view {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  height: clamp(420px, 50vw, 720px);
+  /* Until the picture is there. */
+  background: linear-gradient(var(--sky));
+}
+/* On a narrow screen the sun stays in the picture. */
+.evening .bg img {
+  object-position: 14% 60%;
+}
+.morning .bg img {
+  object-position: 88% 60%;
+}
+@media (prefers-color-scheme: dark) {
+  .evening .bg img {
+    object-position: 88% 60%;
+  }
+}
+/* The sky begins and ends in the colour of the page. */
+.view::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--bg), transparent 42%);
+}
+.morning .view::before {
+  background: linear-gradient(transparent 85%, var(--bg));
+}
+/* Twelve slats, one below the other, each lit by the sky for as long as it lies flat. */
+.blind {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: repeat(12, 1fr);
+}
+.blind i {
+  --way: calc(var(--i) / 11);
+  position: relative;
+  background: linear-gradient(#10122e, var(--night) 60%);
+  transform: scaleY(calc(0.03 + 0.98 * var(--way)));
+}
+.morning i {
+  --way: calc(1 - var(--i) / 11);
+}
+.blind i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--air), color-mix(in oklab, var(--air), #3a37a6 70%) 30%, #2c2a7c);
+  opacity: calc(1 - var(--way));
+}
+.evening {
+  --air: #e3cbff;
+  --sky:
+    light-dark(#a48ee6, #1d1c58),
+    light-dark(#f0bce4, #a04a80) 52%,
+    light-dark(#ecd2a4, #f08a5c) 62%,
+    light-dark(#e6cdf6, #54408c) 70%;
+}
+.morning {
+  --air: #d3d0ff;
+  --sky:
+    light-dark(#4a74e4, #1a1c5c),
+    light-dark(#e6b8ea, #a04a80) 48%,
+    light-dark(#f2dc94, #f08a5c) 62%,
+    light-dark(#dcdcfa, #54408c) 70%;
+}
+/* The two cords it hangs from. */
+.blind::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0 16%;
+  border: solid rgb(24 24 70 / 34%);
+  border-width: 0 1px;
 }
 /* The hours of the night in which the bar at the top is dark glass: raised, as the bar hangs below the window's edge. */
 .hours {
   position: absolute;
-  inset: clamp(190px, 20vw, 290px) 0 clamp(260px, 31vw, 450px);
+  inset: clamp(190px, 24vw, 340px) 0 clamp(210px, 25vw, 360px);
   transform: translateY(-42px);
   pointer-events: none;
-}
-.dawn .clouds, .dawn .clouds img {
-  position: absolute;
-  inset: auto 0 0;
-  width: 100%;
-  height: clamp(130px, 21vw, 340px);
-  object-fit: cover;
-  object-position: 50% 0;
-}
-.dawn::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 22%;
-  background: linear-gradient(transparent, var(--bg) 90%);
 }
 
 /* ---- setting it up ---- */
@@ -1017,25 +1028,74 @@ footer p + p {
     .story li:nth-child(4) {
       animation-range: contain 25% contain 70%;
     }
-    .dusk, .dawn {
-      view-timeline: --window;
+    /* The view stays where it is while the scrolling works the blind: one screen and a half for each. */
+    .evening, .morning {
+      view-timeline: --hour;
+      height: 250vh;
     }
-    .blind i {
+    .view {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .evening + section {
+      margin-top: -52vh;
+    }
+    @media (max-width: 620px) {
+      .evening + section {
+        margin-top: -36vh;
+      }
+    }
+    .morning {
+      margin-top: -50vh;
+    }
+    .hours {
+      inset: 62vh 0 150vh;
+    }
+    .blind i, .blind i::after, .blind::before, .view .bg {
       animation: linear both;
-      animation-timeline: --window;
+      animation-timeline: --hour;
     }
-    .closing i {
-      animation-name: shut;
-      animation-range: entry 20% cover 62%;
+    .evening .blind i {
+      animation-name: lower, shut;
+      animation-timing-function: linear, cubic-bezier(0.39, 0.58, 0.57, 1);
+      animation-range: entry 60% contain 26%, contain calc(22% + 32% * var(--way)) contain calc(48% + 32% * var(--way));
     }
-    .opening i {
-      animation-name: open;
-      animation-range: entry 30% cover 66%;
+    .evening .blind i::after {
+      animation-name: dim;
+      animation-range: contain calc(22% + 32% * var(--way)) contain calc(48% + 32% * var(--way));
     }
-    .dawn .sun {
-      animation: up linear both;
-      animation-timeline: view();
-      animation-range: entry 40% cover 70%;
+    .evening .blind::before {
+      animation-name: hang;
+      animation-range: entry 60% contain 26%;
+    }
+    .evening .bg {
+      animation-name: set;
+      animation-range: entry 40% contain 80%;
+    }
+    .morning .blind i {
+      animation-name: shut, lower;
+      animation-direction: reverse;
+      animation-timing-function:
+        cubic-bezier(0.39, 0.58, 0.57, 1),
+        linear;
+      animation-range:
+        contain calc(22% + 28% * var(--way)) contain calc(46% + 28% * var(--way)),
+        contain 66% contain 96%;
+    }
+    .morning .blind i::after {
+      animation-name: dim;
+      animation-direction: reverse;
+      animation-range: contain calc(22% + 28% * var(--way)) contain calc(46% + 28% * var(--way));
+    }
+    .morning .blind::before {
+      animation-name: hang;
+      animation-direction: reverse;
+      animation-range: contain 66% contain 96%;
+    }
+    .morning .bg {
+      animation-name: dawn;
+      animation-range: contain 20% contain 100%;
     }
     .card:not(.pane-view), .steps li, .ask, .last {
       animation: arrive linear both;
@@ -1107,19 +1167,40 @@ footer p + p {
     transform: translateY(60px) scale(0.97);
   }
 }
-@keyframes up {
+@keyframes lower {
   from {
-    transform: translateY(330%);
+    translate: 0 calc(-100% * (var(--i) + 1));
+  }
+}
+@keyframes hang {
+  from {
+    translate: 0 -100%;
   }
 }
 @keyframes shut {
   from {
-    transform: scaleY(calc(0.02 + 0.5 * var(--way) * var(--way)));
+    transform: scaleY(0.03);
+  }
+  to {
+    transform: scaleY(1.01);
   }
 }
-@keyframes open {
+@keyframes dim {
   from {
-    transform: scaleY(calc(1.01 - 0.3 * (1 - var(--way))));
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes set {
+  from {
+    transform: scale(1.12) translateY(5%);
+  }
+}
+@keyframes dawn {
+  from {
+    transform: scale(1.12) translateY(5%);
   }
 }
 @keyframes float {
