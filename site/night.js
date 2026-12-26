@@ -124,7 +124,7 @@
 
     // The pictures are 1920 by 1200 and fill the view from its lower edge; the sun has its place in them.
     function shine(high, shown) {
-      const wide = Math.max(width / 1920, height / 1200), size = 92 * wide;
+      const wide = Math.max(width / 1920, height / 1200), size = 66 * wide;
       const x = (width - 1920 * wide) * (dawn ? 0.9 : 0.1) + (dawn ? 1513 : 407) * wide;
       const y = height - (100 + 400 * high) * wide;
       sun.style.cssText =

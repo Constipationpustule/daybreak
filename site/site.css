@@ -219,15 +219,15 @@ code, pre {
   inset: auto;
   left: 79%;
   top: 52%;
-  width: 5.6%;
+  width: 3.4%;
   height: auto;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(#fffef6 50%, #fff0c2);
+  background: radial-gradient(closest-side, #fffaf0 74%, #ffeec9 92%, #ffe3ae);
   box-shadow:
-    0 0 34px 12px rgb(255 246 214 / 95%),
-    0 0 120px 56px rgb(255 198 116 / 85%),
-    0 0 300px 150px rgb(255 142 104 / 42%);
+    0 0 30px 11px rgb(255 226 166 / 85%),
+    0 0 110px 40px rgb(255 190 130 / 45%),
+    0 0 260px 110px rgb(255 150 112 / 26%);
 }
 .path path {
   fill: none;
@@ -671,8 +671,8 @@ main > .story {
   inset: 0 auto auto 0;
   z-index: -1;
   border-radius: 50%;
-  background: #fff8ea;
-  box-shadow: 0 0 0.5em 0.12em rgb(255 236 190 / 75%), 0 0 2.6em 0.6em rgb(255 190 130 / 45%);
+  background: radial-gradient(closest-side, #fffaf0 74%, #ffeec9 92%, #ffe3ae);
+  box-shadow: 0 0 0.45em 0.16em rgb(255 226 166 / 85%), 0 0 2.4em 0.7em rgb(255 176 118 / 42%);
 }
 .said, .next {
   font-size: clamp(36px, 6vw, 84px);

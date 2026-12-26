@@ -156,7 +156,7 @@ if (pane) {
     const come = new Promise((ok) => picture.addEventListener("load", ok, { once: true }));
     picture.src = `${pane.dataset.sky}${part}.webp`;
     await Promise.all([come, small.decode()]);
-    dew.show(small, { mist: "rgb(22 24 66 / 50%)", shine: 0.34, ground: [0.02, 0.03, 0.12], light: [0.6, 0.68, 1] });
+    dew.show(small, MISTED.dark);
     dew.drip(3);
     pane.addEventListener("pointermove", wiping);
     pane.addEventListener("pointerleave", dew.lift);

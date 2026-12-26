@@ -1,12 +1,26 @@
 // Dew on the window of the start page. The sky stands behind the canvas, sharp; the canvas is the misted glass before it.
 // The pointer wipes the mist away, the water it pushes aside stands along the edge or runs down, and the mist closes over
 // again. The water is not painted: the drops add up to a surface, those that touch run together, and every point of it
-// bends the view as a lens does, so that each drop holds the sky upside down. Nothing is drawn while nothing moves.
-window.createDew = function (canvas, { still = false } = {}) {
+// bends the view as a lens does, so that each drop holds the sky upside down. Nothing is drawn while nothing moves, and
+// a window that stands still, or that nobody sees, gives the graphics memory back and leaves a picture in its place.
+// `covers` are the page's own panes on the glass. What lies under them is drawn soft and dry here, so that they need no
+// blur of their own, which would be worked out over and over for every frame.
+window.createDew = function (canvas, { still = false, covers = [] } = {}) {
   /** How long a wiped place stays clear before the mist creeps back, and how long that takes. */
   const CLEAR = 2600, CLOSE = 5200;
   const FINGER = 58, MOST_DROPS = 7, MOST_MARKS = 1600, MOST_WATER = 420;
-  let gl = null, tools = null, width = 0, height = 0, scale = 1, sky = null, look = null;
+  /** Out of sight for this long, the window keeps nothing at all, in ms. */
+  const FORGOTTEN = 8000;
+  let gl = null,
+    tools = null,
+    width = 0,
+    height = 0,
+    scale = 1,
+    sky = null,
+    look = null,
+    sheets = null,
+    resting,
+    helpless = false;
   /** Wiped places: short straight pieces, each with its age. Water stands on the glass; drops are on their way down. */
   let marks = [], water = [], drops = [], frame = 0, last = 0, drawn = 0, wiped = 0, pushed = 0, hand = null;
   const between = (from, to) => from + Math.random() * (to - from);
@@ -88,21 +102,45 @@ window.createDew = function (canvas, { still = false } = {}) {
     uniform vec2 pixels;
     uniform float scale;
     uniform vec3 ground, light;
+    uniform vec4 covers[2];
     out vec4 color;
+    /** Whether a place lies under one of the panes, which are rounded at both ends. */
+    float covered(vec2 at) {
+      float under = 0.;
+      for (int i = 0; i < 2; i++) {
+        vec4 pane = covers[i];
+        float round_ = pane.w / 2.;
+        vec2 out_ = max(abs(at - pane.xy - pane.zw / 2.) - pane.zw / 2. + round_, 0.);
+        under = max(under, clamp(round_ - length(out_) + .5, 0., 1.));
+      }
+      return under;
+    }
+    /** What a pane lets through: the glass behind it, soft, with its wiped places, and a little richer in colour. */
+    vec3 through(vec2 uv) {
+      float clear = 0.;
+      for (int i = 0; i < 9; i++) {
+        vec2 aside = vec2(i % 3 - 1, i / 3 - 1);
+        clear += textureLod(wiped, uv + aside * 16. * scale / pixels, 3.).r * (2. - abs(aside.x)) * (2. - abs(aside.y)) / 16.;
+      }
+      vec3 seen = mix(texture(mist, uv).rgb, textureLod(scene, uv, 3.).rgb, clear);
+      return mix(vec3(dot(seen, vec3(.213, .715, .072))), seen, 1.3);
+    }
     float hill(vec2 at) { return sqrt(max(texture(hills, at / pixels).r, 0.)); }
     void main() {
       vec2 at = gl_FragCoord.xy, uv = at / pixels;
       float grain = fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453) / 255.;
+      float under = covered(vec2(at.x, pixels.y - at.y));
       float misted = 1. - texture(wiped, uv).r;
       // What stands on the glass keeps a little light from it.
       float shade = smoothstep(.44, .8, hill(at + vec2(0, 1.1 * scale)));
       vec3 glass = texture(mist, uv).rgb * (1. - .08 * shade) + grain;
       color = vec4(glass * misted, misted);
+      if (under > 0.) color = mix(color, vec4(through(uv) + grain, 1), under);
 
       float high = hill(at);
       float sharp = max(fwidth(high), .0001);
       // Most of the glass is dry.
-      if (high + sharp < .5) return;
+      if (high + sharp < .5 || under == 1.) return;
       vec2 slope = vec2(hill(at + vec2(1, 0)) - hill(at - vec2(1, 0)), hill(at + vec2(0, 1)) - hill(at - vec2(0, 1))) / 2.;
       vec2 sum = texture(hills, uv).rg;
       float steep = length(slope), out_ = clamp(steep * sum.g / sum.r * scale * .7071, 0., 1.);
@@ -120,7 +158,7 @@ window.createDew = function (canvas, { still = false } = {}) {
       vec3 half_ = normalize(vec3(-.42, .62, 1.05));
       float shine = pow(max(dot(facing, half_), 0.), 160.);
       view += shine * .95 + pow(max(dot(facing, normalize(vec3(.5, -.62, 1.))), 0.), 60.) * .12;
-      float edge = clamp((high - .5) / sharp + .5, 0., 1.);
+      float edge = clamp((high - .5) / sharp + .5, 0., 1.) * (1. - under);
       color = mix(color, vec4(min(view, 1.), 1), edge);
     }`,
   ];
@@ -170,8 +208,17 @@ window.createDew = function (canvas, { still = false } = {}) {
   }
   /** Everything the graphics processor needs, or nothing where it cannot add up the water. */
   function prepare() {
+    if (tools) return true;
+    if (helpless) return false;
+    replace(sheet(width * scale, height * scale));
     gl = canvas.getContext("webgl2", { antialias: false, depth: false });
-    if (!gl?.getExtension("EXT_color_buffer_half_float") && !gl?.getExtension("EXT_color_buffer_float")) return false;
+    if (!gl?.getExtension("EXT_color_buffer_half_float") && !gl?.getExtension("EXT_color_buffer_float")) {
+      // Where the graphics processor cannot help, the glass is only misted.
+      helpless = true;
+      Object.assign(canvas.style, { backdropFilter: "blur(30px)", background: look.mist });
+      return false;
+    }
+    canvas.addEventListener("webglcontextlost", lost);
     tools = { square: gl.createBuffer() };
     gl.bindBuffer(gl.ARRAY_BUFFER, tools.square);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -179,27 +226,71 @@ window.createDew = function (canvas, { still = false } = {}) {
     tools.water = program(WATER, "drop", "runs");
     tools.glass = program(GLASS);
     tools.textures = ["scene", "mist", "wiped", "hills"].map((_, unit) => texture(unit));
-    [tools.wiped, tools.hills] = [gl.createFramebuffer(), gl.createFramebuffer()];
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    sheets.forEach((picture, unit) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    });
+    const room = (unit, w, h, ...kind) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.texImage2D(gl.TEXTURE_2D, 0, kind[0], w, h, 0, kind[1], kind[2], null);
+      const made = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, made);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tools.textures[unit], 0);
+      return made;
+    };
+    tools.wiped = room(2, canvas.width >> 1, canvas.height >> 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    tools.hills = room(3, canvas.width, canvas.height, gl.RG16F, gl.RG, gl.HALF_FLOAT);
     return true;
   }
-  /** Where the graphics processor cannot help, the glass is only misted. */
-  function onlyMist() {
-    Object.assign(canvas.style, { backdropFilter: "blur(30px)", background: look.mist });
-  }
-  canvas.addEventListener("webglcontextlost", (event) => {
-    event.preventDefault();
-    cancelAnimationFrame(frame);
-    frame = 0;
-    tools = null;
-    onlyMist();
-  });
-  canvas.addEventListener("webglcontextrestored", () => {
-    Object.assign(canvas.style, { backdropFilter: "", background: "" });
-    fit();
-  });
-
   const sheet = (w, h) =>
     Object.assign(document.createElement("canvas"), { width: Math.ceil(w), height: Math.ceil(h) });
+  /** Puts another canvas in the place of this one, and gives back all that this one held. */
+  function replace(next) {
+    const old = gl;
+    gl = tools = null;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    canvas.replaceWith(next);
+    canvas = next;
+    old?.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  /** The graphics processor has started afresh, and everything has to be handed to it again. */
+  function lost({ target }) {
+    if (target !== canvas) return;
+    replace(sheet(1, 1));
+    wake();
+  }
+  /** Once nothing moves, a picture of the glass takes its place. It has to be taken in the turn that draws. */
+  function rest() {
+    if (frame || !tools) return;
+    draw(performance.now());
+    const picture = sheet(canvas.width, canvas.height);
+    picture.getContext("2d").drawImage(canvas, 0, 0);
+    replace(picture);
+  }
+  /** Draws the glass as it is now, and leaves it at that unless something moves. */
+  function paint() {
+    if (!sheets || !prepare()) return;
+    draw(performance.now());
+    clearTimeout(resting);
+    resting = setTimeout(rest, 600);
+  }
+  document.addEventListener("visibilitychange", () => {
+    clearTimeout(resting);
+    if (document.hidden) {
+      resting = setTimeout(() => {
+        marks = [];
+        drops = [];
+        replace(sheet(1, 1));
+      }, FORGOTTEN);
+    } else if (canvas.clientWidth !== width || canvas.clientHeight !== height) fit();
+    else if (tools || canvas.width === 1) wake();
+  });
+
   /** The sky as the page shows it, covering the window and standing on its lower edge; and the same behind the mist. */
   function breathe() {
     const scene = sheet(320, 320 * height / width), size = Math.max(scene.width / sky.width, scene.height / sky.height);
@@ -220,13 +311,7 @@ window.createDew = function (canvas, { still = false } = {}) {
     to.globalCompositeOperation = "screen";
     to.globalAlpha = look.shine;
     to.drawImage(soft, 0, 0);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    [scene, mist].forEach((picture, unit) => {
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    });
+    return [scene, mist];
   }
   /** Water that hangs there: more of it towards the sides, for in the middle the page has something to say. */
   function hang(born) {
@@ -243,23 +328,7 @@ window.createDew = function (canvas, { still = false } = {}) {
     }
   }
 
-  /** Makes room for the wiped places and the water, or gives it back: a window at rest needs only what it shows. */
-  function room(open) {
-    tools.open = open;
-    const [w, h] = open ? [canvas.width, canvas.height] : [2, 2];
-    const make = (unit, buffer, w, h, ...kind) => {
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.texImage2D(gl.TEXTURE_2D, 0, kind[0], w, h, 0, kind[1], kind[2], null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tools.textures[unit], 0);
-    };
-    make(2, tools.wiped, w >> 1, h >> 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE);
-    make(3, tools.hills, w, h, gl.RG16F, gl.RG, gl.HALF_FLOAT);
-    // Nothing may follow for a long time that would send this on its way.
-    if (!open) gl.flush();
-  }
   function draw(now) {
-    if (!tools.open) room(true);
     drawn = now;
     const rows = (tool, list) => {
       gl.useProgram(tool.made);
@@ -281,6 +350,8 @@ window.createDew = function (canvas, { still = false } = {}) {
       return [mark.x, mark.y, mark.toX, mark.toY, mark.width * (1 - closing * closing)];
     });
     rows(tools.wipe, open.filter((row) => row[4] > 0.5));
+    gl.activeTexture(gl.TEXTURE2);
+    gl.generateMipmap(gl.TEXTURE_2D);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, tools.hills);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -304,6 +375,11 @@ window.createDew = function (canvas, { still = false } = {}) {
     gl.uniform1f(at.scale, scale);
     gl.uniform3fv(at.ground, look.ground);
     gl.uniform3fv(at.light, look.light);
+    const panes = covers.flatMap((pane) => {
+      const { x, y, width, height } = pane.getBoundingClientRect();
+      return [x, y, width, height].map((length) => length * scale);
+    });
+    gl.uniform4fv(at["covers[0]"], Object.assign(new Float32Array(8), panes));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   /** Water gathers as the mist does, and what was pushed aside dries up. */
@@ -383,17 +459,16 @@ window.createDew = function (canvas, { still = false } = {}) {
     const changing = water.some((one) => one.life < Infinity || now - one.born < one.grow);
     if (marks.length || drops.length || changing) return (frame = requestAnimationFrame(tick));
     frame = 0;
-    draw(now);
-    room(false);
+    rest();
   }
   function wake() {
-    if (frame || !tools) return;
+    if (frame || !sheets || !prepare()) return;
     last = performance.now();
     frame = requestAnimationFrame(tick);
   }
 
   function wipe(x, y) {
-    if (!tools || still) return;
+    if (!sheets || still) return;
     const far = hand ? Math.hypot(x - hand.x, y - hand.y) : Infinity;
     if (far < 5) return;
     // A pointer that has only just come in, or comes back in from elsewhere, has not crossed the glass between.
@@ -434,23 +509,23 @@ window.createDew = function (canvas, { still = false } = {}) {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!sky || !width || !height) return;
-    if (!tools && !prepare()) return onlyMist();
     scale = Math.min(devicePixelRatio, 2);
-    canvas.width = Math.ceil(width * scale);
-    canvas.height = Math.ceil(height * scale);
     marks = [];
     water = [];
     drops = [];
     hand = null;
-    breathe();
+    sheets = breathe();
     for (let i = 0; i < width * height / 28000; i++) hang(-10000);
-    draw(performance.now());
-    room(false);
+    if (helpless) return;
+    replace(sheet(1, 1));
+    paint();
   }
-  // It also reports the size the canvas has from the start, for which everything is drawn already.
+  // It also reports the size the window has from the start, for which everything is drawn already.
   new ResizeObserver(() => {
     if (canvas.clientWidth !== width || canvas.clientHeight !== height) fit();
-  }).observe(canvas);
+  }).observe(canvas.parentElement);
+  // The panes move with the page, and the glass does not.
+  if (covers.length) addEventListener("scroll", wake, { capture: true, passive: true });
 
   return {
     /** The sky behind the glass, small, and how the glass before it looks: the colour of the mist, how much light comes
@@ -462,13 +537,20 @@ window.createDew = function (canvas, { still = false } = {}) {
     },
     wipe,
     lift: () => (hand = null),
+    /** From now on nothing moves it, or everything may again. What is on its way comes to rest. */
+    hold: (on) => (still = on),
     /** A few drops give way by themselves. */
     drip(count) {
-      if (still || !tools) return;
+      if (still || !sheets) return;
       for (let i = 0; i < count; i++) {
         release(between(0.06, 0.94) * width, between(0.04, 0.4) * height, between(5.5, 8));
       }
       wake();
     },
   };
+};
+/** The mist on that glass, before a deep sky and before a pale one. */
+window.MISTED = {
+  dark: { mist: "rgb(22 24 66 / 50%)", shine: 0.34, ground: [0.02, 0.03, 0.12], light: [0.6, 0.68, 1] },
+  light: { mist: "rgb(246 248 255 / 54%)", shine: 0.1, ground: [0.1, 0.17, 0.42], light: [1, 1, 1] },
 };
