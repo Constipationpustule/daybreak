@@ -487,12 +487,15 @@ main > .story {
   right: 34px;
   width: 205%;
 }
-/* The middle of the window, from its toolbar down to the control bar. */
+/* A window small enough to be seen whole, its frame and its control bar included. */
 .foot {
   bottom: 34px;
   left: 50%;
-  width: 124%;
+  width: min(100% - 48px, 480px);
   translate: -50% 0;
+}
+.foot img {
+  border-radius: 2.2222% / 2.5%;
 }
 /* A small window whole, down to where its page is empty. */
 .sit {
@@ -973,11 +976,16 @@ footer p + p {
     right: 16px;
   }
   .foot {
-    width: 150%;
+    width: min(100% - 48px, 400px);
   }
   dl > div {
     grid-template-columns: 1fr;
     gap: 0;
+  }
+}
+@media (max-width: 380px) {
+  .corner, .sit {
+    top: 262px;
   }
 }
 
