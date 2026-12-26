@@ -45,22 +45,15 @@
 
 网页底部泛起蓝光，表示 Agent 正在操作；它接手时有一道光从下往上扫过一次，结束时蓝光慢慢退去。跟着指针的点阵尾迹就能看到它移到了哪里。点击时箭头轻轻缩放，没有闪光。系统或 DayBreak 的「减弱动态效果」都可以关闭动效。
 
+<img src="docs/agent-working.webp" alt="Agent 在旅行网站上移动指针，准备按价格比较三条路线" width="100%">
+
 点「接管」或按 **⌘⇧Y** 就能自己操作。橙色圆角边框表示 Agent 在等你，完成确认后点「交还给 Agent」。
+
+<img src="docs/needs-you.webp" alt="报名页显示橙色圆角边框，Agent 等你核对信息并确认" width="100%">
 
 在「设置 → Agent → 允许 Agent 操作的工作台」里，可以单独关闭某个工作台的权限。关闭会立即停止该工作台的任务，重新允许后任务也不会自动继续。主工作台的选择会保留，临时工作台的设置随工作台一起关闭。
 
 这个开关只限制对该工作台的操作。同一 Profile 下的其他工作台仍能使用共享的登录状态。要隔开账号，请使用不同的 Profile。
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/agent-working.webp" alt="Agent 在旅行网站上移动指针，准备按价格比较三条路线"></td>
-    <td width="50%"><img src="docs/needs-you.webp" alt="报名页显示橙色圆角边框，Agent 等你核对信息并确认"></td>
-  </tr>
-  <tr>
-    <td align="center">Agent 正在比较周末出行路线</td>
-    <td align="center">轮到你确认报名</td>
-  </tr>
-</table>
 
 ### 隐私工作台
 
@@ -106,16 +99,10 @@
 
 装好以后，先拉开百叶窗，再擦开玻璃上的雾。接着花一分钟认识 DayBreak：几件事怎样同时在后台办，怎样接管和交还，Agent 能用什么、碰不到什么。最后挑一句话，复制给你的 Agent。以后想回顾，在「设置」的「使用介绍」一行点「再看一遍」。
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/welcome-blind.webp" alt="首次打开的第一屏，百叶窗半垂着，下面是天亮前的天空和「拉开百叶窗」按钮"></td>
-    <td width="50%"><img src="docs/welcome-errands.webp" alt="引导的最后一屏，天已经亮了，三句可以直接复制给 Agent 的话"></td>
-  </tr>
-  <tr>
-    <td align="center">从拉开百叶窗开始</td>
-    <td align="center">挑一件，交给它</td>
-  </tr>
-</table>
+<p>
+  <img src="docs/welcome-blind.webp" alt="首次打开的第一屏，百叶窗半垂着，下面是天亮前的天空和「拉开百叶窗」按钮" width="49%">
+  <img src="docs/welcome-errands.webp" alt="引导的最后一屏，天已经亮了，三句可以直接复制给 Agent 的话" width="49%">
+</p>
 
 ## 使用
 
