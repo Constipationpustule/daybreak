@@ -139,8 +139,8 @@ if (verb === "start") {
       spawn("open", [made.app], { stdio: "ignore" });
       console.log(
         say(
-          "\n  装好了，浏览器正在打开。\n  对你的 Agent 说：“用 daybreak 打开 example.com，截一张图给我”\n",
-          "\n  Installed. The browser is opening.\n  Say to your agent: “Use daybreak to open example.com and send me a screenshot.”\n",
+          "\n  装好了，浏览器正在打开。\n  对你的 Agent 说：“用 daybreak 比一比这周五去上海的高铁，挑三班合适的给我”\n",
+          "\n  Installed. The browser is opening.\n  Say to your agent: “Use daybreak to compare Friday’s trains to Boston and pick three good ones for me.”\n",
         ),
       );
     } // the app starts its own copy of the code
@@ -151,8 +151,8 @@ if (verb === "start") {
       await showBrowser();
       console.log(
         say(
-          "\n  装好了，浏览器已经打开。\n  对你的 Agent 说：“用 daybreak 打开 example.com，截一张图给我”\n",
-          "\n  Installed. The browser is open.\n  Say to your agent: “Use daybreak to open example.com and send me a screenshot.”\n",
+          "\n  装好了，浏览器已经打开。\n  对你的 Agent 说：“用 daybreak 比一比这周五去上海的高铁，挑三班合适的给我”\n",
+          "\n  Installed. The browser is open.\n  Say to your agent: “Use daybreak to compare Friday’s trains to Boston and pick three good ones for me.”\n",
         ),
       );
     }
