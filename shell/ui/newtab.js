@@ -37,17 +37,19 @@ const view = document.querySelector(".sky"), picture = view.querySelector("img")
 let dew;
 async function lookOut() {
   const { part } = document.documentElement.dataset;
-  const name = `sky/${part.toLowerCase()}${dark.matches ? "-dark" : ""}.webp`;
-  if (picture.getAttribute("src") === name) return;
-  picture.src = name;
-  await picture.decode();
+  const name = `${part.toLowerCase()}${dark.matches ? "-dark" : ""}`, file = `sky/${name}.webp`;
+  if (picture.getAttribute("src") === file) return;
+  picture.src = file;
+  const small = new Image();
+  small.src = SMALL_SKIES[name];
+  await Promise.all([picture.decode(), small.decode()]);
   const first = !dew;
   dew ??= createDew(view.querySelector("canvas"), { still: calm });
   dew.show(
-    picture,
+    small,
     dark.matches
-      ? { mist: "rgb(22 24 66 / 50%)", rim: "rgb(255 255 255 / 20%)", shine: 0.34, bloom: 9 }
-      : { mist: "rgb(246 248 255 / 54%)", rim: "rgb(255 255 255 / 46%)", shine: 0.1, bloom: 34 },
+      ? { mist: "rgb(22 24 66 / 50%)", shine: 0.34, ground: [0.02, 0.03, 0.12], light: [0.6, 0.68, 1] }
+      : { mist: "rgb(246 248 255 / 54%)", shine: 0.1, ground: [0.1, 0.17, 0.42], light: [1, 1, 1] },
   );
   view.classList.add("ready");
   if (first) dew.drip(2);

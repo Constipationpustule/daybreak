@@ -1,178 +1,431 @@
 // Dew on the window of the start page. The sky stands behind the canvas, sharp; the canvas is the misted glass before it.
-// The pointer wipes the mist away, the water it pushes together runs down, and the mist closes over again from the
-// edges. Nothing is drawn while nothing moves.
+// The pointer wipes the mist away, the water it pushes aside stands along the edge or runs down, and the mist closes over
+// again. The water is not painted: the drops add up to a surface, those that touch run together, and every point of it
+// bends the view as a lens does, so that each drop holds the sky upside down. Nothing is drawn while nothing moves.
 window.createDew = function (canvas, { still = false } = {}) {
-  const pen = canvas.getContext("2d");
   /** How long a wiped place stays clear before the mist creeps back, and how long that takes. */
   const CLEAR = 2600, CLOSE = 5200;
-  const FINGER = 62, MOST_DROPS = 9, MOST_MARKS = 420;
-  let width = 0, height = 0, scale = 1, sky = null, look = null, mist = null;
-  /** Wiped places: a short stroke each, with its age. Drops: the water on its way down. */
-  let marks = [], drops = [], frame = 0, last = 0, pushed = 0, hand = null;
+  const FINGER = 58, MOST_DROPS = 7, MOST_MARKS = 1600, MOST_WATER = 420;
+  let gl = null, tools = null, width = 0, height = 0, scale = 1, sky = null, look = null;
+  /** Wiped places: short straight pieces, each with its age. Water stands on the glass; drops are on their way down. */
+  let marks = [], water = [], drops = [], frame = 0, last = 0, drawn = 0, wiped = 0, pushed = 0, hand = null;
+  const between = (from, to) => from + Math.random() * (to - from);
+
+  const PLACE = `#version 300 es
+    precision highp float;
+    uniform vec2 size;
+    in vec2 corner;
+    vec4 place(vec2 at) { return vec4(at.x / size.x * 2. - 1., 1. - at.y / size.y * 2., 0, 1); }`;
+  /** The wiped places: how clear the glass is, 0 to 1, with an edge that is soft and not quite straight. */
+  const WIPED = [
+    `${PLACE}
+    in vec4 ends;
+    in float wide;
+    out vec2 at;
+    flat out vec4 line;
+    flat out float half_;
+    void main() {
+      vec2 middle = (ends.xy + ends.zw) / 2.;
+      at = middle + corner * (abs(ends.zw - ends.xy) / 2. + wide / 2. + 5.);
+      line = ends;
+      half_ = wide / 2.;
+      gl_Position = place(at);
+    }`,
+    `#version 300 es
+    precision highp float;
+    in vec2 at;
+    flat in vec4 line;
+    flat in float half_;
+    out vec4 clear;
+    void main() {
+      vec2 way = line.zw - line.xy, from = at - line.xy;
+      float far = distance(from, way * clamp(dot(from, way) / max(dot(way, way), .001), 0., 1.));
+      float wave = sin(at.x * .13 + sin(at.y * .09) * 2.) * sin(at.y * .11 + sin(at.x * .07) * 2.);
+      float soft = min(4., half_);
+      clear = vec4(smoothstep(half_ + soft * .7, half_ - soft, far + wave * min(.7, half_ * .12)));
+    }`,
+  ];
+  /** The water: every drop adds a hill, highest in its middle, and how large the drop is. */
+  const WATER = [
+    `${PLACE}
+    in vec4 drop;
+    in float runs;
+    out vec2 at;
+    flat out vec3 kind;
+    void main() {
+      at = corner * vec2(1.35, 1.9);
+      kind = vec3(drop.zw, runs);
+      gl_Position = place(drop.xy + at * drop.z);
+    }`,
+    `#version 300 es
+    precision highp float;
+    in vec2 at;
+    flat in vec3 kind;
+    out vec4 hill;
+    void main() {
+      float r = kind.x, seed = kind.y, runs = kind.z;
+      vec2 p = at;
+      // A running drop is drawn out above and heavy below.
+      float up = max(-p.y, 0.);
+      p.x *= 1. + runs * .13 * up * up;
+      p.y *= p.y < 0. ? 1. - .27 * runs : 1. + .05 * runs;
+      // None is round, a large one least of all.
+      float angle = atan(p.y, p.x), rough = smoothstep(2., 11., r) * (1. - runs * .6);
+      float outline = 1. + (.025 + .045 * rough) * cos(2. * angle + seed) + .04 * rough * cos(3. * angle + seed * 2.3) +
+        .018 * rough * cos(5. * angle + seed * 4.1);
+      float left = max(1. - dot(p, p) / (outline * outline), 0.);
+      hill = vec4(left * left, left * left * r, 0, 0);
+    }`,
+  ];
+  /** The glass as it is seen: the mist where it was not wiped, and the water on it. */
+  const GLASS = [
+    `#version 300 es
+    in vec2 corner;
+    void main() { gl_Position = vec4(corner, 0, 1); }`,
+    `#version 300 es
+    precision highp float;
+    uniform sampler2D scene, mist, wiped, hills;
+    uniform vec2 pixels;
+    uniform float scale;
+    uniform vec3 ground, light;
+    out vec4 color;
+    float hill(vec2 at) { return sqrt(max(texture(hills, at / pixels).r, 0.)); }
+    void main() {
+      vec2 at = gl_FragCoord.xy, uv = at / pixels;
+      float grain = fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453) / 255.;
+      float misted = 1. - texture(wiped, uv).r;
+      // What stands on the glass keeps a little light from it.
+      float shade = smoothstep(.44, .8, hill(at + vec2(0, 1.1 * scale)));
+      vec3 glass = texture(mist, uv).rgb * (1. - .08 * shade) + grain;
+      color = vec4(glass * misted, misted);
+
+      float high = hill(at);
+      float sharp = max(fwidth(high), .0001);
+      // Most of the glass is dry.
+      if (high + sharp < .5) return;
+      vec2 slope = vec2(hill(at + vec2(1, 0)) - hill(at - vec2(1, 0)), hill(at + vec2(0, 1)) - hill(at - vec2(0, 1))) / 2.;
+      vec2 sum = texture(hills, uv).rg;
+      float steep = length(slope), out_ = clamp(steep * sum.g / sum.r * scale * .7071, 0., 1.);
+      vec2 away = steep > .00001 ? -slope / steep : vec2(0);
+      // The surface is a cap of a ball: flat in the middle, and steep where it meets the glass.
+      float tilt = out_ / sqrt(1.5 - out_ * out_);
+      vec3 facing = normalize(vec3(away * tilt, 1));
+      // Through it the view is turned over, and at the edge it reaches past the sky to the dark ground.
+      vec2 seen = uv - away * tilt * vec2(.42 * pixels.y / pixels.x, .5);
+      vec3 view = texture(scene, clamp(seen, .004, .996), 1.6).rgb;
+      view = mix(view, ground, .7 * smoothstep(.02, -.4, seen.y));
+      // Light that meets the surface at a low angle is turned away, most of it above; below it gathers.
+      view *= 1. - smoothstep(.7, 1., out_) * (.24 + .16 * away.y);
+      view += (light - view) * smoothstep(.25, .95, out_) * max(-away.y, 0.) * .4;
+      vec3 half_ = normalize(vec3(-.42, .62, 1.05));
+      float shine = pow(max(dot(facing, half_), 0.), 160.);
+      view += shine * .95 + pow(max(dot(facing, normalize(vec3(.5, -.62, 1.))), 0.), 60.) * .12;
+      float edge = clamp((high - .5) / sharp + .5, 0., 1.);
+      color = mix(color, vec4(min(view, 1.), 1), edge);
+    }`,
+  ];
+
+  function program([vertex, fragment], ...inputs) {
+    const made = gl.createProgram();
+    for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const shader = gl.createShader(kind);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(made, shader);
+    }
+    gl.linkProgram(made);
+    if (!gl.getProgramParameter(made, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(made));
+    const shape = gl.createVertexArray(), rows = gl.createBuffer();
+    gl.bindVertexArray(shape);
+    gl.bindBuffer(gl.ARRAY_BUFFER, tools.square);
+    const corner = gl.getAttribLocation(made, "corner");
+    gl.enableVertexAttribArray(corner);
+    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+    // One row for each piece or drop: four numbers, then one.
+    gl.bindBuffer(gl.ARRAY_BUFFER, rows);
+    inputs.forEach((name, i) => {
+      const input = gl.getAttribLocation(made, name);
+      gl.enableVertexAttribArray(input);
+      gl.vertexAttribPointer(input, i ? 1 : 4, gl.FLOAT, false, 20, i * 16);
+      gl.vertexAttribDivisor(input, 1);
+    });
+    const at = {};
+    for (let i = gl.getProgramParameter(made, gl.ACTIVE_UNIFORMS); i--;) {
+      const { name } = gl.getActiveUniform(made, i);
+      at[name] = gl.getUniformLocation(made, name);
+    }
+    return { made, shape, rows, at };
+  }
+  function texture(unit) {
+    const made = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, made);
+    for (
+      const [name, value] of [["MIN_FILTER", "LINEAR"], ["MAG_FILTER", "LINEAR"], ["WRAP_S", "CLAMP_TO_EDGE"], [
+        "WRAP_T",
+        "CLAMP_TO_EDGE",
+      ]]
+    ) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${name}`], gl[value]);
+    return made;
+  }
+  /** Everything the graphics processor needs, or nothing where it cannot add up the water. */
+  function prepare() {
+    gl = canvas.getContext("webgl2", { antialias: false, depth: false });
+    if (!gl?.getExtension("EXT_color_buffer_half_float") && !gl?.getExtension("EXT_color_buffer_float")) return false;
+    tools = { square: gl.createBuffer() };
+    gl.bindBuffer(gl.ARRAY_BUFFER, tools.square);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    tools.wipe = program(WIPED, "ends", "wide");
+    tools.water = program(WATER, "drop", "runs");
+    tools.glass = program(GLASS);
+    tools.textures = ["scene", "mist", "wiped", "hills"].map((_, unit) => texture(unit));
+    [tools.wiped, tools.hills] = [gl.createFramebuffer(), gl.createFramebuffer()];
+    return true;
+  }
+  /** Where the graphics processor cannot help, the glass is only misted. */
+  function onlyMist() {
+    Object.assign(canvas.style, { backdropFilter: "blur(30px)", background: look.mist });
+  }
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    cancelAnimationFrame(frame);
+    frame = 0;
+    tools = null;
+    onlyMist();
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    Object.assign(canvas.style, { backdropFilter: "", background: "" });
+    fit();
+  });
 
   const sheet = (w, h) =>
     Object.assign(document.createElement("canvas"), { width: Math.ceil(w), height: Math.ceil(h) });
-  const between = (from, to) => from + Math.random() * (to - from);
-
-  /** Draws the sky as the page shows it: covering the window, standing on its lower edge. */
-  function drawSky(to, w, h) {
-    const size = Math.max(w / sky.width, h / sky.height);
-    to.drawImage(sky, (w - sky.width * size) / 2, h - sky.height * size, sky.width * size, sky.height * size);
-  }
-
-  /** A bead of water: it shows the sky upside down, dark along its upper edge and lit along the lower one. */
-  function drawDrop(to, x, y, r, tall = 1.12) {
-    to.save();
-    to.beginPath();
-    to.ellipse(x, y, r, r * tall, 0, 0, 7);
-    to.clip();
-    const seen = Math.min(r * 16, height), across = seen / tall;
-    const size = Math.max(width / sky.width, height / sky.height);
-    const left = Math.min(Math.max(x - across / 2, 0), Math.max(width - across, 0)) - (width - sky.width * size) / 2;
-    const top = Math.min(Math.max(y - seen / 2, 0), height - seen) - (height - sky.height * size);
-    to.translate(x, y);
-    to.scale(1, -1);
-    to.drawImage(sky, left / size, top / size, across / size, seen / size, -r, -r * tall, 2 * r, 2 * r * tall);
-    to.scale(1, -1);
-    const shade = to.createLinearGradient(0, -r * tall, 0, r * tall);
-    shade.addColorStop(0, "rgb(8 14 50 / 30%)");
-    shade.addColorStop(0.4, "rgb(255 255 255 / 10%)");
-    shade.addColorStop(1, "rgb(255 255 255 / 66%)");
-    to.fillStyle = shade;
-    to.fillRect(-r, -r * tall, 2 * r, 2 * r * tall);
-    to.restore();
-    to.fillStyle = "rgb(255 255 255 / 88%)";
-    to.beginPath();
-    to.ellipse(x - r * 0.32, y - r * tall * 0.48, r * 0.17, r * 0.12, -0.5, 0, 7);
-    to.fill();
-  }
-
-  /** The misted glass, whole: the sky out of focus, milk over it, and the beads that hang there. Drawn once. */
+  /** The sky as the page shows it, covering the window and standing on its lower edge; and the same behind the mist. */
   function breathe() {
+    const scene = sheet(320, 320 * height / width), size = Math.max(scene.width / sky.width, scene.height / sky.height);
+    const [w, h] = [sky.width * size, sky.height * size];
+    scene.getContext("2d").drawImage(sky, (scene.width - w) / 2, scene.height - h, w, h);
     // Halved again and again, then enlarged the same way, the sky is as soft as a wide blur would make it.
-    let soft = sheet(width / 2, height / 2);
-    drawSky(soft.getContext("2d"), soft.width, soft.height);
-    for (const part of [4, 8, 16, 32, 16, 8, 4]) {
-      const next = sheet(width / part, height / part);
+    let soft = scene;
+    for (const part of [2, 4, 8, 16, 8, 4, 2, 1]) {
+      const next = sheet(scene.width / part, scene.height / part);
       next.getContext("2d").drawImage(soft, 0, 0, next.width, next.height);
       soft = next;
     }
-    mist = sheet(width * scale, height * scale);
-    const to = mist.getContext("2d");
-    to.scale(scale, scale);
-    to.imageSmoothingQuality = "high";
-    to.drawImage(soft, 0, 0, width, height);
+    const mist = sheet(scene.width, scene.height), to = mist.getContext("2d");
+    to.drawImage(soft, 0, 0);
     to.fillStyle = look.mist;
-    to.fillRect(0, 0, width, height);
+    to.fillRect(0, 0, mist.width, mist.height);
     // What shines behind the mist still shines through it.
     to.globalCompositeOperation = "screen";
     to.globalAlpha = look.shine;
-    to.drawImage(soft, 0, 0, width, height);
-    to.globalCompositeOperation = "source-over";
-    to.globalAlpha = 1;
-    // The finest beads are only a bloom in the mist; a few have grown large enough to show the sky.
-    for (let i = 0; i < width * height / 260; i++) {
-      to.fillStyle = `rgb(255 255 255 / ${between(2, look.bloom)}%)`;
-      to.beginPath();
-      to.arc(between(0, width), between(0, height), between(0.35, 1.1), 0, 7);
-      to.fill();
-    }
-    for (let i = 0; i < width * height / 42000; i++) {
-      drawDrop(to, between(0, width), between(0, height), 2.1 + 2.8 * Math.random() ** 2, between(1, 1.12));
+    to.drawImage(soft, 0, 0);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    [scene, mist].forEach((picture, unit) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    });
+  }
+  /** Water that hangs there: more of it towards the sides, for in the middle the page has something to say. */
+  function hang(born) {
+    const side = Math.random() ** 1.3 * 0.36,
+      x = width * (Math.random() < 0.5 ? side : 1 - side),
+      y = between(0, height);
+    const r = 1.3 + 7.2 * Math.random() ** 3;
+    const add = (one) => water.push({ ...one, seed: between(0, 6.3), born, grow: 2400, life: Infinity });
+    add({ x, y, r });
+    // Beside a large one stand small ones that it has not taken yet.
+    for (let n = between(0, r * 0.7); n > 1; n--) {
+      const far = r * between(1.3, 4), angle = between(0, 6.3);
+      add({ x: x + Math.cos(angle) * far, y: y + Math.sin(angle) * far, r: between(0.9, 0.9 + r * 0.24) });
     }
   }
 
-  function draw(now) {
-    pen.setTransform(1, 0, 0, 1, 0, 0);
-    pen.globalCompositeOperation = "copy";
-    pen.drawImage(mist, 0, 0);
-    pen.setTransform(scale, 0, 0, scale, 0, 0);
-    pen.lineCap = "round";
-    const wide = (mark) => {
-      const closing = Math.max(0, (now - mark.at - mark.clear) / mark.close);
-      return mark.width * (1 - closing * closing);
+  /** Makes room for the wiped places and the water, or gives it back: a window at rest needs only what it shows. */
+  function room(open) {
+    tools.open = open;
+    const [w, h] = open ? [canvas.width, canvas.height] : [2, 2];
+    const make = (unit, buffer, w, h, ...kind) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.texImage2D(gl.TEXTURE_2D, 0, kind[0], w, h, 0, kind[1], kind[2], null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tools.textures[unit], 0);
     };
-    // Water stands along the rim of a wiped place, so the rim is a line of light and not a blur.
-    for (const [rim, mode, color] of [[1.5, "source-over", look.rim], [0, "destination-out", "#000"]]) {
-      pen.globalCompositeOperation = mode;
-      pen.strokeStyle = color;
-      for (const mark of marks) {
-        const line = wide(mark);
-        if (line < 0.5) continue;
-        pen.lineWidth = line + rim;
-        pen.beginPath();
-        pen.moveTo(mark.x, mark.y);
-        pen.lineTo(mark.toX, mark.toY);
-        pen.stroke();
-      }
-    }
-    pen.globalCompositeOperation = "source-over";
-    for (const drop of drops) drawDrop(pen, drop.x, drop.y, drop.r, 1.1 + Math.min(drop.speed / 500, 0.5));
+    make(2, tools.wiped, w >> 1, h >> 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE);
+    make(3, tools.hills, w, h, gl.RG16F, gl.RG, gl.HALF_FLOAT);
+    // Nothing may follow for a long time that would send this on its way.
+    if (!open) gl.flush();
+  }
+  function draw(now) {
+    if (!tools.open) room(true);
+    drawn = now;
+    const rows = (tool, list) => {
+      gl.useProgram(tool.made);
+      gl.bindVertexArray(tool.shape);
+      gl.uniform2f(tool.at.size, width, height);
+      gl.bindBuffer(gl.ARRAY_BUFFER, tool.rows);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list.flat()), gl.DYNAMIC_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length);
+    };
+    gl.enable(gl.BLEND);
+    gl.clearColor(0, 0, 0, 0);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tools.wiped);
+    gl.viewport(0, 0, canvas.width >> 1, canvas.height >> 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.blendEquation(gl.MAX);
+    const open = marks.map((mark) => {
+      const closing = Math.max(0, (now - mark.at - mark.clear) / mark.close);
+      return [mark.x, mark.y, mark.toX, mark.toY, mark.width * (1 - closing * closing)];
+    });
+    rows(tools.wipe, open.filter((row) => row[4] > 0.5));
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tools.hills);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    // The hill of a drop reaches further than the drop is seen.
+    const seen = [
+      ...water.map((one) => [one.x, one.y, sizeOf(one, now) * Math.SQRT2, one.seed, 0]),
+      ...drops.map((one) => [one.x, one.y, one.r * Math.SQRT2, one.seed, Math.min(1, 0.25 + one.speed / 160)]),
+    ];
+    rows(tools.water, seen.filter((row) => row[2] > 0.3));
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.BLEND);
+    const { made, shape, at } = tools.glass;
+    gl.useProgram(made);
+    gl.bindVertexArray(shape);
+    ["scene", "mist", "wiped", "hills"].forEach((name, unit) => gl.uniform1i(at[name], unit));
+    gl.uniform2f(at.pixels, canvas.width, canvas.height);
+    gl.uniform1f(at.scale, scale);
+    gl.uniform3fv(at.ground, look.ground);
+    gl.uniform3fv(at.light, look.light);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  /** Water gathers as the mist does, and what was pushed aside dries up. */
+  function sizeOf({ r, born, grow, life }, now) {
+    const age = now - born;
+    if (age <= 0) return 0;
+    return r * Math.min(1, age / grow) ** 0.5 * Math.min(1, Math.max(0, 1 - age / life) * 2.5) ** 0.5;
   }
 
-  function mark(x, y, toX, toY, line, clear, close) {
+  function mark(from, to, line, clear, close) {
     if (marks.length >= MOST_MARKS) marks.shift();
-    const made = { x, y, toX, toY, width: line, at: performance.now(), clear, close };
+    const made = { x: from.x, y: from.y, toX: to.x, toY: to.y, width: line, clear, close, at: performance.now() };
     marks.push(made);
     return made;
   }
-
-  /** Lets a drop go at a place. It holds on, gives way, and grows smaller by the trail it leaves, which closes soon. */
-  function release(x, y, r) {
-    if (drops.length < MOST_DROPS) {
-      drops.push({ x, y, r, speed: 0, wait: between(80, 700), lean: between(-0.08, 0.08) });
-    }
+  function stand(x, y, r, life) {
+    if (water.length >= MOST_WATER) return;
+    water.push({ x, y, r, life, grow: 160, seed: between(0, 6.3), born: performance.now() });
+  }
+  /** Takes the water away that a test picks. What hung there gathers again, elsewhere, once the mist has closed. */
+  function take(picks, now) {
+    const taken = water.filter((one) => now > one.born && picks(one));
+    if (!taken.length) return taken;
+    water = water.filter((one) => !taken.includes(one));
+    if (taken.some((one) => one.life === Infinity)) hang(now + CLEAR + between(0.4, 1.4) * CLOSE);
+    return taken;
   }
 
-  function step(ms) {
+  /** Lets a drop go at a place. It holds on, gives way, and grows smaller by the trail and the beads it leaves. */
+  function release(x, y, r) {
+    if (drops.length >= MOST_DROPS) return;
+    const seed = between(0, 6.3);
+    drops.push({ x, y, r, seed, speed: 0, wait: between(80, 700), lean: 0, next: y + between(10, 40) });
+  }
+
+  function step(now, ms) {
     for (const drop of drops) {
-      if ((drop.wait -= ms) > 0) continue;
-      if (Math.random() < ms / 1500) {
-        drop.speed *= 0.2;
-        drop.wait = between(60, 420);
-        drop.lean = between(-0.1, 0.1);
+      if ((drop.wait -= ms) > 0) {
+        drop.speed *= 0.9;
         continue;
       }
-      drop.speed += (drop.r * 46 - drop.speed) * Math.min(ms / 420, 1);
+      if (Math.random() < ms / 1300) {
+        drop.wait = between(60, 700);
+        drop.lean = between(-0.35, 0.35);
+        continue;
+      }
+      drop.speed += (drop.r ** 1.4 * 17 - drop.speed) * Math.min(ms / 380, 1);
       const { x, y } = drop, down = drop.speed * ms / 1000;
       drop.y += down;
-      drop.lean += between(-0.02, 0.02);
-      drop.lean *= 0.97;
+      drop.lean *= 1 - Math.min(1, down * 0.05);
       drop.x += down * drop.lean;
       drop.r -= down * 0.0052;
       // The trail is made of pieces a few points long, not of one for each frame.
       if (drop.trail && drop.y - drop.trail.y < 7) Object.assign(drop.trail, { toX: drop.x, toY: drop.y });
-      else drop.trail = mark(x, y, drop.x, drop.y, drop.r * 1.2, 200, 2600);
+      else drop.trail = mark({ x, y }, drop, drop.r * 1.35, 500, 3600);
+      if (drop.y > drop.next) {
+        const r = drop.r * (0.1 + 0.36 * Math.random() ** 2);
+        stand(x + drop.r * between(-0.35, 0.35), y - drop.r * 1.9, r, between(1800, 4000));
+        drop.next = drop.y + drop.r * (1 + 9 * Math.random() ** 2);
+      }
+      // What it meets on its way it takes along.
+      const met = take((one) => {
+        return one.y > drop.y - drop.r && Math.hypot(one.x - drop.x, one.y - drop.y) < drop.r + one.r * 0.8;
+      }, now);
+      for (const { r } of met) drop.r = Math.min(10, Math.cbrt(drop.r ** 3 + r ** 3));
     }
-    drops = drops.filter((drop) => drop.r > 1.6 && drop.y < height + 20);
+    drops = drops.filter((drop) => drop.r > 2 && drop.y < height + 30);
   }
 
   function tick(now) {
-    step(Math.min(now - last, 40));
+    step(now, Math.min(now - last, 40));
     last = now;
-    marks = marks.filter((m) => now - m.at < m.clear + m.close);
+    marks = marks.filter((one) => now - one.at < one.clear + one.close);
+    water = water.filter((one) => now - one.born < one.life);
+    // The mist closes slowly: while nothing else moves, every fourth frame is enough.
+    if (drops.length || now - wiped < 200 || now - drawn > 30) draw(now);
+    const changing = water.some((one) => one.life < Infinity || now - one.born < one.grow);
+    if (marks.length || drops.length || changing) return (frame = requestAnimationFrame(tick));
+    frame = 0;
     draw(now);
-    frame = marks.length || drops.length ? requestAnimationFrame(tick) : 0;
+    room(false);
   }
   function wake() {
-    if (frame || !mist) return;
+    if (frame || !tools) return;
     last = performance.now();
     frame = requestAnimationFrame(tick);
   }
 
   function wipe(x, y) {
-    if (!mist || still) return;
-    const from = hand;
-    const far = from ? Math.hypot(x - from.x, y - from.y) : Infinity;
+    if (!tools || still) return;
+    const far = hand ? Math.hypot(x - hand.x, y - hand.y) : Infinity;
     if (far < 5) return;
-    hand = { x, y };
     // A pointer that has only just come in, or comes back in from elsewhere, has not crossed the glass between.
-    if (far > 420) return;
-    mark(from.x, from.y, x, y, FINGER, CLEAR, CLOSE);
+    if (far > 420) {
+      hand = { x, y, middle: { x, y }, line: FINGER, wet: 0.5 };
+      return;
+    }
+    // From the middle of one stretch to the middle of the next, bent over the place between, the way has no corners.
+    const middle = { x: (hand.x + x) / 2, y: (hand.y + y) / 2 };
+    const line = Math.min(FINGER * 1.06, Math.max(FINGER * 0.88, hand.line + between(-1.2, 1.2)));
+    const pieces = Math.min(12, Math.ceil(far / 14));
+    const bend = (axis, t) => (1 - t) ** 2 * hand.middle[axis] + 2 * t * (1 - t) * hand[axis] + t * t * middle[axis];
+    for (let i = 0, from = hand.middle; i < pieces; i++) {
+      const to = { x: bend("x", (i + 1) / pieces), y: bend("y", (i + 1) / pieces) };
+      mark(from, to, line, CLEAR, CLOSE);
+      from = to;
+    }
+    take((one) => Math.hypot(one.x - x, one.y - y) < line / 2 - 2, performance.now());
+    // The water stands along the lower edge, here more of it and there none.
+    const wet = Math.min(1, Math.max(0, hand.wet + between(-0.25, 0.25)));
+    const side = x > hand.x ? 1 : -1, [overX, overY] = [-(y - hand.y) / far * side, (x - hand.x) / far * side];
+    for (let n = far / 13 * wet ** 2 * overY; n > Math.random(); n--) {
+      const along = Math.random(), out = line / 2 + between(-2, 3);
+      const spot = { x: hand.x + (x - hand.x) * along + overX * out, y: hand.y + (y - hand.y) * along + overY * out };
+      stand(spot.x, spot.y, 0.9 + 4.4 * Math.random() ** 2.6, CLEAR + between(0, CLOSE * 0.6));
+    }
+    hand = { x, y, middle, line, wet };
+    wiped = performance.now();
     pushed += far;
-    if (pushed > 320) {
+    if (pushed > 360) {
       pushed = 0;
-      release(x + between(-16, 16), y + FINGER / 2 - 2, between(4.6, 7.4));
+      release(x + between(-14, 14), y + line / 2 - 1, between(5.5, 8.5));
     }
     wake();
   }
@@ -181,20 +434,27 @@ window.createDew = function (canvas, { still = false } = {}) {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!sky || !width || !height) return;
+    if (!tools && !prepare()) return onlyMist();
     scale = Math.min(devicePixelRatio, 2);
     canvas.width = Math.ceil(width * scale);
     canvas.height = Math.ceil(height * scale);
     marks = [];
+    water = [];
     drops = [];
     hand = null;
     breathe();
+    for (let i = 0; i < width * height / 28000; i++) hang(-10000);
     draw(performance.now());
+    room(false);
   }
-  new ResizeObserver(fit).observe(canvas);
+  // It also reports the size the canvas has from the start, for which everything is drawn already.
+  new ResizeObserver(() => {
+    if (canvas.clientWidth !== width || canvas.clientHeight !== height) fit();
+  }).observe(canvas);
 
   return {
-    /** The picture behind the glass, and how the glass before it looks: the colours of the mist and of a wiped place's
-     *  rim, how much of the light comes through, and how white the finest beads are. */
+    /** The sky behind the glass, small, and how the glass before it looks: the colour of the mist, how much light comes
+     *  through it, the colour of the ground that the drops show, and of the light that gathers in them. */
     show(picture, glass) {
       sky = picture;
       look = glass;
@@ -204,9 +464,9 @@ window.createDew = function (canvas, { still = false } = {}) {
     lift: () => (hand = null),
     /** A few drops give way by themselves. */
     drip(count) {
-      if (still || !mist) return;
+      if (still || !tools) return;
       for (let i = 0; i < count; i++) {
-        release(between(0.06, 0.94) * width, between(0.04, 0.4) * height, between(4.6, 7));
+        release(between(0.06, 0.94) * width, between(0.04, 0.4) * height, between(5.5, 8));
       }
       wake();
     },
