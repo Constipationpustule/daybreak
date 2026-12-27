@@ -159,7 +159,8 @@ export class Snapshotter {
     render(tree, 0);
     let content = lines.join("\n") + "\n";
     if (maxResultLength > 0) content = content.slice(0, maxResultLength);
-    return { content, refs };
+    // The SDK checks that each locator it offers fits one element, and needs the same accessibility nodes for that.
+    return { content, refs, nodesOf: (frameId = targetId) => docs.get(frameId)?.nodes };
   }
 
   /** Collect accessibility and layout data for every frame one CDP target hosts. */
@@ -206,6 +207,7 @@ export class Snapshotter {
       }
       docs.set(frameId, {
         sid,
+        nodes,
         byId,
         byBackend,
         info,

@@ -234,6 +234,14 @@ deno task fmt      # 格式化
 deno task check    # 格式、lint 和脚本语法检查，CI 也跑这一条
 ```
 
+改动可能影响速度时，前后各测一次再比较：
+
+```sh
+ELECTRON_RUN_AS_NODE=1 browser/electron/Electron.app/Contents/MacOS/Electron test/speed.mjs <输出目录>
+```
+
+它在本机起几个测试网页，不联网，量两件事：Agent 每一步花多久（冷启动、命令行、打开网页、快照、点击），以及界面动画每一帧有没有按时出现。结果打印成表格，原始数据存进 `speed.json`。只想测一部分，就在最后加上 `agent` 或 `motion`。别的程序很忙时数字会飘，结尾会写明当时有多忙。
+
 格式规则写在 `deno.json` 和 `.editorconfig` 里。界面文案在 `shell/ui/strings.js`，中英文两份要一起改。
 
 ### 打包 macOS 安装包

@@ -228,9 +228,11 @@ window.createBoard = function ({ $, send, t, calm, leave, easing: EXPO }) {
     const sx = bounds.width / page.width, sy = bounds.height / height;
     const small = {
       transform: `translate(${bounds.left - page.left}px, ${bounds.top - top}px) scale(${sx}, ${sy})`,
-      borderRadius: `${12 / sx}px / ${12 / sy}px`,
     };
-    const large = { transform: "none", borderRadius: state.strip.gutter ? "0 0 12px 12px" : "0px" };
+    const large = { transform: "none" };
+    // Its corners are those of where it lands. Changing them on the way would paint the whole copy anew for every frame.
+    const ofCard = `${12 / sx}px / ${12 / sy}px`, ofPage = state.strip.gutter ? "0 0 12px 12px" : "0px";
+    copy.style.borderRadius = open ? ofPage : ofCard;
     const duration = open ? 230 : 320;
     copy.animate(open ? [small, large] : [large, small], {
       duration,

@@ -366,6 +366,24 @@ test("a popup joins the agent's task", async () => {
   );
   assert.deepEqual(r.sort(), [base + "/pop", base + "/popup"]);
 });
+test("a snapshot names an element only by what no other element on the page answers to", async () => {
+  const shown = await json(
+    `${out} const t=await taskSpace('names'); const p=t.page('p1'); await p.goto('${base}/names'); await p.evaluate(() => {
+      document.body.innerHTML = '<a href="/one">First</a><a href="/two">Second</a><a href="/two">Third</a>' +
+        '<button>Send</button><button>Save</button><button>Save</button><div></div><iframe src="/framed"></iframe>';
+      document.querySelector('div').attachShadow({ mode: 'open' }).innerHTML = '<a href="/three">Fourth</a><button>Hide</button>';
+    }); await p.waitForTimeout(500); out(await p.snapshot())`,
+  );
+  const locator = (label) =>
+    shown.split("\n").find((line) => line.includes(label)).match(/loc=(.+?)(?:, url=|\]$)/)?.[1];
+  assert.equal(locator('link "First"'), "href:/one");
+  assert.equal(locator('link "Second"'), undefined, "two links lead there");
+  assert.equal(locator('link "Fourth"'), "href:/three", "in a shadow root");
+  assert.equal(locator('button "Send"'), 'role:button[name="Send"]');
+  assert.equal(locator('button "Save"'), undefined, "two buttons are called that");
+  assert.equal(locator('button "Hide"'), 'role:button[name="Hide"]');
+  assert.equal(locator('link "pop"'), "css:#pop", "in a frame");
+});
 
 // ---- the control bar in the page and the Desk panel ----
 const sw = async (expr) => {

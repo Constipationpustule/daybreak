@@ -25,14 +25,14 @@ export const until = async (fn, ms = 15000) => {
 };
 export { app };
 
-/** Launches the browser and returns what the scripts drive it with. Pictures go to `out`. */
-export async function launch({ out, env = {}, args = [], log = () => {} }) {
+/** Launches the browser and returns what the scripts drive it with. Pictures go to `out`; `before` is for Electron itself. */
+export async function launch({ out, env = {}, args = [], before = [], log = () => {} }) {
   mkdirSync(out, { recursive: true });
   const shell = join(app, "shell");
   const state = { spaces: new Map(), nextId: 1, infos: new Map(), openers: new Map(), runs: 0, startedAt: Date.now() };
   const child = spawn(
     electronBinary(),
-    [shell, "--remote-debugging-pipe", "--disable-renderer-backgrounding", ...args],
+    [...before, shell, "--remote-debugging-pipe", "--disable-renderer-backgrounding", ...args],
     {
       env: browserEnv({ DAYBREAK_HIDDEN: "1", DAYBREAK_PROFILE: join(paths.root, "electron-profile"), ...env }),
       stdio: ["ignore", "inherit", "inherit", "pipe", "pipe"],

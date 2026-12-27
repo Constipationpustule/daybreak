@@ -10170,7 +10170,7 @@ async function collectBackendNodeMatches(cdp, contexts, backendNodeId) {
  * queried once per execution context, matching nodes are described in
  * parallel, and one object group releases every temporary handle.
  */
-async function validateLocatorBackendNodes(cdp, sessionId, iframeSessions, candidates) {
+async function validateLocatorBackendNodes(cdp, sessionId, iframeSessions, candidates, nodesOf) {
     const parsed = candidates
         .map((candidate) => ({
         candidate,
@@ -10180,16 +10180,21 @@ async function validateLocatorBackendNodes(cdp, sessionId, iframeSessions, candi
     const roleCandidates = parsed.filter((entry) => entry.locator.kind === "role");
     const domCandidates = parsed.filter((entry) => entry.locator.kind !== "role");
     const [roleMatches, domMatches] = await Promise.all([
-        validateRoleLocatorBackendNodes(cdp, sessionId, iframeSessions, roleCandidates),
+        validateRoleLocatorBackendNodes(cdp, sessionId, iframeSessions, roleCandidates, nodesOf),
         validateDomLocatorBackendNodes(cdp, sessionId, iframeSessions, domCandidates),
     ]);
     return new Set([...roleMatches, ...domMatches]);
 }
-async function validateRoleLocatorBackendNodes(cdp, sessionId, iframeSessions, entries) {
+async function validateRoleLocatorBackendNodes(cdp, sessionId, iframeSessions, entries, nodesOf) {
     const valid = new Set();
     if (entries.length === 0)
         return valid;
     const available = (await Promise.all(pageContexts(sessionId, iframeSessions).map(async (context) => {
+        // The host still holds the trees it made the snapshot from. Asking the
+        // browser for them again takes as long as the snapshot itself.
+        const nodes = nodesOf?.(context.ownerFrameId);
+        if (nodes)
+            return { context, tree: { nodes } };
         try {
             const tree = await send(cdp, "Accessibility.getFullAXTree", context.frameId ? { frameId: context.frameId } : {}, context.sessionId);
             return { context, tree };
@@ -10199,17 +10204,33 @@ async function validateRoleLocatorBackendNodes(cdp, sessionId, iframeSessions, e
             return undefined;
         }
     }))).filter((item) => item !== undefined);
+    // One pass over the trees sorts their nodes by role; within a role, those
+    // with one exact name are found without looking at the others.
+    const byRole = new Map();
+    for (const { context, tree } of available) {
+        for (const node of tree?.nodes || []) {
+            if (node.ignored || !Number.isInteger(node.backendDOMNodeId))
+                continue;
+            const role = normalizeRole(extractAxString(node.role));
+            const name = extractAxString(node.name);
+            if (!byRole.has(role))
+                byRole.set(role, new Map());
+            const byName = byRole.get(role);
+            if (!byName.has(name))
+                byName.set(name, []);
+            byName.get(name).push({
+                backendNodeId: node.backendDOMNodeId,
+                frameId: context.frameId,
+                sessionId: context.sessionId,
+            });
+        }
+    }
     for (const entry of entries) {
-        const rawMatches = available.flatMap(({ context, tree }) => (tree?.nodes || [])
-            .filter((node) => !node.ignored &&
-            normalizeRole(extractAxString(node.role)) === entry.locator.role &&
-            roleNameMatches(extractAxString(node.name), entry.locator.name, entry.locator.nameMode) &&
-            Number.isInteger(node.backendDOMNodeId))
-            .map((node) => ({
-            backendNodeId: node.backendDOMNodeId,
-            frameId: context.frameId,
-            sessionId: context.sessionId,
-        })));
+        const { role, name, nameMode } = entry.locator;
+        const byName = byRole.get(role) ?? new Map();
+        const rawMatches = nameMode === "exact"
+            ? byName.get(name) ?? []
+            : [...byName].flatMap(([actual, nodes]) => roleNameMatches(actual, name, nameMode) ? nodes : []);
         const framedNodeKeys = new Set(rawMatches
             .filter((match) => match.frameId)
             .map((match) => `${match.sessionId}\u0000${match.backendNodeId}`));
@@ -11038,11 +11059,57 @@ function buildLocatorCountJs(locator) {
     }
     return `(() => ${buildLocatorElementsJs(locator)}.length)()`;
 }
+// A snapshot of a long page asks about thousands of locators at once. Its tree
+// scopes are walked and its links indexed once for all of them, with the same
+// elements in the same order as buildLocatorElementsJs finds for each alone.
+const BATCH_LOCATOR_HELPER = `
+  const __daybreakScopes = [];
+  for (const pending = [document]; pending.length;) {
+    const root = pending.pop();
+    __daybreakScopes.push(root);
+    const elements = root.querySelectorAll('*');
+    for (let index = elements.length - 1; index >= 0; index -= 1) {
+      const shadowRoot = elements[index].shadowRoot;
+      if (shadowRoot) pending.push(shadowRoot);
+    }
+  }
+  const __daybreakQueryScopes = (selector) =>
+    __daybreakScopes.flatMap((root) => Array.from(root.querySelectorAll(selector)));
+  let __daybreakLinks;
+  const __daybreakLinksTo = (href) => {
+    if (!__daybreakLinks) {
+      __daybreakLinks = new Map();
+      for (const el of __daybreakQueryScopes("a[href]")) {
+        let u;
+        try {
+          u = new URL(el.href, location.href);
+        } catch {
+          continue;
+        }
+        for (const key of new Set([u.pathname + u.search + u.hash, u.href])) {
+          if (!__daybreakLinks.has(key)) __daybreakLinks.set(key, []);
+          __daybreakLinks.get(key).push(el);
+        }
+      }
+    }
+    return __daybreakLinks.get(href) || [];
+  };
+`;
+function buildBatchLocatorElementsJs(locator) {
+    if (locator.kind === "css") {
+        return `__daybreakQueryScopes(${JSON.stringify(locator.selector)})`;
+    }
+    if (locator.kind === "href") {
+        return `__daybreakLinksTo(${JSON.stringify(locator.href)})`;
+    }
+    return `Array.from(${buildLocatorElementsJs(locator)} || [])`;
+}
 function buildBatchLocatorCountJs(locators) {
     const queries = locators
-        .map((locator) => `() => Array.from(${buildLocatorElementsJs(locator)} || []).length`)
+        .map((locator) => `() => ${buildBatchLocatorElementsJs(locator)}.length`)
         .join(",\n");
     return `(() => {
+            ${BATCH_LOCATOR_HELPER}
             const queries = [${queries}];
             return queries.map((query) => {
               try {
@@ -11054,9 +11121,12 @@ function buildBatchLocatorCountJs(locators) {
           })()`;
 }
 function buildBatchLocatorObjectsJs(locators) {
-    return `(() => [${locators
-        .map((locator) => buildLocatorFindJs(locator))
-        .join(",\n")}])()`;
+    return `(() => {
+            ${BATCH_LOCATOR_HELPER}
+            return [${locators
+        .map((locator) => `${buildBatchLocatorElementsJs(locator)}[0] || null`)
+        .join(",\n")}];
+          })()`;
 }
 function buildLocatorElementsJs(locator) {
     if (locator.kind === "css") {
@@ -12113,7 +12183,7 @@ async function preparePageSnapshotResult(services, pageSessionId, iframeSessions
     const descendantRefIds = typeof result?.content === "string"
         ? iframeDescendantRefIds(result.content)
         : new Set();
-    const validIndexes = await validateLocatorBackendNodes(adapter, pageSessionId, iframeSessions, snapshotLocatorCandidates(refs));
+    const validIndexes = await validateLocatorBackendNodes(adapter, pageSessionId, iframeSessions, snapshotLocatorCandidates(refs), result?.nodesOf);
     const validRefs = new Set(refs.filter((_, index) => validIndexes.has(index)));
     await backfillSnapshotFrameIds(adapter, pageSessionId, iframeSessions, result, descendantRefIds);
     for (const ref of refs) {
@@ -12165,7 +12235,7 @@ async function backfillSnapshotFrameIds(cdp, pageSessionId, iframeSessions, resu
             owners.set(index, { frameId, ref });
         }
     }
-    const valid = await validateLocatorBackendNodes(cdp, pageSessionId, iframeSessions, candidates);
+    const valid = await validateLocatorBackendNodes(cdp, pageSessionId, iframeSessions, candidates, result.nodesOf);
     const matches = new Map();
     for (const index of valid) {
         const owner = owners.get(index);
@@ -17005,7 +17075,13 @@ const MAC_EDITING_COMMANDS = {
     "Shift+Meta+KeyZ": "redo:",
 };
 
-const SELECTOR_POLL_INTERVAL_MS = 100;
+// Between two looks for an element the wait rests as long as the last one took,
+// within these bounds: finding one by role on a long page keeps the page busy.
+const SELECTOR_POLL_MIN_MS = 20;
+const SELECTOR_POLL_MAX_MS = 100;
+// Every navigation waits half of this in vain on average, and a look at the
+// document takes about one millisecond.
+const READY_STATE_POLL_INTERVAL_MS = 20;
 /** How often a polling wait re-enumerates iframe sessions to catch late frames. */
 const FRAME_DISCOVERY_REFRESH_INTERVAL_MS = 500;
 /**
@@ -17065,6 +17141,7 @@ async function waitForSelectorInPage(services, sessionId, refMap, selector, opti
     let refreshFrames = false;
     let nextDiscoveryAt = 0;
     while (true) {
+        const lookedAt = services.now();
         let resolved;
         try {
             if (!iframeSessions ||
@@ -17120,7 +17197,8 @@ async function waitForSelectorInPage(services, sessionId, refMap, selector, opti
         const remaining = deadline - services.now();
         if (remaining <= 0)
             break;
-        await services.sleep(Math.min(SELECTOR_POLL_INTERVAL_MS, remaining));
+        const pause = Math.min(Math.max(services.now() - lookedAt, SELECTOR_POLL_MIN_MS), SELECTOR_POLL_MAX_MS);
+        await services.sleep(Math.min(pause, remaining));
     }
     throw new Error(`page.waitForSelector timed out after ${timeoutMs}ms: ${selector}`);
 }
@@ -17676,7 +17754,7 @@ async function waitForDocumentReadyState(services, sessionId, state, timeoutMs) 
         const waitMs = deadline - services.now();
         if (waitMs <= 0)
             break;
-        await services.sleep(Math.min(100, waitMs));
+        await services.sleep(Math.min(READY_STATE_POLL_INTERVAL_MS, waitMs));
     }
     throw new Error(`page.waitForLoadState(${state}) timed out after ${timeoutMs}ms`);
 }
