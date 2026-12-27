@@ -5,24 +5,29 @@
     <title>Welcome</title>
     <link rel="stylesheet" href="welcome.css">
   </head>
-  <body data-at="0">
-    <div class="sky">
+  <body data-act="open">
+    <div class="scene">
       <img src="sky/morning-dark.webp" alt="">
       <img src="sky/morning.webp" alt="" class="day">
-      <canvas></canvas>
+      <div id="rise" aria-hidden="true"><b>DayBreak</b></div>
     </div>
+    <canvas></canvas>
+    <main id="stage"></main>
     <div id="blind"></div>
     <button id="skip"></button>
-    <main id="stage"></main>
     <footer>
-      <button id="back">
-        <svg viewBox="0 0 16 16"><path d="M10 3.2 5.2 8l4.8 4.8" /></svg>
-      </button>
       <button class="pill" id="next"></button>
-      <div id="dots" role="tablist"></div>
+      <button id="later"></button>
+      <nav>
+        <button id="back">
+          <svg viewBox="0 0 16 16"><path d="M10 3.2 5.2 8l4.8 4.8" /></svg>
+        </button>
+        <div id="dots"></div>
+      </nav>
     </footer>
     <script src="strings.js"></script>
     <script src="sky/small.js"></script>
+    <script src="sky/clouds.js"></script>
     <script src="dew.js"></script>
     <script src="welcome.js"></script>
   </body>

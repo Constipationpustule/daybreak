@@ -1,6 +1,7 @@
 // Moving in from a Chromium browser on this Mac (Chrome, Edge, Brave, Arc, Chromium): its profiles, the logins it keeps
 // as cookies, bookmarks, history and extensions. Everything is read from copies of the browser's files; the browser
 // itself is never changed. Saved passwords are not read.
+const { nativeImage } = require("electron");
 const { execFile } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -12,9 +13,9 @@ const { readJsonFile } = require("./shared.cjs");
 /** Where the browsers keep their data; tests point this at a folder of their own. */
 const SUPPORT = () => process.env.DAYBREAK_IMPORT_ROOT || path.join(os.homedir(), "Library", "Application Support");
 const BROWSERS = [
-  { name: "Chrome", dir: "Google/Chrome", key: "Chrome Safe Storage" },
-  { name: "Edge", dir: "Microsoft Edge", key: "Microsoft Edge Safe Storage" },
-  { name: "Brave", dir: "BraveSoftware/Brave-Browser", key: "Brave Safe Storage" },
+  { name: "Chrome", app: "Google Chrome", dir: "Google/Chrome", key: "Chrome Safe Storage" },
+  { name: "Edge", app: "Microsoft Edge", dir: "Microsoft Edge", key: "Microsoft Edge Safe Storage" },
+  { name: "Brave", app: "Brave Browser", dir: "BraveSoftware/Brave-Browser", key: "Brave Safe Storage" },
   { name: "Arc", dir: "Arc/User Data", key: "Arc Safe Storage" },
   { name: "Chromium", dir: "Chromium", key: "Chromium Safe Storage" },
 ];
@@ -49,6 +50,19 @@ function scan() {
     }
   }
   return { imports, importsBlocked };
+}
+/** The icon of one of these browsers as a data address, or null if the app is not there to take it from. */
+async function iconOf(name) {
+  const b = BROWSERS.find((x) => x.name === name);
+  if (!b) return null;
+  for (const folder of ["/Applications", path.join(os.homedir(), "Applications")]) {
+    try {
+      const size = { width: 96, height: 96 };
+      const icon = await nativeImage.createThumbnailFromPath(path.join(folder, `${b.app || b.name}.app`), size);
+      return icon.toDataURL();
+    } catch {}
+  }
+  return null;
 }
 /** The browser and folder of a profile from scan(), or null. */
 function locate(id) {
@@ -206,4 +220,4 @@ async function read(id, what) {
   return out;
 }
 
-module.exports = { scan, read };
+module.exports = { scan, read, iconOf };

@@ -279,7 +279,7 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
         sandbox: true,
         contextIsolation: true,
         session: sessionOf(s.profile),
-        ...(settings && { preload: SETTINGS_PRELOAD }),
+        ...((settings || url?.startsWith(WELCOME)) && { preload: SETTINGS_PRELOAD }),
       },
     },
   );

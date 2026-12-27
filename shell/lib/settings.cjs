@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const I18N = require("../ui/strings.js");
-const { agentActs, SETTINGS, spaces, tabs } = require("./shared.cjs");
+const { agentActs, SETTINGS, spaces, tabs, WELCOME } = require("./shared.cjs");
 const {
   downloadDir,
   ENGINES,
@@ -34,7 +34,7 @@ const {
   systemMedia,
   usedBy,
 } = require("./profiles.cjs");
-const { forget, importPlaces } = require("./places.cjs");
+const { forget, importPlaces, newTabUrl } = require("./places.cjs");
 const { forgetIcons } = require("./icons.cjs");
 const { saverChosen } = require("./saver.cjs");
 const { addExtension, extensionsInfo, importExtensions, optionsOf, removeExtension, setEnabled } = require(
@@ -287,12 +287,13 @@ function serveSettings(
       addTab(ownDesk(), welcomeUrl()).catch(() => {});
     },
   };
-  /** Only the settings tab, showing the settings page, in a Desk of the user's own, may call these. */
-  const fromSettings = (e) => {
-    const t = tabs.get(e.sender.id);
-    const s = t && spaces.get(t.space);
-    return !!t?.settings && !!s && !s.look && !s.muted && e.sender.getURL().startsWith(SETTINGS);
+  /** The Desk of the user's own that a call comes from, if its tab shows `page`. */
+  const deskShowing = (page, e) => {
+    const s = spaces.get(tabs.get(e.sender.id)?.space);
+    return s && !s.look && !s.muted && e.sender.getURL().startsWith(page) ? s : null;
   };
+  /** Only the settings tab, showing the settings page, in a Desk of the user's own, may call these. */
+  const fromSettings = (e) => !!tabs.get(e.sender.id)?.settings && !!deskShowing(SETTINGS, e);
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("refused");
     return settingsState();
@@ -312,6 +313,21 @@ function serveSettings(
     push();
     return { ...settingsState(), result };
   });
+  /** What the introduction may ask for: moving in from another browser, and the start page it goes on to. */
+  const INTRO = {
+    browsers: () => chrome.scan(),
+    icon: (_, browser) => chrome.iconOf(browser),
+    bring: (s, id, what) => RUN.importBrowser({ id, into: s.profile, what }).finally(push),
+    openDiskAccess: () => RUN.openDiskAccess(),
+    startPage: (s) => newTabUrl(s.profile),
+  };
+  for (const [name, answer] of Object.entries(INTRO)) {
+    ipcMain.handle("intro:" + name, (e, ...args) => {
+      const s = deskShowing(WELCOME, e);
+      if (!s) throw new Error("refused");
+      return answer(s, ...args);
+    });
+  }
 }
 
 module.exports = { serveSettings };
