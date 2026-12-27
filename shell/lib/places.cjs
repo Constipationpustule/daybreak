@@ -1,6 +1,6 @@
 // The user's own browsing, per profile: history, the sites they visit most, bookmarks, and the address field's
 // suggestions. Agents' pages are never recorded.
-const { NEWTAB, HISTORY, HIDDEN, enc, readJson, writeJson, tabs, spaces } = require("./shared.cjs");
+const { agentActs, NEWTAB, HISTORY, HIDDEN, enc, readJson, writeJson, tabs, spaces } = require("./shared.cjs");
 const { ENGINES, prefs, lang } = require("./prefs.cjs");
 const { saving } = require("./saver.cjs");
 const { profiles, profileOf, isPrivate } = require("./profiles.cjs");
@@ -163,7 +163,7 @@ function suggest(text, key) {
   const seen = new Set();
   const hit = (u, title) => bare(u).toLowerCase().includes(q) || (title || "").toLowerCase().includes(q);
   for (const sp of spaces.values()) {
-    if (sp.profile !== s.profile || (sp.look && sp.look.state === "agent")) continue; // an agent's page is not a place to jump into
+    if (sp.profile !== s.profile || agentActs(sp)) continue; // an agent's page is not a place to jump into
     for (const id of sp.tabIds) {
       const t = tabs.get(id);
       if (!t || t.id === s.active || !/^https?:/.test(t.url) || seen.has(t.url) || !hit(t.url, t.title)) continue;

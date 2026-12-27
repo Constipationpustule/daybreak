@@ -3,7 +3,7 @@ const { session, systemPreferences, shell: desktop } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
-const { HIDDEN, readJson, writeJson, tabs, spaces, ui } = require("./shared.cjs");
+const { agentActs, HIDDEN, readJson, writeJson, tabs, spaces, ui } = require("./shared.cjs");
 const { prefs, T, downloadDir, userAsked } = require("./prefs.cjs");
 const { media, devices, loadDecisions, canUseDevice } = require("./permissions.cjs");
 
@@ -197,7 +197,7 @@ function permit(wc, permission, done, details = {}) {
   if (!t) {
     // The user may be the one asking, having taken over: a page that stays silent would look broken.
     const seen = tabs.get(wc?.id);
-    if (kinds.length && seen && ui.shows(seen) && spaces.get(seen.space).look?.state !== "agent") {
+    if (kinds.length && seen && ui.shows(seen) && !agentActs(spaces.get(seen.space))) {
       ui.notice(T("agentDeskMedia"));
     }
     return done(false);

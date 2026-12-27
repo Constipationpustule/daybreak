@@ -199,7 +199,7 @@ function setWatch(on) {
     watch(
       join(app, "src"),
       (e, f) =>
-        (f === "core.mjs" || f === "desks.mjs" || f === "policy.mjs" || f === "runner.mjs" || f === "snapshot.mjs") &&
+        ["core.mjs", "desks.mjs", "policy.mjs", "questions.mjs", "runner.mjs", "snapshot.mjs"].includes(f) &&
         on_("src")(e, f),
     ),
     watch(kind === "electron" ? join(SHELL, "ui") : EXT, on_("ext")),

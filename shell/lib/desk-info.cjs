@@ -1,5 +1,5 @@
 // What our own pages are told of tabs, profiles and Desks: only what they show, and nothing of a private Desk's pages.
-const { ERRORPAGE, internal, NEWTAB, spaces, tabs } = require("./shared.cjs");
+const { agentActs, ERRORPAGE, internal, NEWTAB, spaces, tabs } = require("./shared.cjs");
 const { T } = require("./prefs.cjs");
 const { profileOf } = require("./profiles.cjs");
 
@@ -40,7 +40,7 @@ function preview(s, tab, remote) {
   const matches = (picture) => picture?.tabId === tab.id && picture.url === tab.url;
   const local = matches(s.thumb) ? s.thumb.data : null;
   const live = matches(remote) ? remote.thumb : null;
-  return s.look?.state === "agent" ? live || local : local || live;
+  return agentActs(s) ? live || local : local || live;
 }
 /** Every Desk as a card, in the user's own order. `said` is what the daemon says of them, `sent` whom the cards are for. */
 function cards(sent, { current, order, said }) {
@@ -54,6 +54,7 @@ function cards(sent, { current, order, said }) {
       key: s.key,
       state: s.look?.state || null,
       by: s.look?.by || "user",
+      asks: !!s.look?.question,
       profile: profileInfo(s.profile),
       current: s.key === current,
       pinned: s.pinned,
@@ -75,7 +76,7 @@ function cards(sent, { current, order, said }) {
     return {
       ...card,
       name: s.look?.name || s.name,
-      status: c?.status || "",
+      status: s.look?.question?.question || s.look?.reason || c?.status || "",
       shot: shotFor(sent, s.key, preview(s, t, c)),
       url: t ? shownUrl(t.url) : "",
       fav: t?.fav || "",

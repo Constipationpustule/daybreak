@@ -1,11 +1,11 @@
 // Settings: what the settings page may read, change and ask for. Only that page may, in a Desk of the user's own.
 const { app, clipboard, dialog, ipcMain, nativeTheme, shell: desktop } = require("electron");
-const { spawn } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const I18N = require("../ui/strings.js");
-const { SETTINGS, spaces, tabs } = require("./shared.cjs");
+const { agentActs, SETTINGS, spaces, tabs } = require("./shared.cjs");
 const {
   downloadDir,
   ENGINES,
@@ -43,6 +43,8 @@ const { addExtension, extensionsInfo, importExtensions, optionsOf, removeExtensi
 const chrome = require("./chrome.cjs");
 
 const ROOT = path.join(__dirname, "..", "..");
+/** The app itself, as macOS knows it. */
+const bundle = path.resolve(app.getPath("exe"), "..", "..", "..");
 
 /** `win` and `barMoved` tell how things are now; the rest is what a changed setting asks of the browser. */
 function serveSettings(
@@ -97,7 +99,7 @@ function serveSettings(
           name: isPrivate(s.profile) ? T("privateDesk") + " " + s.key : s.look?.name || s.name,
           profile: profileOf(s.profile).name,
           allowed: !s.agentBlocked,
-          working: s.look?.state === "agent",
+          working: agentActs(s),
         })),
         skillInstalled: skillInstalled(),
         command: fs.existsSync(cmd) ? tilde(cmd) : tilde(path.join(ROOT, "daybreak")),
@@ -118,6 +120,7 @@ function serveSettings(
     askDownload: plain,
     idleMinutes: plain,
     sleepTabs: plain,
+    notify: plain,
     verticalTabs: setVerticalTabs,
     lang: () => applyLang(),
     theme: (v) => {
@@ -234,7 +237,6 @@ function serveSettings(
     /** Quit and open again if macOS still reports the old access. Opened the way Finder opens apps, so the new
      *  copy answers to macOS for itself whoever started this one. */
     relaunch() {
-      const bundle = path.resolve(app.getPath("exe"), "..", "..", "..");
       if (!bundle.endsWith(".app")) return;
       userAsked();
       spawn("/bin/sh", ["-c", 'sleep 1.5; open -a "$0"', bundle], { detached: true, stdio: "ignore" }).unref();
@@ -244,6 +246,13 @@ function serveSettings(
     openDiskAccess() {
       userAsked();
       desktop.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles");
+    },
+    /** Where macOS lets this app notify the user. It asks them only once, and a prompt closed unread counts as a no. */
+    openNotifications() {
+      const plist = path.join(bundle, "Contents", "Info.plist");
+      const id = execFileSync("plutil", ["-extract", "CFBundleIdentifier", "raw", plist], { encoding: "utf8" }).trim();
+      userAsked();
+      desktop.openExternal("x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=" + id);
     },
     newDesk(id) {
       act.newSpace(String(id));

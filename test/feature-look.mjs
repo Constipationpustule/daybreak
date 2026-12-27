@@ -1,7 +1,7 @@
 // Drives the Electron build with its window hidden through what a person does in the toolbar and the overview (address
 // suggestions, find in page, tabs, downloads, the control bar), checks each, and saves pictures of the interface.
 // Run: node test/feature-look.mjs <output folder>
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createCipheriv, createHash, pbkdf2Sync } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
@@ -12,6 +12,8 @@ import assert from "node:assert/strict";
 const { launch, sleep, until } = await import("./harness.mjs");
 const OUT = process.argv[2] || mkdtempSync(join(tmpdir(), "daybreak-feature-"));
 const DOWN = mkdtempSync(join(tmpdir(), "daybreak-down-"));
+/** What the browser would have said on this Mac, a notification a line. */
+const HINTS = join(DOWN, "hints.txt");
 // A Chrome of our own making, as it keeps its files: one profile with a login cookie, a bookmark, some history, and an
 // extension that marks every page it runs in.
 const CHROME = mkdtempSync(join(tmpdir(), "daybreak-chrome-"));
@@ -168,7 +170,12 @@ const HOST = `127.0.0.1:${site.address().port}`, base = `http://${HOST}`;
 fakeChrome(HOST);
 const { state, agent, session, ev, shot, ui, bar, close, cdp } = await launch({
   out: OUT,
-  env: { DAYBREAK_DOWNLOADS: DOWN, DAYBREAK_IMPORT_ROOT: CHROME, DAYBREAK_IMPORT_KEY: "test-key" },
+  env: {
+    DAYBREAK_DOWNLOADS: DOWN,
+    DAYBREAK_HINTS_FILE: HINTS,
+    DAYBREAK_IMPORT_ROOT: CHROME,
+    DAYBREAK_IMPORT_KEY: "test-key",
+  },
   args: ["--use-fake-device-for-media-stream"], // a camera that is not this Mac's
 });
 let passed = 0;
@@ -1201,6 +1208,138 @@ await check("a Desk out of sight that comes to need the user says so by itself, 
   assert.equal(await ev(deskMenu, menuOpen), false);
   await ev(ui, `(send("closeSpace", state.space.key), send("openSpace", 0))`);
   await until(() => ev(ui, `state.space.key === 0`));
+});
+/** What a script returned. */
+const result = async (script) => JSON.parse(JSON.parse((await agent(script)).split("\n")[0]).out);
+/** Asks in the Desk "book a table" without waiting, as a script of its own. */
+const ask = (question) =>
+  result(`const task = await taskSpace("book a table"); return await task.ask(${JSON.stringify(question)});`);
+/** What a script that comes later finds. */
+const answer = () => result(`const task = await taskSpace("book a table"); return await task.answer();`);
+const said = `document.querySelector("#said p")?.textContent`;
+const attention = `[...document.querySelectorAll("#attention:not([hidden]) li")]`;
+/** Takes a picture in the light and in the dark, with every transition at its end. */
+const bothWays = async (sid, name) => {
+  await ev(sid, `document.documentElement.classList.add("still")`);
+  for (const value of ["light", "dark"]) {
+    await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] }, sid);
+    await sleep(200);
+    await shot(sid, `${name}-${value}.png`);
+  }
+  await cdp.send("Emulation.setEmulatedMedia", { features: [] }, sid);
+  await ev(sid, `document.documentElement.classList.remove("still")`);
+};
+await check(
+  "an agent's question stands in the overview and on its Desk, and a later script reads the answer",
+  async () => {
+    await agent(`const { page } = await openTask("book a table"); await page.goto("${base}/tables");`);
+    const question = "Two tables are free on Friday. Which one do you want?";
+    const options = ["19:00, by the window", "20:30, in the garden", "Neither"];
+    assert.deepEqual(await ask({ question, options, timeout: 0 }), { question, state: "waiting" });
+    await ev(ui, `send("togglePanel")`);
+    const row = `${attention}.find((row) => row.innerText.includes("book a table"))`;
+    await until(() => ev(ui, `!!${row}`));
+    assert.equal(await ev(ui, `${row}.querySelector(".what span").textContent`), question);
+    assert.equal(await ev(ui, `${row}.querySelector("button").textContent`), "Answer");
+    assert.equal(
+      await ev(
+        ui,
+        `[...document.querySelectorAll(".card.wait")].find((c) => c.innerText.includes("book a table")).querySelector(".cb").textContent`,
+      ),
+      "Take over",
+      "an agent that asks has not let go of the page",
+    );
+    await bothWays(ui, "f14-question-overview");
+    await ev(ui, `${row}.click()`);
+    await until(() => ev(ui, `state.space.name === "book a table" && !state.panel`));
+    await until(async () => (await ev(bar, said)) === question);
+    assert.equal(await ev(bar, `document.querySelector("#who").textContent`), "The agent has a question");
+    assert.equal(await ev(bar, `document.querySelector("#toggle").textContent`), "Take over");
+    await bothWays(bar, "f14-question");
+    // The bar's view has grown with it, and holds all of it.
+    assert.ok(
+      await ev(
+        bar,
+        `(({ top, bottom }) => top > 0 && bottom < innerHeight)(document.querySelector("#bar").getBoundingClientRect())`,
+      ),
+    );
+    await ev(bar, `[...document.querySelectorAll(".choice")].find((e) => e.textContent.startsWith("20:30")).click()`);
+    await until(() => ev(bar, `document.querySelector("#said").hidden`));
+    assert.deepEqual(await answer(), { question, state: "answered", answer: options[1] });
+  },
+);
+await check("several choices, a line of text, or no answer at all", async () => {
+  const send = `document.querySelector(".send")`;
+  const extras = { question: "Which extras should I add?", options: ["Bread", "Olives", "Flowers"], multiSelect: true };
+  await ask({ ...extras, timeout: 0 });
+  await until(async () => (await ev(bar, said)) === extras.question);
+  assert.equal(await ev(bar, `${send}.disabled`), true, "nothing is chosen yet");
+  await ev(bar, `[...document.querySelectorAll(".choice")].slice(1).forEach((choice) => choice.click())`);
+  await bothWays(bar, "f15-choices");
+  await ev(bar, `${send}.click()`);
+  assert.deepEqual((await answer()).answer, ["Olives", "Flowers"]);
+
+  await ask({ question: "What name is the booking under?", timeout: 0 });
+  await until(() => ev(bar, `!!document.querySelector("#said input")`));
+  await ev(bar, `document.querySelector("#said input").focus()`);
+  await cdp.send("Input.insertText", { text: "Osteria" }, bar);
+  await bothWays(bar, "f16-text");
+  await ev(bar, `${send}.click()`);
+  assert.equal((await answer()).answer, "Osteria");
+
+  await ask({ question: "Shall I go on?", timeout: 0 });
+  await until(() => ev(bar, `!!document.querySelector(".dismiss")`));
+  await ev(bar, `document.querySelector(".dismiss").click()`);
+  assert.deepEqual(await answer(), { question: "Shall I go on?", state: "cancelled" });
+});
+await check("a hand-off says what for, on the Desk and in the overview, until the page is given back", async () => {
+  const reason = "Sign in to your account, then give the page back.";
+  await agent(`const task = await taskSpace("book a table"); await task.handOff("${reason}");`);
+  await until(async () => (await ev(bar, said)) === reason);
+  await bothWays(bar, "f17-reason");
+  await ev(ui, `send("togglePanel")`);
+  await until(() => ev(ui, `${attention}.some((row) => row.innerText.includes(${JSON.stringify(reason)}))`));
+  await ev(ui, `send("togglePanel")`);
+  await until(() => ev(bar, `!document.querySelector("#bar").hidden`));
+  await ev(bar, `document.querySelector("#toggle").click()`);
+  await until(() => ev(bar, `document.querySelector("#said").hidden && !document.querySelector("#bar").hidden`));
+});
+await check("a Desk that needs the user is also said on the Mac, unless Settings say not to", async () => {
+  const hints = () => readFileSync(HINTS, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  const [last] = hints().slice(-1);
+  assert.equal(last.title, "book a table");
+  assert.equal(last.body, "Sign in to your account, then give the page back.");
+  assert.equal(hints().filter(({ body }) => body.startsWith("Two tables")).length, 1, "each question is said once");
+
+  const secret = `await taskSpace("a secret", { profileId: "Private" })`;
+  await agent(`const task = ${secret}; await task.handOff("Sign in to the clinic.");`);
+  const { title, body } = hints().at(-1);
+  assert.deepEqual({ title, body }, { title: "Private Desk", body: "The agent needs you here" });
+  await ev(ui, `send("togglePanel")`);
+  await until(() => ev(ui, `state.panel?.cards.some((card) => card.profile.private)`));
+  assert.doesNotMatch(await ev(ui, `JSON.stringify(state.panel) + document.body.innerText`), /secret|clinic/);
+  await ev(ui, `send("closeSpace", state.panel.cards.find((card) => card.profile.private).key)`);
+  await until(() => ev(ui, `!state.panel.cards.some((card) => card.profile.private)`));
+  await ev(ui, `send("togglePanel")`);
+
+  await ev(ui, `send("settings")`);
+  const st = await until(() => session("/ui/settings.html"));
+  const notify = `document.querySelector('[role="switch"][aria-label="Notify me"]')`;
+  await until(async () => (await ev(st, `${notify}?.getAttribute("aria-checked")`)) === "true");
+  await ev(st, `${notify}.scrollIntoView({ block: "center" })`);
+  await bothWays(st, "f18-settings");
+  await ev(st, `${notify}.click()`);
+  await until(() => ev(st, `settings.get().then((s) => !s.prefs.notify)`));
+  const before = hints().length;
+  await ask({ question: "Still there?", timeout: 0 });
+  await until(() => ev(ui, `state.counts.wait > 0`));
+  assert.equal(hints().length, before);
+  await ev(st, `${notify}.click()`);
+  await until(() => ev(st, `settings.get().then((s) => s.prefs.notify)`));
+  await agent(`const task = await taskSpace("book a table"); await task.finish({ keep: "all" });`);
+  assert.equal(hints().at(-1).body, "The agent is done");
+  await agent(`const task = await claimTaskSpace("book a table"); await task.finish({ keep: [] });`);
+  await ev(ui, `send("closeTab")`);
 });
 await check("no page is marked as driven by automation, and the language header says what the page reads", async () => {
   await agent(`const t=await taskSpace('honest'); await t.page('p1').goto('${base}/agent-honest');`);

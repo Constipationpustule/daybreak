@@ -413,7 +413,7 @@ window.createBoard = function ({ $, send, t, calm, leave, easing: EXPO }) {
     const show = list.length && filter === "all" && !query;
     box.hidden = !show;
     if (!show) return;
-    const sig = JSON.stringify(list.map((c) => [c.key, c.name, c.status, c.url, c.fav]));
+    const sig = JSON.stringify(list.map((c) => [c.key, c.name, c.asks, c.status, c.url, c.fav]));
     const ul = box.querySelector("ul");
     if (ul.dataset.sig === sig) return;
     ul.dataset.sig = sig;
@@ -422,7 +422,7 @@ window.createBoard = function ({ $, send, t, calm, leave, easing: EXPO }) {
         "li",
         "",
         `<span class="fav"></span><span class="what"><b></b><span></span></span><button class="pill primary">${
-          t("open")
+          t(c.asks ? "answerBtn" : "open")
         }</button>`,
       );
       favicon(li.querySelector(".fav"), c.url, c.fav);
@@ -495,7 +495,7 @@ window.createBoard = function ({ $, send, t, calm, leave, easing: EXPO }) {
     txt(cbar.querySelector(".ct"), word);
     const cb = cbar.querySelector(".cb");
     cb.hidden = !["agent", "wait", "user"].includes(c.state);
-    txt(cb, c.state === "agent" ? t("takeOver") : t("returnToAgent"));
+    txt(cb, c.state === "agent" || c.asks ? t("takeOver") : t("returnToAgent"));
     txt(e.querySelector(".name"), c.name);
     if (e.title !== c.name) e.title = c.name;
     const st = e.querySelector(".status");
@@ -736,7 +736,7 @@ window.createBoard = function ({ $, send, t, calm, leave, easing: EXPO }) {
   const sameCard = (a, b) =>
     a.key === b.key && a.current === b.current && a.active === b.active &&
     a.pinned === b.pinned &&
-    a.state === b.state && a.by === b.by && a.status === b.status &&
+    a.state === b.state && a.by === b.by && a.asks === b.asks && a.status === b.status &&
     a.name === b.name && a.tabCount === b.tabCount &&
     a.url === b.url && a.fav === b.fav && sameProfile(a.profile, b.profile) &&
     sameList(a.tabs, b.tabs, sameTab);

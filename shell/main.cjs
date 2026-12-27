@@ -36,6 +36,7 @@ const {
   HOME,
   tabs,
   spaces,
+  agentActs,
   ui,
   withDebugger,
 } = require("./lib/shared.cjs");
@@ -86,6 +87,7 @@ const { findIcon, iconData } = require("./lib/icons.cjs");
 const { cards, counts, isNewTab, profileInfo, shotsSent, tabInfo } = require("./lib/desk-info.cjs");
 const { createMenus } = require("./lib/menus.cjs");
 const { serveSettings } = require("./lib/settings.cjs");
+const { createHints } = require("./lib/hints.cjs");
 const { wake, resumeAll, watchIdle } = require("./lib/sleep.cjs");
 const { saving, batteryLevel, setBatteryLevel, refuseSaver, watchPower } = require("./lib/saver.cjs");
 const {
@@ -102,7 +104,9 @@ const {
 
 const PRELOAD = path.join(__dirname, "preload.cjs");
 const SETTINGS_PRELOAD = path.join(__dirname, "settings-preload.cjs");
-const FRAME = 4, BAR = { w: 580, h: 76 };
+const FRAME = 4;
+/** The control bar's view: how wide, and the room it leaves around the bar, above and below together. */
+const BAR = { w: 580, room: 24 };
 /** How long the control bar's own page takes to play it out, in ms, before its view is switched off. */
 const BAR_LEAVE = 160;
 // An agent's page sits inside an even edge, its corners following the window's own (rounder since macOS 26).
@@ -124,8 +128,9 @@ if (process.env.DAYBREAK_PROFILE) app.setPath("userData", process.env.DAYBREAK_P
 keepErrors();
 
 let win, shell, bar, desks, barUp = false, barLeaving, agentOverlay, bridge, quitting = false;
-/** The glass under our own page's lists and under the control bar, the menu of Desks, and where in its view the bar is. */
-let shellGlass, barGlass, deskMenu, pill = null;
+/** The glass under our own page's lists and under the control bar, the menu of Desks, and where in its view the bar is.
+ *  The view is as tall as the bar, which grows with what an agent says, so the page around it stays clickable. */
+let shellGlass, barGlass, deskMenu, pill = null, barTall = 76;
 /** Each time an agent takes over the Desk in front is a turn of its own. */
 let turns = 0;
 let nextSpace = 1, current = HOME, panelOpen = false, panelData = { spaces: [], hint: "" }, panelTimer, order = [];
@@ -159,6 +164,8 @@ let changedTimer;
 const host = (msg) => {
   if (bridge && !bridge.isDestroyed()) bridge.webContents.send("host", msg);
 };
+/** A Desk that agents may not use is the user's, whatever the daemon last said of it. */
+const closedLook = ({ id, name }) => ({ id, name, state: "done", by: "user" });
 // Only the main Desk survives a restart. Other Desk keys may be reused in the next session.
 function setDeskAccess({ key, allowed }) {
   const s = spaces.get(key);
@@ -171,7 +178,7 @@ function setDeskAccess({ key, allowed }) {
   }
   if (!allowed) {
     s.cursor = s.cursorLabel = null;
-    if (s.look) s.look = { ...s.look, state: "done", by: "user" };
+    if (s.look) s.look = closedLook(s.look);
   }
   host({ type: "deskAccess", groupId: key, on: allowed });
   layout();
@@ -420,7 +427,7 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
 /** The user's background tabs may rest (their timers slow down); a page an agent is working in never does. */
 function rest(t) {
   const s = spaces.get(t.space);
-  const busy = !!t.keep || (!!s && (s.muted || s.look?.state === "agent"));
+  const busy = !!t.keep || (!!s && (s.muted || agentActs(s)));
   if (t.busy === busy || t.wc.isDestroyed()) return;
   t.busy = busy;
   t.wc.setBackgroundThrottling(!busy);
@@ -591,12 +598,12 @@ function layout() {
   for (const t of tabs.values()) {
     // A page an agent is working on out of sight must still be a real, drawn page with a real size (a hidden view has
     // no viewport at all), so it stays in place underneath our own interface. Other background tabs are simply hidden.
-    const own = spaces.get(t.space)?.look;
+    const desk = spaces.get(t.space), own = desk?.look;
     // Agent pages keep their viewport even when the visible Desk has a bookmark bar.
     const top = own && strip.toolbar ? strip.toolbar : strip.top;
     const e = own && own.state !== "done" ? FRAME : 0;
     const on = !panelOpen && t.space === current && s.active === t.id;
-    const working = own?.state === "agent";
+    const working = agentActs(desk);
     const full = on && t.full;
     if (on) wake(t);
     fitPage(
@@ -708,7 +715,7 @@ function placeBar(w, h) {
 /** How far the control bar can go sideways, and how low. */
 const barRoom = (w, h) => ({
   free: Math.max(0, w - strip.left - strip.gutter - BAR.w),
-  low: h - strip.gutter - BAR.h - 2 - FRAME,
+  low: h - strip.gutter - barTall - 2 - FRAME,
 });
 function barBounds(w, h) {
   const width = Math.min(w - strip.left - strip.gutter, BAR.w);
@@ -718,7 +725,7 @@ function barBounds(w, h) {
     x: strip.left + Math.round(free * Math.min(1, Math.max(0, barPos.x))),
     y: Math.round(Math.max(high, low - Math.max(0, barPos.up))),
     width,
-    height: BAR.h,
+    height: barTall,
   };
 }
 const deskState = () => ({ current, order, said: panelData.spaces || [] });
@@ -964,17 +971,14 @@ const api = {
     for (const x of list) {
       const s = spaces.get(x.groupId);
       if (s) {
-        s.look = {
-          id: x.id,
-          name: x.name,
-          state: s.agentBlocked ? "done" : x.state,
-          by: s.agentBlocked ? "user" : x.by || "user",
-        };
+        s.look = { id: x.id, name: x.name, state: x.state, by: x.by || "user", question: x.question, reason: x.reason };
+        if (s.agentBlocked) s.look = closedLook(s.look);
       }
     }
     for (const t of tabs.values()) rest(t);
     layout();
     push();
+    hints.update();
     return true;
   },
   async veil() {
@@ -1022,6 +1026,13 @@ const api = {
     }));
   },
 };
+const hints = createHints({
+  inFront: () => win.isFocused(),
+  async open(key) {
+    showWindow();
+    await act.openSpace(key);
+  },
+});
 ipcMain.handle("spaces", (e, fn, args) => {
   if (!bridge || e.sender !== bridge.webContents || !Object.hasOwn(api, fn)) throw new Error("refused");
   return api[fn](...(args || []));
@@ -1236,6 +1247,7 @@ const act = {
   /** The bar's page has drawn itself: where in its view the bar stands. */
   barPill(area) {
     pill = area;
+    barTall = area.height + BAR.room;
     placeBar(...win.getContentSize());
   },
   navigate(text) {
@@ -1348,6 +1360,12 @@ const act = {
       host({ type: "toggle", groupId: key, expectedState: state });
     }
   },
+  /** What the user says to the question in the control bar; without an answer it is dismissed. */
+  reply({ id, question, answer }) {
+    if (spaces.get(current).look?.id !== id) return;
+    host({ type: "reply", groupId: current, question, answer });
+    activeTab()?.wc.focus();
+  },
   stop(id = spaces.get(current).look?.id) {
     if (id != null && id === spaces.get(current).look?.id) {
       host({ type: "stop", groupId: current });
@@ -1393,7 +1411,7 @@ const act = {
   },
 };
 /** What the pages of the control bar and of the Desk menu may ask for; the shell may ask for anything. */
-const BAR_MAY = ["toggle", "stop", "ready", "barDrag", "barPill"];
+const BAR_MAY = ["toggle", "stop", "reply", "ready", "barDrag", "barPill"];
 const MENU_MAY = [
   ...["openSpace", "closeSpace", "pin", "cleanUp", "newSpace", "togglePanel"],
   ...["menuInside", "menuSize", "menuClose", "menuReady"],

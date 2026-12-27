@@ -22,6 +22,9 @@ const sdkEnv = () => ({
 const { nextControl, capturePreviews } = await import(
   "./desks.mjs" + new URL(import.meta.url).search
 );
+const { answered, asked, objection, waiting, withdraw } = await import(
+  "./questions.mjs" + new URL(import.meta.url).search
+);
 
 export function createCore({ cdp, state, log, extDir, control, shell }) {
   const { spaces, infos, openers } = state;
@@ -77,7 +80,8 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
   }
 
   // ---- Desks -------------------------------------------------------------
-  // space: { id, name, ownership: agent | agentDelegatedToUser | user, locked, groupId, active, tabs: Map<targetId, {tabId, grouped}> }
+  // space: { id, name, ownership: agent | agentDelegatedToUser | user, locked, groupId, active, tabs: Map<targetId, {tabId, grouped}>,
+  // question (questions.mjs), reason: what the user is needed for after a hand-off }
   const spaceOf = (targetId) => {
     for (const s of spaces.values()) if (s.tabs.has(targetId)) return s;
   };
@@ -90,8 +94,12 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     profileId: s.profileId || "Default",
     profileName: s.profileName || "Default",
   });
-  // agent: working. wait: the agent handed the page over and needs the user. user: the user took it. done: finished, or the user's own.
-  const look = (s) => s.ownership === "agent" ? "agent" : s.ownership === "user" ? "done" : s.locked ? "user" : "wait";
+  // agent: working. wait: the agent needs the user, who has a question to answer or was handed the page. user: the user
+  // took it. done: finished, or the user's own.
+  function look(s) {
+    if (s.ownership === "agent") return waiting(s) ? "wait" : "agent";
+    return s.ownership === "user" ? "done" : s.locked ? "user" : "wait";
+  }
   /** Each profile is one set of logins. Only the Electron build has more than one. */
   const profiles = async () => (shell ? await call("profiles") : [{ id: "Default", name: "Default", isDefault: true }]);
   const profileNamed = async (want) => {
@@ -123,6 +131,8 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       name: s.name,
       state: look(s),
       by: s.createdBy,
+      question: waiting(s),
+      reason: s.reason,
       tabIds: [...s.tabs.values()].map((t) => t.tabId),
     }));
     const key = JSON.stringify(list);
@@ -143,7 +153,8 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     } else {
       s.previousLock = !!s.locked;
       Object.assign(s, nextControl(s, "stop"));
-      s.status = "";
+      s.status = s.reason = "";
+      withdraw(s);
       for (const id of s.tabs.keys()) unwatchPage(id);
       stopScripts(s, say("用户已禁止 Agent 操作此工作台。", "The user disabled agent access for this Desk."));
     }
@@ -277,6 +288,8 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     }
     if (name) s.name = name;
     Object.assign(s, next);
+    if (event !== "handoff") s.reason = "";
+    if (next.ownership !== "agent") withdraw(s);
     for (const id of s.tabs.keys()) {
       if (next.ownership !== "agent") unwatchPage(id);
       else if (inUse(id)) await watchPage(id);
@@ -338,6 +351,34 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     async handOffTaskSpace(id) {
       const error = await changeControl(spaces.get(id), "handoff");
       return error ?? `${id} has been handed off to the user.`;
+    },
+    /** What the user is to do, said before the Desk is theirs. */
+    async setHandOffReason(id, text) {
+      const s = spaces.get(id);
+      const g = guard(s);
+      if (g) return g;
+      if (typeof text !== "string") return err("handOff takes one short sentence", "DAYBREAK_INVALID_ARGUMENT");
+      s.reason = text.trim().slice(0, 200);
+    },
+    async ask(id, asking) {
+      const s = spaces.get(id);
+      const g = guard(s);
+      if (g) return g;
+      if (!shell) return err("this browser cannot show a question; ask in your own chat", "DAYBREAK_OPERATION_FAILED");
+      const no = objection(asking);
+      if (no) return err(no, "DAYBREAK_INVALID_ARGUMENT");
+      s.question = asked(s.question, asking);
+      s.touched = Date.now();
+      await paint();
+    },
+    async readAnswer(id) {
+      const s = spaces.get(id);
+      const g = guard(s);
+      if (g) return g;
+      if (!s.question) return null;
+      const { question, state, answer } = s.question;
+      if (state !== "waiting") s.question.read = true;
+      return { question, state, answer };
     },
     async takeOverTaskSpace(id) {
       const error = await changeControl(spaces.get(id), "resume");
@@ -420,7 +461,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
   }
 
   // ---- the user's controls --------------------------------------------------
-  async function onUser({ type, tabId, groupId, spaceId, profileId, on, expectedState }) {
+  async function onUser({ type, tabId, groupId, spaceId, profileId, on, expectedState, question, answer }) {
     if (type === "changed") return sync();
     await sync();
     if (type === "panel") return pushPanel();
@@ -441,6 +482,14 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     if (type === "pin") {
       if (s) s.pinned = !!on;
       return;
+    }
+    if (type === "reply") {
+      // The question on show may have been withdrawn, or replaced by another, a moment ago.
+      if (!s || waiting(s)?.id !== question) return;
+      if (answer === undefined) withdraw(s);
+      else s.question = answered(s.question, answer);
+      s.touched = Date.now();
+      return paint();
     }
     if (type === "give") type = s ? "" : "toggle";
     if (type === "next") {
@@ -876,7 +925,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       const IDLE = await idleMs();
       for (const s of [...spaces.values()]) {
         if (
-          s.createdBy === "agent" && s.ownership === "agent" && !s.pinned && !s.opening &&
+          s.createdBy === "agent" && look(s) === "agent" && !s.pinned && !s.opening &&
           Date.now() - (s.touched || Date.now()) > IDLE && ![...runners].some((r) => r.running && r.spaceId === s.id)
         ) {
           log("closing idle Desk:", s.name);

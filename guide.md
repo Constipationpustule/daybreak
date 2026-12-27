@@ -59,7 +59,8 @@ Supported TaskSpace API:
 
 - State: `spaceId`, `name`, `ownership`, `page(label)`, `userPage()`
 - Pages: `await task.pages()`, `await task.tabs()`, `newPage()`, `adopt(page, { as? })`, `release(label)`
-- Control: `waitForControl(options)`, `handOff()`, `finish({ keep })`
+- Control: `waitForControl(options)`, `handOff(reason?)`, `finish({ keep })`
+- Questions: `ask({ question, options?, multiSelect?, timeout? })`, `answer({ timeout? })`
 - Advanced: `cdp(method, params, options)`
 
 Pages receive permanent labels such as `p1`, `p2`, and `p3`. Prefer these labels to custom `{ as }` values. Reuse or close Pages as the task proceeds; the runtime reports the configured Page budget when it is reached.
@@ -235,11 +236,43 @@ Keeping Pages is a rare exception: retain only necessary Pages when the user exp
 
 After `finish()`, do not operate any Page in the same script.
 
+## Asking the user
+
+A question about what is on the page belongs beside the page: which of these flights, is this the right address, may I press this button. Ask it in the browser:
+
+```js
+const task = await taskSpace(7);
+const reply = await task.ask({
+  question: "Two tables are free on Friday. Which one do you want?",
+  options: ["19:00, by the window", "20:30, in the garden", "Neither"],
+});
+return reply; // { question, state: "answered", answer: "20:30, in the garden" }
+```
+
+It appears in the control bar of that space and among the spaces that need the user; if the user is in another app, they are notified. Bring the page to the state the question is about first, and use the user's language. `options` is 2 to 8 short texts, and the user picks one; with `multiSelect: true` they pick any number and `answer` is an array. Leave `options` out for an answer in the user's own words. A question has up to 300 characters, an option up to 80.
+
+Ask in your own chat instead when the question is not about a page (what the goal is, how to proceed, whether you are done), when you have several at once, or when the browser says it cannot show questions. Never ask for a password, a code or a card number in either place: hand the page over, so the user types it where it belongs.
+
+`ask()` waits up to 30000 ms; `timeout` changes that, and `0` does not wait. `state` is one of:
+
+- `answered`: `answer` holds what the user chose or wrote.
+- `waiting`: there is no answer yet. The question stays where it is after the script ends, for as long as the space exists.
+- `cancelled`: the user closed the question, took over or stopped the task, or you handed the space over or finished it. Do not ask the same thing again; without an answer, take the cautious choice or ask in your chat.
+
+A later script reads the answer, or waits for it another 30000 ms:
+
+```js
+const task = await taskSpace(7);
+return await task.answer(); // null if nothing was asked here
+```
+
+After two or three `waiting` replies, tell the user in your chat what you asked and in which space, and end the round. You stay in control while a question is open, so you may go on with work that does not depend on it. A space has one question at a time: a new one replaces the one before. Running the same script again does not ask twice; the same words are a new question only once their answer has been read.
+
 ## User control
 
 Stop when the user takes control or the space is inactive or unassigned. Do not retry or route around the stop. The user takes a space over with the Agent button in the toolbar, by dragging a tab out of the group, or by stopping it. A space the user took can only be given back by the user, with the same button. Permission prompts, device choosers, and other browser-owned prompts require the user to handle them.
 
-When the user must act in the browser (login without credentials the user gave, CAPTCHA or human verification, 2FA, or other manual step), call `await task.handOff()`, end the round, and explain what they should do. The browser stays in the background, so tell the user which browser and which tab group to open. Do not guess credentials or work around it silently. After the user confirms, resume the same space:
+When the user must act in the browser (login without credentials the user gave, CAPTCHA or human verification, 2FA, or other manual step), call `await task.handOff("Sign in to your account, then give the page back.")`, end the round, and explain what they should do. The sentence is shown on the page and wherever the browser says that the space needs the user, so say in their language what to do there, in up to 200 characters. The browser stays in the background, so tell the user which browser and which tab group to open. Do not guess credentials or work around it silently. After the user confirms, resume the same space:
 
 ```js
 const task = await takeOverTaskSpace(7);

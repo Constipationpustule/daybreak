@@ -252,6 +252,84 @@ test("nothing the user does while in control reaches a running script", async ()
   const r = await running;
   assert.match(r.text, /@\[false,true\]/);
 });
+/** Answers what an agent has asked in a Desk as the control bar does, or dismisses it. */
+const reply = async (desk, answer) =>
+  evalIn(
+    await control(),
+    `self.agentHost(${
+      JSON.stringify(JSON.stringify({ type: "reply", spaceId: desk.id, question: desk.question.id, answer }))
+    })`,
+  );
+test("a question outlives the script that asked it, and is asked once", { skip: !ELECTRON }, async () => {
+  const which = `{ question: "Which one?", options: ["left", "right"], timeout: 0 }`;
+  const asks = `${out} const t=await taskSpace('asks'); out(await t.ask(${which}))`;
+  assert.deepEqual(await json(asks), { question: "Which one?", state: "waiting" });
+  const desk = [...state.spaces.values()].find((s) => s.name === "asks");
+  assert.equal(desk.ownership, "agent", "the agent may work on meanwhile");
+  assert.equal((await json(asks)).state, "waiting");
+  assert.equal(desk.question.id, 1, "a script that is run again does not ask again");
+  await reply(desk, "neither of these");
+  assert.equal(desk.question.state, "waiting", "only one of the options is an answer");
+  await reply(desk, "right");
+  const read = `${out} const t=await taskSpace('asks'); out(await t.answer())`;
+  assert.deepEqual(await json(read), { question: "Which one?", state: "answered", answer: "right" });
+  assert.equal((await json(read)).answer, "right", "it can be read again");
+  await json(asks);
+  assert.equal(desk.question.id, 2, "once read, the same words are a new question");
+});
+test(
+  "a waiting script gets the answer at once, and takeover or stop withdraws the question",
+  { skip: !ELECTRON },
+  async () => {
+    await json(`${out} const t=await taskSpace('waits'); await t.page('p1').goto('${base}/waits'); out(1)`);
+    const desk = [...state.spaces.values()].find((s) => s.name === "waits");
+    const asking = (question) =>
+      agent(`const t=await taskSpace('waits'); return await t.ask({ question: "${question}" });`);
+    const named = asking("Whose name?");
+    await until(() => desk.question);
+    await reply(desk, "mine");
+    assert.match((await named).text, /"state":"answered","answer":"mine"/);
+
+    const taken = asking("Shall I pay?");
+    await until(() => desk.question.id === 2);
+    await user("toggle", "/waits");
+    assert.match((await taken).text, /Control of this task space is with the user/);
+    assert.equal(desk.question.state, "cancelled");
+    const locked = await agent(
+      `const t=await taskSpace('waits'); await t.ask({ question: "And now?" }); console.log('ASKED')`,
+    );
+    assert.doesNotMatch(locked.text, /ASKED/);
+    await user("toggle", "/waits");
+    assert.equal(await json(`${out} const t=await taskSpace('waits'); out((await t.answer()).state)`), "cancelled");
+
+    const stopped = asking("One more thing?");
+    await until(() => desk.question.id === 3);
+    await user("stop", "/waits");
+    assert.match((await stopped).text, /用户停止了任务|The user stopped the task/);
+    assert.equal(desk.question.state, "cancelled");
+  },
+);
+test("what a Desk was handed over for is said until control changes again", { skip: !ELECTRON }, async () => {
+  const handOff = `const t=await taskSpace('handed'); await t.handOff("Sign in, please.");`;
+  await json(`${out} const t=await taskSpace('handed'); await t.page('p1').goto('${base}/handed'); out(1)`);
+  const desk = [...state.spaces.values()].find((s) => s.name === "handed");
+  await agent(handOff);
+  assert.deepEqual([desk.ownership, desk.reason], ["agentDelegatedToUser", "Sign in, please."]);
+  await user("toggle", "/handed");
+  assert.deepEqual([desk.ownership, desk.reason], ["agent", ""]);
+  await agent(handOff);
+  await user("stop", "/handed");
+  assert.deepEqual([desk.ownership, desk.reason], ["user", ""]);
+});
+test("what cannot be asked is refused with what would be", { skip: !ELECTRON }, async () => {
+  const refused = (question) =>
+    json(`${out} const t=await taskSpace('asks'); out((await attempt(() => t.ask(${question}))).error)`);
+  assert.match(await refused(`{ question: "" }`), /question must be text/);
+  assert.match(await refused(`{ question: "Which?", options: ["only"] }`), /options must be 2 to 8/);
+  assert.match(await refused(`{ question: "Which?", choices: ["a", "b"] }`), /does not know "choices"/);
+  assert.match(await refused(`{ question: "Which?", timeout: "30s" }`), /timeout must be a number/);
+  await agent(`const t=await taskSpace('asks'); await t.finish({ keep: [] })`);
+});
 test("stop kills the running script and tells the agent why", async () => {
   await json(`${out} const t=await taskSpace('stopme'); await t.page('p1').goto('${base}/stopme'); out(1)`);
   const running = agent(

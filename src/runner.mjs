@@ -1,6 +1,7 @@
 // One process per agent script. It has no connection to the browser of its own; every command goes through core.mjs.
 import { pathToFileURL } from "node:url";
 import { readPages } from "./pages.mjs";
+import { addQuestions } from "./questions.mjs";
 import { compile, explain, openTask, printed } from "./script.mjs";
 import { Snapshotter } from "./snapshot.mjs";
 import { readAll, runSteps } from "./steps.mjs";
@@ -179,6 +180,13 @@ try {
     session: (targetId) => shots.session(targetId),
     tabs: async () => (await hostApi.listTabs()).tabs ?? [],
   };
+  for (const name of ["taskSpace", "claimTaskSpace", "takeOverTaskSpace"]) {
+    const enter = globalThis[name];
+    globalThis[name] = async (...args) => {
+      const desk = await enter(...args);
+      return desk && addQuestions(desk, call);
+    };
+  }
   Object.assign(globalThis, { openTask, readAll, readPages: readPages.bind(null, channel), runSteps });
   const result = await compile(start.script)();
   if (result !== undefined) console.log(printed(result));

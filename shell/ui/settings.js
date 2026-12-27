@@ -709,6 +709,12 @@ function sections() {
           select(P.idleMinutes, idle, (v) => set("idleMinutes", Number(v)), t("sIdle")),
         ),
         row(
+          t("sNotify"),
+          t("sNotifyNote"),
+          btn(t("sImportGrant"), () => run("openNotifications")),
+          toggle(P.notify, (v) => set("notify", v), t("sNotify")),
+        ),
+        row(
           t("sMuteAgents"),
           t("sMuteAgentsNote"),
           toggle(P.muteAgents, (v) => set("muteAgents", v), t("sMuteAgents")),

@@ -60,7 +60,7 @@ function keepErrors() {
 const HOME = 0;
 /** id -> { id, view, wc, space, targetId, title, url, fav, loading, layer } */
 const tabs = new Map();
-/** key -> { key, name, profile, tabIds, active, look: null | { id, state, name, by }, thumb, pinned, muted } — key 0 is the user's own Desk. */
+/** key -> { key, name, profile, tabIds, active, look: null | { id, state, name, by, question, reason }, thumb, pinned, muted } — key 0 is the user's own Desk. */
 const spaces = new Map([[HOME, {
   key: HOME,
   name: "Desk",
@@ -72,6 +72,8 @@ const spaces = new Map([[HOME, {
   pinned: true,
   muted: false,
 }]]);
+/** An agent may act in this Desk now: also while a question of its waits for the user. */
+const agentActs = (s) => s?.look?.state === "agent" || !!s?.look?.question;
 /** Filled in by main.cjs: tell the window's own pages that something changed; is this tab the one the user is looking
  *  at? A profile's session has just been made (extensions are loaded into it). Say something to the user, with
  *  something they can do about it if there is: `{ label, send: [what the button asks for, its argument] }`. */
@@ -112,5 +114,6 @@ module.exports = {
   HOME,
   tabs,
   spaces,
+  agentActs,
   ui,
 };
