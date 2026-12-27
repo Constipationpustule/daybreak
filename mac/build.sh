@@ -99,9 +99,12 @@ chmod +x "$L"; set_plist CFBundleExecutable "DayBreak"
 find "$APP" -name ".DS_Store" -delete; xattr -cr "$APP"
 
 # ---- signing ------------------------------------------------------------------------------------------------------
+# The browser runs as MacOS/Electron, and macOS lets a program notify the user only as the app whose id it is signed
+# with, so that program carries the app's id instead of its own.
 if [ -z "$SIGN" ]; then
   # For this Mac only: the app's contents changed, so its seal is renewed.
-  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || echo "could not re-sign the app; it still runs on this Mac" >&2
+  { codesign --force --deep --sign - "$APP" && codesign --force --sign - --identifier "$BUNDLE_ID" "$APP/Contents/MacOS/Electron" \
+    && codesign --force --sign - "$APP"; } >/dev/null 2>&1 || echo "could not re-sign the app; it still runs on this Mac" >&2
 else
   # Inside out, each piece with the hardened runtime: every program and library, then the helper apps and frameworks,
   # then the browser process and the app itself (whose main program is the launcher).
@@ -118,7 +121,7 @@ else
   while IFS= read -r f; do cs "$HELPER" "$f"; done < "$T/machos"
   find "$APP/Contents/Frameworks" -depth -type d \( -name "*.app" -o -name "*.framework" \) > "$T/bundles"
   while IFS= read -r b; do case "$b" in *.app) cs "$HELPER" "$b" ;; *) cs "" "$b" ;; esac; done < "$T/bundles"
-  cs "$MAIN" "$APP/Contents/MacOS/Electron"; cs "$MAIN" "$APP"
+  cs "$MAIN" --identifier "$BUNDLE_ID" "$APP/Contents/MacOS/Electron"; cs "$MAIN" "$APP"
   codesign --verify --deep --strict "$APP" 2>"$T/err" || { echo "the signed app does not verify:" >&2; cat "$T/err" >&2; exit 1; }
   echo "signed $APP ($( [ "$SIGN" = "-" ] && echo "ad hoc, hardened runtime" || echo "$SIGN" ); $(wc -l < "$T/machos" | tr -d ' ') programs and libraries, $(wc -l < "$T/bundles" | tr -d ' ') bundles)"
   rm -rf "$T"
