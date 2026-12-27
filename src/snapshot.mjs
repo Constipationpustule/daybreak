@@ -29,11 +29,30 @@ const NAMES = {
   Iframe: "iframe",
   IframePresentational: "iframe",
   LabelText: "label",
+  LayoutTable: "table",
+  LayoutTableRow: "row",
+  LayoutTableCell: "cell",
   SvgRoot: "svg_root",
   Canvas: "canvas",
 };
 const SKIP = new Set(["InlineTextBox", "ListMarker", "LineBreak"]);
 const val = (x) => x?.value;
+
+// What a line and those under it say is compared without spaces: a name joins its parts with some, a page often not.
+const bare = (text) => text.replace(/[\s\p{Cf}]+/gu, "");
+/** All that rendered nodes say, in order: a name stands for everything below it. */
+const said = (nodes) => nodes.map((n) => n.name ? bare(n.name) : said(n.kids)).join("");
+/** Whether nodes are nothing but words. */
+const words = (nodes) =>
+  nodes.every((n) => n.type === "text" || (n.type === "container" && !n.name && !n.ref && words(n.kids)));
+
+/** An address as the page at `from` could write it: from the root of its own site, or only a place in the page. */
+function shorter(url, from) {
+  const page = URL.parse(from);
+  if (url.origin !== page?.origin || url.origin === "null") return url.href;
+  const path = url.pathname + url.search;
+  return url.hash && path === page.pathname + page.search ? url.hash : path + url.hash;
+}
 
 export class Snapshotter {
   constructor(cdp) {
@@ -131,7 +150,6 @@ export class Snapshotter {
     const ctx = {
       docs,
       owners,
-      refs,
       includeActionMarks,
       includeStableLocator,
       interactiveOnly,
@@ -144,15 +162,16 @@ export class Snapshotter {
       if (!hits.length) throw new Error(`Snapshot root not found: ${root}`);
       if (hits.length > 1) throw new Error(`Snapshot root is ambiguous across frames: ${root}`);
       const [frameId, d] = hits[0];
-      tree = this.#node(d.byBackend.get(root), d, frameId, { x: 0, y: 0 }, null, ctx);
+      tree = this.#node(d.byBackend.get(root), d, frameId, { x: 0, y: 0 }, null, ctx, true);
     } else {
       const d = docs.get(targetId);
       if (!d) throw new Error("main frame unavailable");
-      tree = this.#node(d.rootNode, d, targetId, { x: -d.scrollX, y: -d.scrollY }, viewport, ctx);
+      tree = this.#node(d.rootNode, d, targetId, { x: -d.scrollX, y: -d.scrollY }, viewport, ctx, true);
     }
     const render = (ns, depth) => {
       for (const t of ns) {
-        lines.push("  ".repeat(depth) + t.text);
+        lines.push(" ".repeat(depth) + t.text);
+        if (t.ref) refs.push(t.ref);
         render(t.kids, depth + 1);
       }
     };
@@ -220,8 +239,11 @@ export class Snapshotter {
     }));
   }
 
-  /** Returns zero or more rendered nodes ({text, kids}) for one accessibility node. */
-  #node(x, d, frameId, off, vp, ctx) {
+  /**
+   * Returns zero or more rendered nodes ({ type, name, text, kids, ref }) for one accessibility node. What has no place
+   * of its own on the page, such as a sign drawn before a heading, is in view when what it belongs to is (`inView`).
+   */
+  #node(x, d, frameId, off, vp, ctx, inView) {
     if (!x) return [];
     const role = val(x.role) || "none";
     if (SKIP.has(role)) return [];
@@ -229,8 +251,8 @@ export class Snapshotter {
     const box = el?.rect && { x: el.rect[0] + off.x, y: el.rect[1] + off.y, w: el.rect[2], h: el.rect[3] };
     const isFrame = role === "Iframe" || role === "IframePresentational" || el?.tag === "iframe";
     const isRoot = role === "RootWebArea";
-    const visible = !vp || isRoot || !box ||
-      (box.x < vp.r && box.x + box.w > vp.x && box.y < vp.b && box.y + box.h > vp.y);
+    const visible = !vp || isRoot ||
+      (box ? box.x < vp.r && box.x + box.w > vp.x && box.y < vp.b && box.y + box.h > vp.y : inView);
     // A wrapper can be off-screen while an absolutely positioned child is not, so children are always tested themselves.
     let kids;
     if (isFrame) {
@@ -253,11 +275,12 @@ export class Snapshotter {
             { x: box.x - cd.scrollX, y: box.y - cd.scrollY },
             inner,
             ctx,
+            true,
           );
           kids = sub;
         }
       }
-    } else kids = (x.childIds || []).flatMap((id) => this.#node(d.byId.get(id), d, frameId, off, vp, ctx));
+    } else kids = (x.childIds || []).flatMap((id) => this.#node(d.byId.get(id), d, frameId, off, vp, ctx, visible));
 
     if (x.ignored && !isFrame) return kids;
     if (!visible && !kids.length) return [];
@@ -268,27 +291,42 @@ export class Snapshotter {
       (INTERACTIVE.has(role) || isFrame || prop.focusable || prop.editable ||
         (el?.clickable && el.tag !== "body" && el.tag !== "html"));
     if (role === "StaticText") {
-      return visible && name && !ctx.interactiveOnly ? [{ text: `text ${JSON.stringify(name)}`, kids: [] }] : [];
+      return visible && bare(name) && !ctx.interactiveOnly
+        ? [{ type: "text", name, text: JSON.stringify(name), kids: [] }]
+        : [];
     }
-    if (type === "container" && !name && !acts) return kids.length > 1 ? [{ text: "container", kids }] : kids;
+    if (type === "container" && !name && !acts) return kids.length > 1 ? [{ type, text: type, kids }] : kids;
     if (ctx.interactiveOnly && !acts && !isRoot) return kids;
+    if (type === "listitem" && !name && !acts && kids.length === 1 && !words(kids)) return kids;
 
-    // `button "Save"` already says what its only text child would repeat.
-    if (kids.length === 1 && kids[0].text === `text ${JSON.stringify(name)}`) kids = [];
-    let text = isFrame ? "iframe" : type;
-    if (name && !isRoot) text += " " + JSON.stringify(name);
-    const value = val(x.value);
-    if (value !== undefined && value !== "" && String(value) !== name) {
-      text += ` value=${JSON.stringify(String(value).slice(0, 200))}`;
+    let shown = isRoot ? "" : name;
+    let content = "";
+    const value = String(val(x.value) ?? "").slice(0, 200);
+    const told = ["", bare(shown), bare(value)];
+    // The browser builds a field out of boxes of its own, which say what the field's line says.
+    if (el?.tag === "input" || el?.tag === "textarea") {
+      kids = kids.filter((k) => k.type !== "container" || !told.includes(said([k])));
     }
+    // Say everything once: `button "Save"` needs no line for its only text, and a row no name made of its cells' texts.
+    if (words(kids) && told.includes(said(kids))) kids = [];
+    else if (shown && !acts && said(kids) === bare(name)) shown = "";
+    if (!shown && !isRoot && kids.length === 1 && kids[0].type === "text") {
+      content = kids[0].name;
+      kids = [];
+    }
+    let text = isFrame ? "iframe" : type;
+    if (shown) text += " " + JSON.stringify(shown);
+    else if (content) text += ": " + JSON.stringify(content);
+    if (value && value !== name) text += ` value=${JSON.stringify(value)}`;
     for (const k of ["checked", "expanded", "selected", "disabled", "pressed"]) {
       if (prop[k] !== undefined && prop[k] !== false && prop[k] !== "false") {
         text += prop[k] === true || prop[k] === "true" ? ` ${k}` : ` ${k}=${prop[k]}`;
       }
     }
+    let ref;
     if (acts && visible) {
       const refId = ctx.ref();
-      const ref = {
+      ref = {
         refId,
         backendNodeId: x.backendDOMNodeId,
         role: isFrame ? "iframe" : role,
@@ -311,14 +349,15 @@ export class Snapshotter {
           meta.push(`loc=${loc}`);
         }
       }
-      if (href && !/^javascript:/.test(href)) {
-        try {
-          meta.push("url=" + new URL(href, d.baseUrl || d.url).href.slice(0, 300));
-        } catch {}
+      const url = href && !/^(javascript:|#$)/.test(href) && URL.parse(href, d.baseUrl || d.url);
+      if (url) {
+        const address = shorter(url, d.url);
+        // A locator that is the address says it already.
+        if (![`href:${address}`, `href:${url.href}`].includes(ref.loc)) meta.push(`url=${address.slice(0, 300)}`);
       }
-      ctx.refs.push(ref);
       if (ctx.includeActionMarks) text += ` [${meta.join(", ")}]`;
     }
-    return [{ text, kids }];
+    if (isRoot && ctx.includeActionMarks && d.url) text += ` [url=${d.url.slice(0, 300)}]`;
+    return [{ type, name: shown || content, text, kids, ref }];
   }
 }

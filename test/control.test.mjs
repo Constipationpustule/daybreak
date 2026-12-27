@@ -384,6 +384,69 @@ test("a snapshot names an element only by what no other element on the page answ
   assert.equal(locator('button "Hide"'), 'role:button[name="Hide"]');
   assert.equal(locator('link "pop"'), "css:#pop", "in a frame");
 });
+/** What a snapshot shows of a page with this body, without the line about the Desk. Refs are left out: they only count. */
+const seen = async (name, body, options = {}) => {
+  const shown = await json(
+    `${out} const t=await taskSpace('${name}'); const p=t.page('p1'); await p.goto('${base}/plans');
+    await p.evaluate((body) => { document.title = 'Plans'; document.body.innerHTML = body; }, ${JSON.stringify(body)});
+    out(await p.snapshot(${JSON.stringify(options)}))`,
+  );
+  return shown.trimEnd().split("\n").slice(1).map((line) => line.replace(/ref=\d+(, )?/, "").replace(/ \[\]$/, ""));
+};
+test("a snapshot says everything once", async () => {
+  const long = "All of a long note. ".repeat(15).trim();
+  assert.deepEqual(
+    await seen(
+      "once",
+      `<input aria-label="City" value="Taipei"><textarea aria-label="Note">${long}</textarea>
+      <ul><li><a href="/one">First</a></li><li>Only words</li></ul>
+      <table><tr><td>7</td><td><b>In</b> <i>stock</i></td><td></td><td><input type="checkbox" aria-label="Pick"></td></tr></table>`,
+    ),
+    [
+      `root [url=${base}/plans]`,
+      ` textbox "City" value="Taipei" [loc=role:textbox[name="City"]]`,
+      ` textbox "Note" value=${JSON.stringify(long.slice(0, 200))} [loc=role:textbox[name="Note"]]`,
+      `  container: ${JSON.stringify(long)}`,
+      " list",
+      `  link "First" [loc=href:/one]`,
+      `  listitem: "Only words"`,
+      " table",
+      "  row",
+      `   cell "7"`,
+      `   cell "In stock"`,
+      "   cell",
+      "   cell",
+      `    checkbox "Pick" [loc=role:checkbox[name="Pick"]]`,
+    ],
+  );
+  assert.deepEqual(await seen("title", "Plans"), [`root [url=${base}/plans]`, ` "Plans"`], "the title is not shown");
+});
+test("a snapshot shows where every link leads", async () => {
+  assert.deepEqual(
+    await seen(
+      "links",
+      `<a href="/two">Second</a><a href="/two">Third</a><a href="four?x=1">Fourth</a><a id="here" href="/plans">Here</a>
+      <a id="part" href="#part">Part</a><a href="#">Nothing</a><a id="away" href="https://example.com/a">Away</a>`,
+    ),
+    [
+      `root [url=${base}/plans]`,
+      " container",
+      `  link "Second" [url=/two]`,
+      `  link "Third" [url=/two]`,
+      `  link "Fourth" [url=/four?x=1]`,
+      `  link "Here" [loc=css:#here, url=/plans]`,
+      `  link "Part" [loc=css:#part, url=#part]`,
+      `  link "Nothing" [loc=role:link[name="Nothing"]]`,
+      `  link "Away" [loc=css:#away, url=https://example.com/a]`,
+    ],
+  );
+});
+test("a snapshot of the view leaves out signs that belong to something off screen", async () => {
+  const page = `<style>h2::before { content: "§" }</style><h2>Near</h2><p style="height: 4000px"></p><h2>Far</h2>`;
+  const shows = async (name, options) => (await seen(name, page, options)).filter((line) => /§|Near|Far/.test(line));
+  assert.deepEqual(await shows("view"), [` heading "§Near"`]);
+  assert.deepEqual(await shows("whole", { scope: "full_page" }), [` heading "§Near"`, ` heading "§Far"`]);
+});
 
 // ---- the control bar in the page and the Desk panel ----
 const sw = async (expr) => {

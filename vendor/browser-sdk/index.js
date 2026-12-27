@@ -12169,7 +12169,11 @@ function omitSnapshotLineLocator(text, invalidLocators) {
         const locatorEnd = prefix[0].length + locator.length;
         if (metadata.startsWith(locator, prefix[0].length) &&
             (metadata[locatorEnd] === "," || metadata[locatorEnd] === "]")) {
-            return `${text.slice(0, metadataIndex)}[ref=${prefix[1]}${metadata.slice(locatorEnd)}`;
+            // A link shows its address only once, so one whose locator was its address keeps it as that.
+            const address = locator.startsWith("href:") && !metadata.startsWith(", url=", locatorEnd)
+                ? `, url=${locator.slice("href:".length)}`
+                : "";
+            return `${text.slice(0, metadataIndex)}[ref=${prefix[1]}${address}${metadata.slice(locatorEnd)}`;
         }
     }
     return text;

@@ -148,7 +148,9 @@ When a selector identifies a wrapper, `focus()` and `press()` may use its intera
 
 `click()`, `fill()`, `hover()`, and `dragAndDrop()` automatically bring their target into view with browser wheel input, falling back to a programmatic scroll when the wheel does not move the target. Do not pre-scroll solely to make a DOM target actionable.
 
-Snapshot node names are accessibility roles. Use a ref now or `loc=...` to find the element again. After the page changes, take a new snapshot. When a useful node has no ref, construct a selector from its role, text, or surrounding context. CSS searches nested open shadow roots. Actions use an actionable match in the top document first, then search frames when the top document has none. Multiple actionable matches in the selected document or frame are ambiguous.
+Snapshot node names are accessibility roles. Quotes right after a role are the element's accessible name (`button "Save"`), quotes after a colon only its text (`paragraph: "Sold out"`), and a line of nothing but quotes is text. The `root` line gives the page's address, and links on the same site show theirs without the site: to open one instead of clicking it, use `page.goto(new URL("/plans", await page.url()).href)`. A link with `loc=href:...` leads to that address and shows no separate `url`.
+
+Use a ref now or `loc=...` to find the element again. After the page changes, take a new snapshot. When a useful node has no ref, construct a selector from its role, text, or surrounding context. CSS searches nested open shadow roots. Actions use an actionable match in the top document first, then search frames when the top document has none. Multiple actionable matches in the selected document or frame are ambiguous.
 
 Select options by value, visible label, or zero-based index. A string matches either value or label; pass an array for a multiple select:
 
