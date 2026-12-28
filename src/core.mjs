@@ -563,6 +563,9 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       const { cssVisualViewport: v } = await cdp.send("Page.getLayoutMetrics", {}, sid, 4000);
       const remaining = deadline - performance.now();
       if (remaining <= 0 || !current()) return;
+      // In eighths, and of a size that eight divides: a picture that comes out at a broken size is resized once more
+      // and loses its colour profile, and on a wide-gamut screen its colours with it.
+      const eighths = Math.min(8, Math.ceil((8 * 760) / v.clientWidth));
       const shot = await cdp.send(
         "Page.captureScreenshot",
         {
@@ -572,9 +575,9 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
           clip: {
             x: v.pageX,
             y: v.pageY,
-            width: v.clientWidth,
-            height: v.clientHeight,
-            scale: Math.min(1, 760 / v.clientWidth),
+            width: v.clientWidth - v.clientWidth % 8,
+            height: v.clientHeight - v.clientHeight % 8,
+            scale: eighths / 8,
           },
         },
         sid,

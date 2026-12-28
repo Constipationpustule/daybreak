@@ -12381,10 +12381,24 @@ async function captureScreenshotForSession(path, options = {}, sessionId) {
             };
         }
     }
-    const result = await cdp("Page.captureScreenshot", params, sessionId);
+    const shoot = async (params) => Buffer.from((await cdp("Page.captureScreenshot", params, sessionId)).data, "base64");
+    let png = await shoot(params);
+    // A size that is no whole number of screen points is cut from a larger picture, and Chromium loses the colour
+    // profile in the cutting: on a wide-gamut screen the colours then read wrong. A picture of one point still has it.
+    if (params.clip && !pngProfile(png).length) {
+        const point = await shoot({ format: "png", clip: { ...params.clip, width: 1, height: 1, scale: 1 } }).catch(() => png);
+        png = Buffer.concat([png.subarray(0, PNG_HEADER), pngProfile(point), png.subarray(PNG_HEADER)]);
+    }
     await mkdir(dirname(outputPath), { recursive: true });
-    await state.writeFile(outputPath, Buffer.from(result.data, "base64"));
+    await state.writeFile(outputPath, png);
     return outputPath;
+}
+/** The length of a PNG's signature and header; Chromium writes the colour profile right behind them. */
+const PNG_HEADER = 33;
+/** The colour profile of a PNG from Chromium, as the whole chunk; empty if there is none. */
+function pngProfile(png) {
+    const length = png.toString("latin1", PNG_HEADER + 4, PNG_HEADER + 8) === "iCCP" ? 12 + png.readUInt32BE(PNG_HEADER) : 0;
+    return png.subarray(PNG_HEADER, PNG_HEADER + length);
 }
 function assertScreenshotScale(scale) {
     if (scale !== undefined && scale !== "css") {

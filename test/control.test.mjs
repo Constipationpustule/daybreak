@@ -4,7 +4,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
@@ -728,6 +728,35 @@ test("an agent can photograph a page that is not on screen", { skip: !ELECTRON }
   );
   assert.ok(r.w > 300, `viewport ${r.w}`);
   assert.ok(r.bytes > 500);
+});
+test("a screenshot keeps its colours whatever its size", { skip: !ELECTRON }, async () => {
+  const sizes = [[300, 200], [301, 201]];
+  const files = await json(
+    `${out} const t=await taskSpace('colours'); const p=t.page('p1'); await p.goto('data:text/html,<body bgcolor=red>');
+    const files=[]; for (const [width, height] of ${
+      JSON.stringify(sizes)
+    }) files.push(await p.screenshot({ clip: { x: 0, y: 0, width, height } })); out(files)`,
+  );
+  const u = await ui();
+  for (const [i, [width, height]] of sizes.entries()) {
+    const png = readFileSync(files[i]);
+    rmSync(files[i]);
+    assert.ok(png.includes("iCCP"), `${width} × ${height} says which colours its numbers mean`);
+    const seen = await evalIn(
+      u,
+      `new Promise((ok, fail) => {
+        const image = new Image();
+        image.onerror = fail;
+        image.onload = () => {
+          const ctx = document.createElement("canvas").getContext("2d");
+          ctx.drawImage(image, 0, 0);
+          ok([image.naturalWidth, image.naturalHeight, ...ctx.getImageData(5, 5, 1, 1).data]);
+        };
+        image.src = "data:image/png;base64,${png.toString("base64")}";
+      })`,
+    );
+    assert.deepEqual(seen, [width, height, 255, 0, 0, 255]);
+  }
 });
 test("each profile keeps its own logins, and Desks in one profile share them", { skip: !ELECTRON }, async () => {
   const u = await ui();
