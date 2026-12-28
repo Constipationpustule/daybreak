@@ -1,3 +1,3 @@
-# SHA-256, archive name, GitHub asset ID from the official Electron v44.12.2 release.
-5a4dc6de954dd767048159b8369aeb564e3fe35ffb688d0320094d791a0d187c electron-v44.12.2-darwin-arm64.zip 851718908
-93516de570445a411835617d0737571d76c32b091918f6e37fbf3a6141ba88ca electron-v44.12.2-darwin-x64.zip 851711221
+# SHA-256, archive name, GitHub asset ID from the official Electron v45.8.2 release.
+4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e electron-v45.8.2-darwin-arm64.zip 899120422
+5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f electron-v45.8.2-darwin-x64.zip 899256798

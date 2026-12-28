@@ -416,6 +416,8 @@ await check("a camera grant does not silently allow a microphone", async () => {
 await check("a question waits for its page, and those asked together follow one another", async () => {
   await go(base + "/together");
   const pg = await session(base + "/together");
+  // Chromium holds back what a page out of sight asks for, and the window of these checks is never on screen.
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, pg);
   const asking = await ev(ui, `state.active`);
   await ev(
     pg,
