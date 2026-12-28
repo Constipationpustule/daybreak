@@ -362,7 +362,9 @@ test("the user can hand one of their own tabs to an agent, and take it back", as
 });
 test("a popup joins the agent's task", async () => {
   const r = await json(
-    `${out} const t=await taskSpace('pop'); const p=t.page('p1'); await p.goto('${base}/pop'); await p.click('loc=css:#pop'); await p.waitForTimeout(800); out((await t.tabs()).map(x=>x.url))`,
+    `${out} const t=await taskSpace('pop'); const p=t.page('p1'); await p.goto('${base}/pop'); await p.click('loc=css:#pop');
+    // A new tab has no address until its page process is there, which takes a busy machine a while.
+    const end=Date.now()+10000; let urls; do { await p.waitForTimeout(100); urls=(await t.tabs()).map(x=>x.url); } while ((urls.length<2 || urls.includes('')) && Date.now()<end); out(urls)`,
   );
   assert.deepEqual(r.sort(), [base + "/pop", base + "/popup"]);
 });
@@ -737,11 +739,12 @@ test("a screenshot keeps its colours whatever its size", { skip: !ELECTRON }, as
       JSON.stringify(sizes)
     }) files.push(await p.screenshot({ clip: { x: 0, y: 0, width, height } })); out(files)`,
   );
-  const u = await ui();
+  const u = await ui(), pictures = files.map((file) => readFileSync(file));
+  for (const file of files) rmSync(file);
+  // Only a wide-gamut screen gives its pictures a profile.
+  const [whole, cut] = pictures.map((png) => png.includes("iCCP"));
+  assert.equal(cut, whole);
   for (const [i, [width, height]] of sizes.entries()) {
-    const png = readFileSync(files[i]);
-    rmSync(files[i]);
-    assert.ok(png.includes("iCCP"), `${width} × ${height} says which colours its numbers mean`);
     const seen = await evalIn(
       u,
       `new Promise((ok, fail) => {
@@ -752,7 +755,7 @@ test("a screenshot keeps its colours whatever its size", { skip: !ELECTRON }, as
           ctx.drawImage(image, 0, 0);
           ok([image.naturalWidth, image.naturalHeight, ...ctx.getImageData(5, 5, 1, 1).data]);
         };
-        image.src = "data:image/png;base64,${png.toString("base64")}";
+        image.src = "data:image/png;base64,${pictures[i].toString("base64")}";
       })`,
     );
     assert.deepEqual(seen, [width, height, 255, 0, 0, 255]);

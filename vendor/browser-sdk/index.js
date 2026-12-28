@@ -12385,13 +12385,19 @@ async function captureScreenshotForSession(path, options = {}, sessionId) {
     let png = await shoot(params);
     // A size that is no whole number of screen points is cut from a larger picture, and Chromium loses the colour
     // profile in the cutting: on a wide-gamut screen the colours then read wrong. A picture of one point still has it.
-    if (params.clip && !pngProfile(png).length) {
+    // On other screens a picture has none to lose.
+    if (params.clip && !pngProfile(png).length && (await onWideGamut(sessionId))) {
         const point = await shoot({ format: "png", clip: { ...params.clip, width: 1, height: 1, scale: 1 } }).catch(() => png);
         png = Buffer.concat([png.subarray(0, PNG_HEADER), pngProfile(point), png.subarray(PNG_HEADER)]);
     }
     await mkdir(dirname(outputPath), { recursive: true });
     await state.writeFile(outputPath, png);
     return outputPath;
+}
+async function onWideGamut(sessionId) {
+    const expression = "matchMedia('(color-gamut: p3)').matches";
+    const { result } = await cdp("Runtime.evaluate", { expression, returnByValue: true }, sessionId).catch(() => ({}));
+    return result?.value === true;
 }
 /** The length of a PNG's signature and header; Chromium writes the colour profile right behind them. */
 const PNG_HEADER = 33;
