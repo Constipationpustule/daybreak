@@ -1,35 +1,49 @@
 // CDP over --remote-debugging-pipe: only the process that launched the browser can talk to it.
+import { decode, encode, sizeOf } from "./cbor.mjs";
+
+/** What the browser is started with to be spoken to like this. */
+export const PIPE = "--remote-debugging-pipe=cbor";
+/** All of a message but whose it is. */
+const CONTENT = new Set(["result", "error", "params"]);
+
 export class PipeCdp {
   constructor(write, read) {
     this.write = write;
     this.n = 0;
     this.pending = new Map();
     this.onEvent = () => {};
-    let chunks = [];
+    let here = Buffer.alloc(0), more = [], length = 0;
     read.on("data", (b) => {
-      for (let i; (i = b.indexOf(0)) >= 0; b = b.subarray(i + 1)) {
-        chunks.push(b.subarray(0, i));
-        const m = JSON.parse(Buffer.concat(chunks).toString());
-        chunks = [];
-        if (m.id !== undefined) {
-          const f = this.pending.get(m.id);
-          this.pending.delete(m.id);
-          f?.(m);
-        } else this.onEvent(m);
+      more.push(b);
+      length += b.length;
+      // A long message comes in a hundred pieces: they are put together once, when the last is there.
+      if (length < (sizeOf(here) ?? 0)) return;
+      here = Buffer.concat([here, ...more]);
+      more = [];
+      for (let size; (size = sizeOf(here)) <= here.length; here = here.subarray(size)) {
+        this.receive(here.subarray(0, size));
       }
-      if (b.length) chunks.push(b);
+      length = here.length;
     });
     for (const s of [write, read]) s.on("error", () => {});
     read.on("close", () => {
       const all = [...this.pending.values()];
       this.pending.clear();
-      for (const f of all) f({ error: { message: "browser closed" } });
+      const closed = encode({ error: { message: "browser closed" } });
+      for (const f of all) f(closed);
     });
   }
-  /** Send one command; `done` receives the raw response message. */
+  receive(message) {
+    const { id } = decode(message, CONTENT);
+    if (id === undefined) return this.onEvent(decode(message));
+    const f = this.pending.get(id);
+    this.pending.delete(id);
+    f?.(message);
+  }
+  /** Send one command; `done` receives the answer's bytes, which can be passed on without being read. */
   raw(method, params, sessionId, done) {
     const id = ++this.n;
-    const data = JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }) + "\0";
+    const data = encode({ id, method, params, ...(sessionId && { sessionId }) });
     this.pending.set(id, done);
     try {
       this.write.write(data);
@@ -42,9 +56,10 @@ export class PipeCdp {
   send(method, params = {}, sessionId, timeout = 15000) {
     return new Promise((ok, no) => {
       let t;
-      const id = this.raw(method, params, sessionId, (m) => {
+      const id = this.raw(method, params, sessionId, (answer) => {
         clearTimeout(t);
-        m.error ? no(new Error(`${method}: ${m.error.message}`)) : ok(m.result);
+        const { result, error } = decode(answer);
+        error ? no(new Error(`${method}: ${error.message}`)) : ok(result);
       });
       if (this.pending.has(id)) {
         t = setTimeout(() => {

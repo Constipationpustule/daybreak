@@ -9100,14 +9100,7 @@ function resetUserControlProbe() {
     userControlProbeState = "idle";
     userControlStopError = null;
 }
-function handleMessage(message) {
-    let data;
-    try {
-        data = JSON.parse(message);
-    }
-    catch {
-        return;
-    }
+function handleMessage(data) {
     if (Object.hasOwn(data, "id")) {
         const entry = pending.get(data.id);
         if (!entry) {
@@ -9932,7 +9925,6 @@ const HIT_TARGET_HELPERS = `
   }
 `;
 
-let snapshotLocatorBatchSequence = 0;
 class ElementResolutionError extends Error {
     kind;
     constructor(message, kind) {
@@ -10166,9 +10158,8 @@ async function collectBackendNodeMatches(cdp, contexts, backendNodeId) {
     return matches;
 }
 /**
- * Validate many native snapshot locators together. DOM locator counts are
- * queried once per execution context, matching nodes are described in
- * parallel, and one object group releases every temporary handle.
+ * Validate many native snapshot locators together, with one question to each
+ * execution context for all that name elements of the DOM.
  */
 async function validateLocatorBackendNodes(cdp, sessionId, iframeSessions, candidates, nodesOf) {
     const parsed = candidates
@@ -10225,8 +10216,7 @@ async function validateRoleLocatorBackendNodes(cdp, sessionId, iframeSessions, e
             });
         }
     }
-    for (const entry of entries) {
-        const { role, name, nameMode } = entry.locator;
+    const findMatches = ({ role, name, nameMode }) => {
         const byName = byRole.get(role) ?? new Map();
         const rawMatches = nameMode === "exact"
             ? byName.get(name) ?? []
@@ -10234,12 +10224,20 @@ async function validateRoleLocatorBackendNodes(cdp, sessionId, iframeSessions, e
         const framedNodeKeys = new Set(rawMatches
             .filter((match) => match.frameId)
             .map((match) => `${match.sessionId}\u0000${match.backendNodeId}`));
-        const matches = rawMatches.filter((match) => match.frameId ||
+        return rawMatches.filter((match) => match.frameId ||
             !framedNodeKeys.has(`${match.sessionId}\u0000${match.backendNodeId}`));
+    };
+    // Every row of a list may have the same button, so what a locator matches
+    // is worked out once and not for each of them.
+    const matchesOf = new Map();
+    for (const { locator, candidate } of entries) {
+        if (!matchesOf.has(locator.raw))
+            matchesOf.set(locator.raw, findMatches(locator));
+        const matches = matchesOf.get(locator.raw);
         if (matches.length === 1 &&
-            matches[0].backendNodeId === entry.candidate.backendNodeId &&
-            locatorContextMatchesCandidate(matches[0], entry.candidate, sessionId, iframeSessions)) {
-            valid.add(entry.candidate.index);
+            matches[0].backendNodeId === candidate.backendNodeId &&
+            locatorContextMatchesCandidate(matches[0], candidate, sessionId, iframeSessions)) {
+            valid.add(candidate.index);
         }
     }
     return valid;
@@ -10248,82 +10246,48 @@ async function validateDomLocatorBackendNodes(cdp, sessionId, iframeSessions, en
     const valid = new Set();
     if (entries.length === 0)
         return valid;
-    const candidateContexts = await availableRuntimePageContexts(cdp, sessionId, iframeSessions);
-    const countedContexts = (await Promise.all(candidateContexts.map(async (context) => {
+    const contexts = await availableRuntimePageContexts(cdp, sessionId, iframeSessions);
+    const expression = buildBatchLocatorMatchesJs(entries.map((entry) => entry.locator));
+    const answers = (await Promise.all(contexts.map(async (context) => {
         try {
-            const result = await evaluateInContext(cdp, context, buildBatchLocatorCountJs(entries.map((entry) => entry.locator)), true);
-            const counts = result.result?.value;
-            if (result.exceptionDetails ||
-                !Array.isArray(counts) ||
-                counts.length !== entries.length ||
-                counts.some((count) => !Number.isInteger(count) || count < -1)) {
+            const result = await evaluateInContext(cdp, context, expression, false, undefined, NODE_IDS_ONLY);
+            const matches = result.result?.deepSerializedValue?.value;
+            if (result.exceptionDetails || !Array.isArray(matches) || matches.length !== entries.length)
                 return undefined;
-            }
-            return { context, counts };
+            return { context, matches, backendNodeIds: deepSerializedNodeIds(matches) };
         }
         catch {
-            // Count failures are scoped to the frame that disappeared.
+            // A failure is scoped to the frame that disappeared.
             return undefined;
         }
-    }))).filter((item) => item !== undefined);
-    const contexts = countedContexts.map(({ context }) => context);
-    const countsByContext = countedContexts.map(({ counts }) => counts);
-    const contextForEntry = entries.map((_, entryIndex) => {
-        let total = 0;
-        let matchedContext = -1;
-        for (let contextIndex = 0; contextIndex < contexts.length; contextIndex++) {
-            const count = countsByContext[contextIndex][entryIndex];
-            if (count < 0)
-                return -1;
-            total += count;
-            if (count === 1)
-                matchedContext = contextIndex;
+    }))).filter((answer) => answer !== undefined);
+    for (const [index, { candidate }] of entries.entries()) {
+        const matched = answers.filter(({ matches }) => matches[index].value !== 0);
+        if (matched.length === 1 &&
+            matched[0].backendNodeIds[index] === candidate.backendNodeId &&
+            locatorContextMatchesCandidate(matched[0].context, candidate, sessionId, iframeSessions)) {
+            valid.add(candidate.index);
         }
-        return total === 1 ? matchedContext : -1;
-    });
-    const objectGroup = `daybreak-snapshot-locators-${++snapshotLocatorBatchSequence}`;
-    const usedSessions = new Set();
-    try {
-        const resolved = (await Promise.all(contexts.map(async (context, contextIndex) => {
-            const localEntries = entries
-                .map((entry, entryIndex) => ({ entry, entryIndex }))
-                .filter(({ entryIndex }) => contextForEntry[entryIndex] === contextIndex);
-            if (localEntries.length === 0)
-                return [];
-            usedSessions.add(context.sessionId);
-            try {
-                const evaluated = await evaluateInContext(cdp, context, buildBatchLocatorObjectsJs(localEntries.map(({ entry }) => entry.locator)), false, objectGroup);
-                const batchObjectId = evaluated.result?.objectId;
-                if (!batchObjectId || evaluated.exceptionDetails)
-                    return [];
-                const properties = await send(cdp, "Runtime.getProperties", { objectId: batchObjectId, ownProperties: true }, context.sessionId);
-                return localEntries.flatMap(({ entry }, localIndex) => {
-                    const property = (properties.result || []).find((candidate) => candidate.name === String(localIndex));
-                    const objectId = property?.value?.objectId;
-                    return objectId ? [{ entry, context, objectId }] : [];
-                });
-            }
-            catch {
-                return [];
-            }
-        }))).flat();
-        await Promise.all(resolved.map(async ({ entry, context, objectId }) => {
-            try {
-                const described = await send(cdp, "DOM.describeNode", { objectId, depth: 0 }, context.sessionId);
-                if (described?.node?.backendNodeId === entry.candidate.backendNodeId &&
-                    locatorContextMatchesCandidate(context, entry.candidate, sessionId, iframeSessions)) {
-                    valid.add(entry.candidate.index);
-                }
-            }
-            catch {
-                // A stale node is unsafe to advertise as a stable locator.
-            }
-        }));
-    }
-    finally {
-        await Promise.all([...usedSessions].map((candidateSessionId) => send(cdp, "Runtime.releaseObjectGroup", { objectGroup }, candidateSessionId).catch(() => { })));
     }
     return valid;
+}
+// Elements come back described, all in one answer. As handles, each would take
+// a question of its own to learn which node of the snapshot it is.
+const NODE_IDS_ONLY = {
+    serialization: "deep",
+    maxDepth: 1,
+    additionalParameters: { maxNodeDepth: 0, includeShadowTree: "none" },
+};
+/** The backend node id of every element in a list; one listed twice is described only the first time. */
+function deepSerializedNodeIds(items) {
+    const described = new Map();
+    return items.map(({ type, value, weakLocalObjectReference }) => {
+        if (type !== "node")
+            return undefined;
+        if (value && weakLocalObjectReference !== undefined)
+            described.set(weakLocalObjectReference, value.backendNodeId);
+        return value ? value.backendNodeId : described.get(weakLocalObjectReference);
+    });
 }
 function locatorContextMatchesCandidate(context, candidate, pageSessionId, iframeSessions) {
     if (!candidate.frameId)
@@ -10512,7 +10476,7 @@ async function runtimePageContext(cdp, context) {
         throw new ElementResolutionError(`Frame ${context.frameId} is not ready: ${error?.message || String(error)}`, "transient");
     }
 }
-function evaluateInContext(cdp, context, expression, returnByValue, objectGroup) {
+function evaluateInContext(cdp, context, expression, returnByValue, objectGroup, serializationOptions) {
     return send(cdp, "Runtime.evaluate", {
         expression,
         returnByValue,
@@ -10521,6 +10485,7 @@ function evaluateInContext(cdp, context, expression, returnByValue, objectGroup)
             ? { contextId: context.contextId }
             : {}),
         ...(objectGroup ? { objectGroup } : {}),
+        ...(serializationOptions ? { serializationOptions } : {}),
     }, context.sessionId);
 }
 async function resolveLocatorCenter(cdp, sessionId, locator, iframeSessions) {
@@ -11104,28 +11069,22 @@ function buildBatchLocatorElementsJs(locator) {
     }
     return `Array.from(${buildLocatorElementsJs(locator)} || [])`;
 }
-function buildBatchLocatorCountJs(locators) {
+/** For each locator: the element it matches, or how many if that is not exactly one, or -1 if it cannot be asked. */
+function buildBatchLocatorMatchesJs(locators) {
     const queries = locators
-        .map((locator) => `() => ${buildBatchLocatorElementsJs(locator)}.length`)
+        .map((locator) => `() => ${buildBatchLocatorElementsJs(locator)}`)
         .join(",\n");
     return `(() => {
             ${BATCH_LOCATOR_HELPER}
             const queries = [${queries}];
             return queries.map((query) => {
               try {
-                return query();
+                const matches = query();
+                return matches.length === 1 ? matches[0] : matches.length;
               } catch {
                 return -1;
               }
             });
-          })()`;
-}
-function buildBatchLocatorObjectsJs(locators) {
-    return `(() => {
-            ${BATCH_LOCATOR_HELPER}
-            return [${locators
-        .map((locator) => `${buildBatchLocatorElementsJs(locator)}[0] || null`)
-        .join(",\n")}];
           })()`;
 }
 function buildLocatorElementsJs(locator) {
@@ -17938,7 +17897,13 @@ function withPage(page, operation, options = {}) {
 }
 
 const MAX_INVALIDATED_REFS_PER_TARGET = 10_000;
-/** Public Page refs retain node identity even when native snapshot ids restart. */
+/** Of a page that is gone, only the numbers of its refs are kept, so many ranges of them at most. */
+const MAX_RETIRED_RANGES = 1_000;
+/**
+ * Public Page refs retain node identity even when native snapshot ids restart.
+ * A state is replaced, never changed: the ledger holds the same object, which
+ * tells it when there is nothing new to write.
+ */
 class PageRefRegistry {
     #targets = new Map();
     #states = new Map();
@@ -17952,43 +17917,17 @@ class PageRefRegistry {
         return refs;
     }
     replace(targetId, snapshotRefs = []) {
-        return this.#register(targetId, snapshotRefs, true);
+        this.invalidate(targetId);
+        return this.merge(targetId, snapshotRefs);
     }
     merge(targetId, snapshotRefs = []) {
-        return this.#register(targetId, snapshotRefs, false);
-    }
-    exportState(targetId) {
-        return structuredClone(this.#states.get(targetId));
-    }
-    restore(targetId, state) {
-        this.clear(targetId);
-        if (state)
-            this.#states.set(targetId, validatePageRefState(state));
-        this.#rebuild(targetId);
-    }
-    invalidateChangedDocuments(targetId, documents) {
-        const state = this.#states.get(targetId);
-        if (!state)
-            return;
-        for (const ref of state.refs) {
-            if (!ref.documentId ||
-                ref.documentId !== pageRefDocumentId(ref, documents)) {
-                ref.active = false;
-            }
-        }
-        this.#rebuild(targetId);
-    }
-    #register(targetId, snapshotRefs, replace) {
         assertTargetId$1(targetId);
         const state = this.#states.get(targetId) || { nextRef: 1, refs: [] };
         const byIdentity = new Map(state.refs
             .filter((ref) => ref.frameProvenance !== "unknown")
             .map((ref) => [nodeIdentity(ref), ref]));
         const byId = new Map(state.refs.map((ref) => [ref.refId, ref]));
-        const firstUnused = state.nextRef;
-        if (replace)
-            for (const ref of state.refs)
-                ref.active = false;
+        let nextRef = state.nextRef;
         for (const ref of snapshotRefs) {
             if (!ref ||
                 !Number.isSafeInteger(ref.backendNodeId) ||
@@ -18002,13 +17941,13 @@ class PageRefRegistry {
             if (!refId) {
                 const nativeId = Number(ref.refId ?? ref.backendNodeId);
                 const candidate = Number.isSafeInteger(nativeId) &&
-                    nativeId >= firstUnused &&
+                    nativeId >= state.nextRef &&
                     !byId.has(String(nativeId))
                     ? nativeId
-                    : state.nextRef;
+                    : nextRef;
                 refId = String(candidate);
-                state.nextRef = Math.max(state.nextRef, candidate + 1);
-                if (!Number.isSafeInteger(state.nextRef))
+                nextRef = Math.max(nextRef, candidate + 1);
+                if (!Number.isSafeInteger(nextRef))
                     throw new Error("Page ref ids exhausted");
             }
             ref.refId = Number(refId);
@@ -18025,47 +17964,83 @@ class PageRefRegistry {
             byId.set(refId, stored);
             byIdentity.set(nodeIdentity(stored), stored);
         }
-        state.refs = [...byId.values()];
-        this.#states.set(targetId, state);
-        return this.#rebuild(targetId);
+        return this.#keep(targetId, { ...state, nextRef, refs: [...byId.values()] });
+    }
+    exportState(targetId) {
+        return this.#states.get(targetId);
+    }
+    restore(targetId, state) {
+        if (!state)
+            this.clear(targetId);
+        else if (state !== this.#states.get(targetId))
+            this.#keep(targetId, state);
+    }
+    invalidateChangedDocuments(targetId, documents) {
+        const state = this.#states.get(targetId);
+        if (!state)
+            return;
+        // Every document's id begins with the page it is in.
+        const samePage = JSON.stringify(JSON.parse(documents.get("")).slice(0, 2)).replace("]", ",");
+        const retired = [];
+        const refs = state.refs.flatMap((ref) => {
+            if (ref.documentId && ref.documentId === pageRefDocumentId(ref, documents))
+                return [ref];
+            if (ref.documentId?.startsWith(samePage))
+                return [ref.active ? { ...ref, active: false } : ref];
+            retired.push(Number(ref.refId));
+            return [];
+        });
+        if (retired.length > 0 || refs.some((ref, index) => ref !== state.refs[index])) {
+            this.#keep(targetId, { ...state, refs, retired: withRetired(state.retired, retired) });
+        }
     }
     invalidate(targetId) {
         assertTargetId$1(targetId);
         const state = this.#states.get(targetId);
-        if (state)
-            for (const ref of state.refs)
-                ref.active = false;
-        this.#rebuild(targetId);
+        if (state?.refs.some((ref) => ref.active)) {
+            this.#keep(targetId, {
+                ...state,
+                refs: state.refs.map((ref) => ref.active ? { ...ref, active: false } : ref),
+            });
+        }
     }
     isInvalidated(targetId, refId) {
         assertTargetId$1(targetId);
-        return (this.#states
-            .get(targetId)
-            ?.refs.some((ref) => ref.refId === refId && !ref.active) ?? false);
+        const { refs = [], retired = [] } = this.#states.get(targetId) ?? {};
+        return refs.some((ref) => ref.refId === refId && !ref.active) ||
+            retired.some(([first, last]) => first <= refId && refId <= last);
     }
     clear(targetId) {
         assertTargetId$1(targetId);
         this.#targets.delete(targetId);
         this.#states.delete(targetId);
     }
-    #rebuild(targetId) {
+    #keep(targetId, state) {
+        let surplus = state.refs.filter((ref) => !ref.active).length - MAX_INVALIDATED_REFS_PER_TARGET;
+        if (surplus > 0)
+            state = { ...state, refs: state.refs.filter((ref) => ref.active || surplus-- <= 0) };
         const refs = new RefMap({ allowFallback: false });
-        const state = this.#states.get(targetId);
-        if (state) {
-            let inactive = state.refs.filter((ref) => !ref.active).length;
-            state.refs = state.refs.filter((ref) => {
-                if (!ref.active && inactive > MAX_INVALIDATED_REFS_PER_TARGET) {
-                    inactive--;
-                    return false;
-                }
-                if (ref.active)
-                    refs.addWithFrame(ref.refId, ref.backendNodeId, ref.role, ref.name, undefined, ref.frameId, ref.frameProvenance);
-                return true;
-            });
+        for (const ref of state.refs) {
+            if (ref.active)
+                refs.addWithFrame(ref.refId, ref.backendNodeId, ref.role, ref.name, undefined, ref.frameId, ref.frameProvenance);
         }
+        this.#states.set(targetId, state);
         this.#targets.set(targetId, refs);
         return refs;
     }
+}
+/** Ranges of ref numbers, each [first, last], with more numbers taken in. */
+function withRetired(ranges = [], numbers) {
+    const all = [...ranges, ...numbers.map((number) => [number, number])].sort(([a], [b]) => a - b);
+    const joined = [];
+    for (const [first, last] of all) {
+        const before = joined.at(-1);
+        if (before && first <= before[1] + 1)
+            before[1] = Math.max(before[1], last);
+        else
+            joined.push([first, last]);
+    }
+    return joined.slice(-MAX_RETIRED_RANGES);
 }
 /** Reject corrupt persisted mappings instead of reconstructing native ids. */
 function validatePageRefState(value) {
@@ -18089,9 +18064,10 @@ function validatePageRefState(value) {
                 return true;
             ids.add(ref.refId);
             return false;
-        }))
+        }) ||
+        !(state.retired ?? []).every((range) => Array.isArray(range) && range.length === 2 && range.every(Number.isSafeInteger)))
         throw new Error("Invalid persisted Page refs; take a new snapshot");
-    return structuredClone(state);
+    return state;
 }
 function nodeIdentity(ref) {
     return JSON.stringify([
@@ -18168,6 +18144,8 @@ class PageLedgerStore {
     #sleep;
     #resolvedBrowserInstanceId;
     #cleanup;
+    /** By space, the version last read or written here and its file. A version's file is never written again. */
+    #known = new Map();
     constructor(options = {}) {
         this.rootDir = options.rootDir || runtimeStateDir();
         this.#browserInstanceId = options.browserInstanceId;
@@ -18185,8 +18163,7 @@ class PageLedgerStore {
     }
     async read(spaceId) {
         assertSpaceId(spaceId);
-        const ledger = await this.#readCurrent(spaceId);
-        return cloneLedger(ledger);
+        return (await this.#load(spaceId)).ledger;
     }
     /** Replace any stale state for a newly created space with its Agent-owned p1. */
     async initializeCreatedSpace(spaceId, targetId) {
@@ -18211,6 +18188,7 @@ class PageLedgerStore {
     async discard(spaceId) {
         assertSpaceId(spaceId);
         const browserInstanceId = await this.#currentBrowserInstanceId();
+        this.#known.delete(spaceId);
         await this.#removeAll(await this.#listVersions(spaceId, browserInstanceId));
     }
     /**
@@ -18272,6 +18250,8 @@ class PageLedgerStore {
     }
     async setPageRefs(spaceId, label, refs) {
         assertLabel(label);
+        if ((await this.read(spaceId)).pages[label]?.refs === refs)
+            return;
         await this.#update(spaceId, (ledger) => {
             const page = ledger.pages[label];
             if (!page)
@@ -18420,7 +18400,7 @@ class PageLedgerStore {
             mutate(ledger);
             try {
                 await this.#write(spaceId, ledger, files);
-                return cloneLedger(ledger);
+                return ledger;
             }
             catch (error) {
                 if (!(error instanceof LedgerWriteConflict) ||
@@ -18429,9 +18409,6 @@ class PageLedgerStore {
                 }
             }
         }
-    }
-    async #readCurrent(spaceId) {
-        return (await this.#load(spaceId)).ledger;
     }
     /**
      * The current ledger plus every version file it was chosen from. A version
@@ -18456,14 +18433,16 @@ class PageLedgerStore {
         await this.#cleanupExpiredLedgers(browserInstanceId);
         const files = await this.#listVersions(spaceId, browserInstanceId);
         for (const file of files) {
+            const known = this.#known.get(spaceId);
+            if (known?.path === file.path)
+                return { ledger: copyLedger(known.ledger), files };
             const stored = await this.#readLedgerJson(file.path);
             if (stored === undefined)
                 continue;
-            return {
-                ledger: ownedLedger(stored, spaceId, file.path, browserInstanceId) ||
-                    emptyLedger(spaceId, browserInstanceId),
-                files,
-            };
+            const ledger = ownedLedger(stored, spaceId, file.path, browserInstanceId) ||
+                emptyLedger(spaceId, browserInstanceId);
+            this.#known.set(spaceId, { path: file.path, ledger: copyLedger(ledger) });
+            return { ledger, files };
         }
         if (browserInstanceId === undefined || files.length > 0) {
             return { ledger: emptyLedger(spaceId, browserInstanceId), files };
@@ -18511,7 +18490,7 @@ class PageLedgerStore {
         const seq = (files[0]?.seq ?? 0) + 1;
         const path = `${this.#base(spaceId, await this.#currentBrowserInstanceId())}.${seq}.json`;
         try {
-            await writeFile(path, `${JSON.stringify(ledger, null, 2)}\n`, {
+            await writeFile(path, `${JSON.stringify(ledger)}\n`, {
                 encoding: "utf8",
                 flag: "wx",
                 mode: 0o600,
@@ -18523,6 +18502,7 @@ class PageLedgerStore {
             }
             throw error;
         }
+        this.#known.set(spaceId, { path, ledger: copyLedger(ledger) });
         await this.#removeAll(files);
         return [{ seq, path }];
     }
@@ -18737,7 +18717,6 @@ function validateLedger(value, expectedSpaceId, path) {
         Array.isArray(stored.pages)) {
         throw new Error(`invalid page ledger ${path}: schema mismatch`);
     }
-    const pages = {};
     for (const [label, page] of Object.entries(stored.pages)) {
         if (!stored.usedLabels.includes(label) ||
             !page ||
@@ -18748,38 +18727,35 @@ function validateLedger(value, expectedSpaceId, path) {
         if (Object.hasOwn(unmanagedTargets, page.targetId)) {
             throw new Error(`invalid page ledger ${path}: target ${page.targetId} is both managed and unmanaged`);
         }
-        pages[label] = {
-            targetId: page.targetId,
-            openedBy: normalizePageOrigin(page.openedBy),
-            ...(page.refs === undefined
-                ? {}
-                : { refs: validatePageRefState(page.refs) }),
-        };
+        if (page.refs !== undefined)
+            validatePageRefState(page.refs);
     }
-    const normalizedUnmanagedTargets = Object.fromEntries(Object.entries(unmanagedTargets).map(([targetId, openedBy]) => [
-        targetId,
-        normalizePageOrigin(openedBy),
-    ]));
+    return copyLedger({ ...stored, releasedLabels, initialized, userControlPending, unmanagedTargets, retainedTargets });
+}
+/** A ledger of its own to change. Only the refs are shared, which are never changed. */
+function copyLedger(ledger) {
+    const mapped = (entries, change) => Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, change(value)]));
     return {
-        ...(stored.browserInstanceId
-            ? { browserInstanceId: stored.browserInstanceId }
+        ...(ledger.browserInstanceId
+            ? { browserInstanceId: ledger.browserInstanceId }
             : {}),
-        spaceId: stored.spaceId,
-        nextLabel: stored.nextLabel,
-        usedLabels: [...stored.usedLabels],
-        releasedLabels: [...releasedLabels],
-        initialized,
-        userControlPending,
-        unmanagedTargets: normalizedUnmanagedTargets,
-        retainedTargets: [...retainedTargets],
-        pages,
+        spaceId: ledger.spaceId,
+        nextLabel: ledger.nextLabel,
+        usedLabels: [...ledger.usedLabels],
+        releasedLabels: [...ledger.releasedLabels],
+        initialized: ledger.initialized,
+        userControlPending: ledger.userControlPending,
+        unmanagedTargets: mapped(ledger.unmanagedTargets, normalizePageOrigin),
+        retainedTargets: [...ledger.retainedTargets],
+        pages: mapped(ledger.pages, ({ targetId, openedBy, refs }) => ({
+            targetId,
+            openedBy: normalizePageOrigin(openedBy),
+            ...(refs === undefined ? {} : { refs }),
+        })),
     };
 }
 function normalizePageOrigin(value) {
     return value === "agent" ? "agent" : "unknown";
-}
-function cloneLedger(ledger) {
-    return structuredClone(ledger);
 }
 function assertSpaceId(spaceId) {
     if (!Number.isInteger(spaceId) || spaceId < 0) {

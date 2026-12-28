@@ -36,6 +36,11 @@ const NAMES = {
   Canvas: "canvas",
 };
 const SKIP = new Set(["InlineTextBox", "ListMarker", "LineBreak"]);
+/** What the browser tells of every node besides. Left unread, it costs nothing. */
+const UNUSED = {
+  layout: new Set(["nodeType", "nodeValue", "parentIndex", "stackingContexts", "styles", "text", "textBoxes"]),
+  tree: new Set(["chromeRole", "description", "frameId", "ignoredReasons", "relatedNodes", "sources", "type"]),
+};
 const val = (x) => x?.value;
 
 // What a line and those under it say is compared without spaces: a name joins its parts with some, a page often not.
@@ -184,24 +189,31 @@ export class Snapshotter {
 
   /** Collect accessibility and layout data for every frame one CDP target hosts. */
   async #target(sid, docs) {
-    const [snap, { frameTree }] = await Promise.all([
-      this.cdp.send("DOMSnapshot.captureSnapshot", { computedStyles: [], includeDOMRects: true }, sid),
+    const [{ frameTree }] = await Promise.all([
       this.cdp.send("Page.getFrameTree", {}, sid),
       this.cdp.send("DOM.enable", {}, sid),
     ]);
-    const str = (i) => (i >= 0 ? snap.strings[i] : "");
     const frames = [];
     const walk = (t) => {
       frames.push(t.frame.id);
       (t.childFrames || []).forEach(walk);
     };
     walk(frameTree);
-    await Promise.all(frames.map(async (frameId) => {
+    // Asked together: the page works on the next answer while the last one is on its way and being read.
+    const layout = this.cdp.send("DOMSnapshot.captureSnapshot", { computedStyles: [] }, sid, {
+      without: UNUSED.layout,
+    });
+    const trees = frames.map((frameId) =>
+      this.cdp.send("Accessibility.getFullAXTree", { frameId }, sid, { without: UNUSED.tree }).catch(() => ({
+        nodes: [],
+      }))
+    );
+    const snap = await layout;
+    const str = (i) => (i >= 0 ? snap.strings[i] : "");
+    await Promise.all(frames.map(async (frameId, i) => {
       const doc = snap.documents.find((d) => str(d.frameId) === frameId);
       if (!doc) return; // hosted by another target
-      const { nodes } = await this.cdp.send("Accessibility.getFullAXTree", { frameId }, sid).catch(() => ({
-        nodes: [],
-      }));
+      const { nodes } = await trees[i];
       if (!nodes.length) return;
       const n = doc.nodes;
       const info = new Map();

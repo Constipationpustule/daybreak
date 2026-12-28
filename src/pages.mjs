@@ -11,7 +11,7 @@ async function load({ cdp, session }, targetId, url, timeout) {
   const deadline = Date.now() + timeout;
   const left = () => Math.max(1, deadline - Date.now());
   const sid = await session(targetId);
-  await cdp.send("Page.enable", {}, sid, left());
+  await cdp.send("Page.enable", {}, sid, { timeout: left() });
   // Sent once a page that forwards to another has loaded the last one. Its `readyState` says "complete" too early.
   let loaded = false;
   const listen = ({ method, params, sessionId }) => {
@@ -19,11 +19,13 @@ async function load({ cdp, session }, targetId, url, timeout) {
   };
   cdp.listeners.add(listen);
   try {
-    const { errorText } = await cdp.send("Page.navigate", { url }, sid, left());
+    const { errorText } = await cdp.send("Page.navigate", { url }, sid, { timeout: left() });
     if (errorText) throw new Error(errorText);
     const state = async () => {
       try {
-        const { result } = await cdp.send("Runtime.evaluate", { expression: "document.readyState" }, sid, 1000);
+        const { result } = await cdp.send("Runtime.evaluate", { expression: "document.readyState" }, sid, {
+          timeout: 1000,
+        });
         return result.value;
       } catch (e) {
         if (lostDesk(e)) throw e;

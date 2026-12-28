@@ -1,6 +1,8 @@
 // One process per agent script. It has no connection to the browser of its own; every command goes through core.mjs.
 import { pathToFileURL } from "node:url";
+import { decode } from "./cbor.mjs";
 import { readPages } from "./pages.mjs";
+import { paths } from "./paths.mjs";
 import { addQuestions } from "./questions.mjs";
 import { compile, explain, openTask, printed } from "./script.mjs";
 import { Snapshotter } from "./snapshot.mjs";
@@ -23,12 +25,19 @@ const call = (method, ...args) =>
     process.send({ n, method, args });
   });
 
+/** A message as the script's side expects it: the browser's answers come as bytes, with the ids of another connection. */
+const opened = ({ answer, ...m }, without) => answer ? { ...decode(answer, without), ...m } : m;
+
+/** An SDK from elsewhere (`--sdk-path`) expects text. DayBreak's own takes a message as it is, however long. */
+const tellSdk = (m) => hostApi.onCDPMessage?.(sdkPath === paths.sdk ? m : JSON.stringify(m));
+
 /** The CDP channel of the snapshotter and of `readPages`, apart from the SDK's. */
 const ownCdp = {
   n: 0,
   pending: new Map(),
   listeners: new Set(),
-  send(method, params = {}, sessionId, timeout = 10000) {
+  /** `without` names what of the answer is of no use here. */
+  send(method, params = {}, sessionId, { timeout = 10000, without } = {}) {
     const id = ++this.n;
     return new Promise((ok, no) => {
       const timer = setTimeout(() => {
@@ -37,11 +46,10 @@ const ownCdp = {
       }, timeout);
       this.pending.set(id, (m) => {
         clearTimeout(timer);
-        m.error || m.sendError
-          ? no(
-            Object.assign(new Error(m.error?.message || m.sendError[0]), m.sendError && { error_code: m.sendError[1] }),
-          )
-          : ok(m.result);
+        const { result, error, sendError } = opened(m, without);
+        error || sendError
+          ? no(Object.assign(new Error(error?.message || sendError[0]), sendError && { error_code: sendError[1] }))
+          : ok(result);
       });
       process.send({ ch: 2, m: { id, method, params, sessionId } });
     });
@@ -59,9 +67,7 @@ const shots = new Snapshotter(ownCdp);
 process.on("message", (m) => {
   if (m.ch === 2) return ownCdp.receive(m.m);
   if (m.ch === 1) {
-    return m.m.sendError
-      ? hostApi.onSendCDPMessageError?.(...m.m.sendError)
-      : hostApi.onCDPMessage?.(JSON.stringify(m.m));
+    return m.m.sendError ? hostApi.onSendCDPMessageError?.(...m.m.sendError) : tellSdk(opened(m.m));
   }
   if (m.spaces) spaces = new Map(m.spaces.map((s) => [s.id, s]));
   else if (m.n) {
@@ -140,8 +146,7 @@ const hostApi = globalThis.daybreakHost = {
     const g = gate();
     if (g) return void setImmediate(() => hostApi.onSendCDPMessageError?.(...g));
     const m = JSON.parse(text);
-    const reply = (r) =>
-      setImmediate(() => hostApi.onCDPMessage?.(JSON.stringify({ id: m.id, sessionId: m.sessionId, ...r })));
+    const reply = (r) => setImmediate(() => tellSdk({ id: m.id, sessionId: m.sessionId, ...r }));
     const target = m.method === "Target.activateTarget" ? m.params.targetId : undefined;
     if (target) {
       return void call("activateTab", current, target).then((r) =>

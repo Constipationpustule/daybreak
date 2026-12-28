@@ -4,14 +4,14 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
 import { PassThrough } from "node:stream";
 const home = mkdtempSync(join(tmpdir(), "daybreak-test-"));
 process.env.DAYBREAK_HOME = home;
-const { PipeCdp } = await import("../src/cdp.mjs");
+const { PIPE, PipeCdp } = await import("../src/cdp.mjs");
 const { createCore } = await import("../src/core.mjs");
 const { app, paths, browserBinary, electronBinary, engine, browserEnv } = await import("../src/paths.mjs");
 const { sleep, until } = await import("./harness.mjs");
@@ -104,13 +104,13 @@ before(async () => {
   base = `http://127.0.0.1:${site.address().port}`;
   const stdio = ["ignore", "ignore", "ignore", "pipe", "pipe"];
   chrome = ELECTRON
-    ? spawn(electronBinary(), [SHELL, "--remote-debugging-pipe"], {
+    ? spawn(electronBinary(), [SHELL, PIPE], {
       env: browserEnv({ DAYBREAK_HIDDEN: "1", DAYBREAK_PROFILE: join(home, "electron-profile") }),
       stdio,
     })
     : spawn(browserBinary(), [
       `--user-data-dir=${paths.profile}`,
-      "--remote-debugging-pipe",
+      PIPE,
       "--enable-unsafe-extension-debugging",
       "--no-first-run",
       "--password-store=basic",
@@ -393,6 +393,26 @@ const seen = async (name, body, options = {}) => {
   );
   return shown.trimEnd().split("\n").slice(1).map((line) => line.replace(/ref=\d+(, )?/, "").replace(/ \[\]$/, ""));
 };
+test("of a page that is gone only the numbers of its refs are kept", async () => {
+  const [id, old, kept] = await json(
+    `${out} const t=await taskSpace('refs'); const p=t.page('p1'); const ref=(text)=>'@'+/ref=(\\d+)/.exec(text)[1]; await p.goto('${base}/many');
+    await p.evaluate(() => { document.body.innerHTML = Array.from({ length: 500 }, (_, i) => '<button>Button ' + i + '</button>').join(''); });
+    const old=ref(await p.snapshot({ scope: 'full_page' })); await p.goto('${base}/few');
+    out([t.spaceId ?? t.id, old, ref(await p.snapshot())])`,
+  );
+  // Told apart in a later script too, which has only what was written down.
+  const later = await json(
+    `${out} const t=await taskSpace('refs'); const p=t.page('p1');
+    out([await attempt(() => p.hover('${old}')), await attempt(() => p.hover('@99999')), await attempt(() => p.hover('${kept}'))])`,
+  );
+  assert.match(later[0].error, /^Stale ref/);
+  assert.match(later[1].error, /^Unknown ref/);
+  assert.equal(later[2].error, undefined);
+  const folder = join(home, "sdk-state");
+  const files = readdirSync(folder).filter((name) => name.startsWith(`space-${id}@`));
+  assert.equal(files.length, 1);
+  assert.ok(statSync(join(folder, files[0])).size < 2000, "every step reads this file");
+});
 test("a snapshot says everything once", async () => {
   const long = "All of a long note. ".repeat(15).trim();
   assert.deepEqual(

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
+import { decode, encode } from "../src/cbor.mjs";
 import { PipeCdp } from "../src/cdp.mjs";
 import { capturePreviews, nextControl } from "../src/desks.mjs";
 import { canUseDevice, devices, loadDecisions } from "../shell/lib/permissions.cjs";
@@ -61,15 +62,64 @@ test("old combined device grants need consent again and blocks stay blocked", ()
   ]);
 });
 
+test("a message comes back from its bytes as it was", () => {
+  const message = {
+    numbers: [
+      0,
+      23,
+      24,
+      255,
+      256,
+      65535,
+      65536,
+      2 ** 31 - 1,
+      2 ** 31,
+      2 ** 53,
+      -1,
+      -25,
+      -(2 ** 31),
+      -(2 ** 31) - 1,
+      -0,
+      1.5,
+    ],
+    texts: ["", "é 日本 🎉", "half a pair \ud83c", "long ".repeat(20000)],
+    others: [true, false, null, [], {}],
+    "ключ": { "": "a name may be anything" },
+  };
+  assert.deepEqual(decode(encode(message)), message);
+  // The browser sends what is not Latin in UTF-16, names too, and pictures as they are.
+  assert.deepEqual(decode(Buffer.from("bf443a043b04443a043b04ff", "hex")), { "кл": "кл" });
+  assert.equal(decode(Buffer.from("d643ffd8ff", "hex")), "/9j/");
+  const page = { nodes: [{ name: "Save", sources: [1, "two", { three: 3 }] }], sources: "none" };
+  assert.deepEqual(decode(encode(page), new Set(["sources"])), { nodes: [{ name: "Save" }] });
+});
+
+test("answers are told apart however the pipe cuts them", async () => {
+  const read = new PassThrough();
+  const pipe = new PipeCdp(new PassThrough(), read);
+  const events = [];
+  pipe.onEvent = (m) => events.push(m.params.n);
+  const answers = Promise.all([pipe.send("a"), pipe.send("b")]);
+  const bytes = Buffer.concat([
+    encode({ method: "seen", params: { n: 1 } }),
+    encode({ id: 2, result: "b".repeat(300) }),
+    encode({ method: "seen", params: { n: 2 } }),
+    encode({ id: 1, result: { id: 7 } }),
+  ]);
+  for (let i = 0; i < bytes.length; i += 5) read.write(bytes.subarray(i, i + 5));
+  assert.deepEqual(await answers, [{ id: 7 }, "b".repeat(300)]);
+  assert.deepEqual(events, [1, 2]);
+});
+
 test("late CDP replies cannot consume another request after timeout", async () => {
   const read = new PassThrough();
   const pipe = new PipeCdp(new PassThrough(), read);
   await assert.rejects(pipe.send("slow", {}, undefined, 5), /slow timed out/);
   assert.equal(pipe.pending.size, 0);
   const active = pipe.send("next");
-  read.write('{"id":1,"result":"late"}\0');
+  read.write(encode({ id: 1, result: "late" }));
   assert.equal(pipe.pending.size, 1);
-  read.write('{"id":2,"result":"ok"}\0');
+  read.write(encode({ id: 2, result: "ok" }));
   assert.equal(await active, "ok");
   assert.equal(pipe.pending.size, 0);
 });

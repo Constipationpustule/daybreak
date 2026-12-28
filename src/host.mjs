@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { PipeCdp } from "./cdp.mjs";
+import { PIPE, PipeCdp } from "./cdp.mjs";
 import { dial } from "./client.mjs";
 import { app, browserBinary, browserEnv, electronBinary, engine, paths } from "./paths.mjs";
 
@@ -75,7 +75,7 @@ const chrome = kind === "electron"
   // Our own shell: every tab, and the tab strip around them, is ours to draw.
   ? start(electronBinary(), [
     SHELL,
-    "--remote-debugging-pipe",
+    PIPE,
     ...extra,
   ], /* the shell itself keeps an agent's pages awake, and lets the user's background tabs rest */ {
     env: browserEnv({
@@ -90,7 +90,7 @@ const chrome = kind === "electron"
   })
   : start(browserBinary(), [
     `--user-data-dir=${paths.profile}`,
-    "--remote-debugging-pipe",
+    PIPE,
     "--enable-unsafe-extension-debugging",
     // Without this the debugging pipe marks every page as driven by automation, the user's own browsing included.
     "--disable-blink-features=AutomationControlled",

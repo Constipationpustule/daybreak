@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 process.env.DAYBREAK_HOME = mkdtempSync(join(tmpdir(), "daybreak-look-"));
-const { PipeCdp } = await import("../src/cdp.mjs");
+const { PIPE, PipeCdp } = await import("../src/cdp.mjs");
 const { createCore } = await import("../src/core.mjs");
 const { app, paths, electronBinary, browserEnv } = await import("../src/paths.mjs");
 
@@ -32,7 +32,7 @@ export async function launch({ out, env = {}, args = [], before = [], log = () =
   const state = { spaces: new Map(), nextId: 1, infos: new Map(), openers: new Map(), runs: 0, startedAt: Date.now() };
   const child = spawn(
     electronBinary(),
-    [...before, shell, "--remote-debugging-pipe", "--disable-renderer-backgrounding", ...args],
+    [...before, shell, PIPE, "--disable-renderer-backgrounding", ...args],
     {
       env: browserEnv({ DAYBREAK_HIDDEN: "1", DAYBREAK_PROFILE: join(paths.root, "electron-profile"), ...env }),
       stdio: ["ignore", "inherit", "inherit", "pipe", "pipe"],

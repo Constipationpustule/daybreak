@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { app, paths } from "./paths.mjs";
 import { say } from "./i18n.mjs";
+import { decode } from "./cbor.mjs";
 const { refusal, isTargetMethod, isSecretEvent, allowedUrl } = await import(
   "./policy.mjs" + new URL(import.meta.url).search
 );
@@ -659,6 +660,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
         sessionOwner.set(sessionId, this);
       });
     }
+    /** Hands the script a message, or an answer (`answer`) as it came: only the script knows what it needs of it. */
     post(m) {
       if (this.runner.connected) this.runner.send({ ch: this.n, m });
     }
@@ -684,9 +686,9 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       }
       if (method === "Page.captureScreenshot" && own) {
         return void veil(own.page, true).then(() =>
-          cdp.raw(method, params, sessionId, (r) => {
+          cdp.raw(method, params, sessionId, (answer) => {
             veil(own.page, false);
-            this.post({ id, sessionId, ...(r.error ? { error: r.error } : { result: r.result }) });
+            this.post({ id, sessionId, answer });
           })
         );
       }
@@ -701,12 +703,13 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
           return fail("targetId is required");
         }
         if (method === "Target.getTargets") {
-          return cdp.raw(method, {}, this.root, (r) => {
-            for (const t of r.result?.targetInfos || []) infos.set(t.targetId, t);
+          return cdp.raw(method, {}, this.root, (answer) => {
+            const { targetInfos = [] } = decode(answer).result ?? {};
+            for (const t of targetInfos) infos.set(t.targetId, t);
             this.post({
               id,
               ...(sessionId && { sessionId }),
-              result: { targetInfos: (r.result?.targetInfos || []).filter((t) => reachable(t.targetId)) },
+              result: { targetInfos: targetInfos.filter((t) => reachable(t.targetId)) },
             });
           });
         }
@@ -717,11 +720,11 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       this.forward(id, method, params, sessionId);
     }
     forward(id, method, params, sessionId, as = sessionId) {
-      cdp.raw(method, params, sessionId || this.root, (r) => {
-        const reply = () =>
-          this.post({ id, ...(as && { sessionId: as }), ...(r.error ? { error: r.error } : { result: r.result }) });
-        if (method !== "Target.attachToTarget" || !r.result) return reply();
-        this.adopt(r.result.sessionId, pageOf(params.targetId), params.targetId);
+      cdp.raw(method, params, sessionId || this.root, (answer) => {
+        const reply = () => this.post({ id, sessionId: as, answer });
+        const attached = method === "Target.attachToTarget" && decode(answer).result;
+        if (!attached) return reply();
+        this.adopt(attached.sessionId, pageOf(params.targetId), params.targetId);
         // Input sent to a tab that is still asleep is lost, so the script gets the page once it is awake.
         Promise.race([watched.get(params.targetId)?.ready, sleep(2000)]).then(reply);
       });
@@ -809,7 +812,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
 
   // ---- scripts --------------------------------------------------------------
   function spawnRunner(sdkPath) {
-    const r = fork(RUNNER, [], { silent: true, cwd: app, env: sdkEnv() });
+    const r = fork(RUNNER, [], { silent: true, cwd: app, env: sdkEnv(), serialization: "advanced" });
     r.sdkPath = sdkPath;
     r.channels = new Map();
     runners.add(r);
