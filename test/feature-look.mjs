@@ -1564,6 +1564,31 @@ await check("the agent light follows control and leaves the page untouched", asy
   await ev(bar, `document.querySelector('#toggle').click()`);
   await until(() => ev(pointer, `!document.body.hidden && ${light} === "tide"`), 5000);
 });
+await check("the light and the agent's mark move at their pace, but only twenty times a second", async () => {
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, bar);
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+  }, bar);
+  for (const [sid, name] of [[pointer, "tide"], [bar, "tick"]]) {
+    const moving = `document.getAnimations().find((a) => a.animationName === "${name}")`;
+    await until(() => ev(sid, `!!${moving}`), 5000);
+    const { steps, pace } = await ev(
+      sid,
+      `new Promise((done) => {
+        const animation = ${moving}, from = animation.currentTime, start = performance.now(), seen = new Set();
+        const reading = setInterval(() => {
+          seen.add(animation.currentTime);
+          const passed = performance.now() - start;
+          if (passed < 1000) return;
+          clearInterval(reading);
+          done({ steps: seen.size, pace: (animation.currentTime - from) / passed });
+        }, 4);
+      })`,
+    );
+    assert.ok(steps > 1 && steps < 25, `${name} moved ${steps} times`);
+    assert.ok(Math.abs(pace - 1) < 0.4, `${name} moved at ${pace} times its pace`);
+  }
+});
 await check("only the arrow dips on arrival, without a flash or a lingering trail", async () => {
   await openAgent();
   // Stop only the display clock. The page still gets both mouse events immediately.
