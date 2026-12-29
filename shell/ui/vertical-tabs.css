@@ -37,7 +37,7 @@ body.vertical {
    lies outside the card, tinted, down to the thin edge around it. macOS blurs the desktop behind (main.cjs). */
 body.vertical::before {
   content: "";
-  position: fixed;
+  position: absolute;
   z-index: -1;
   inset: var(--gutter) var(--gutter) var(--gutter) var(--rail);
   border-radius: var(--card);
@@ -73,7 +73,7 @@ body.vertical #strip {
 }
 .vertical #strip::before {
   content: "";
-  position: fixed;
+  position: absolute;
   inset: 0 auto auto 0;
   width: var(--rail-head);
   height: var(--toolbar-height);
@@ -174,7 +174,7 @@ body.vertical #strip {
 
 /* The bookmark row begins at the page edge even when the traffic lights take more room. */
 #bookmarkBar {
-  position: fixed;
+  position: absolute;
   z-index: 1;
   inset: var(--toolbar-height) var(--gutter) auto var(--rail);
   height: calc(var(--page-top) - var(--toolbar-height));
@@ -225,7 +225,7 @@ body.vertical #strip {
 
 /* The Desk, the new-tab action and the tabs share a single icon column, even when folded. */
 .vertical :is(#railToggle, #spaceBtn, #searchTabs) {
-  position: fixed;
+  position: absolute;
   z-index: 2;
   top: 12px;
   display: grid;
@@ -344,7 +344,7 @@ body.vertical #strip {
 .vertical #tabRail {
   display: flex;
   flex-direction: column;
-  position: fixed;
+  position: absolute;
   inset: var(--toolbar-height) auto 0 0;
   width: var(--rail);
   padding: var(--pitch) 12px 0;

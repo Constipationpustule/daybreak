@@ -542,8 +542,10 @@ body:not(.loading) #progress::after {
 }
 
 /* ---- the edge around an agent's page ---- */
+/* This page never scrolls, so what keeps its place is absolute here and in vertical-tabs.css: a fixed element would get
+   a layer of its own, and another as large as the window for all that is drawn after it. */
 #frame {
-  position: fixed;
+  position: absolute;
   inset: var(--page-top, 84px) var(--gutter, 0px) var(--gutter, 0px) var(--rail, 0px);
   border-radius: calc(var(--page-r, 12px) + 4px);
   overflow: hidden;
