@@ -36,7 +36,6 @@ const {
   HOME,
   tabs,
   spaces,
-  agentActs,
   ui,
   withDebugger,
 } = require("./lib/shared.cjs");
@@ -424,10 +423,12 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
   changed();
   return t;
 }
-/** The user's background tabs may rest (their timers slow down); a page an agent is working in never does. */
+/** The pages a script is using, by their targets. */
+const inUse = new Set();
+const works = (t) => !!t.keep || inUse.has(t.targetId);
+/** A page in the background may rest: nothing of it is drawn, and its timers slow down. One that works never does. */
 function rest(t) {
-  const s = spaces.get(t.space);
-  const busy = !!t.keep || (!!s && (s.muted || agentActs(s)));
+  const busy = works(t);
   if (t.busy === busy || t.wc.isDestroyed()) return;
   t.busy = busy;
   t.wc.setBackgroundThrottling(!busy);
@@ -436,6 +437,7 @@ function dropTab(id) {
   const t = tabs.get(id);
   if (!t) return;
   tabs.delete(id);
+  inUse.delete(t.targetId);
   leavePage(t);
   const s = spaces.get(t.space);
   if (s) {
@@ -596,14 +598,13 @@ function layout() {
   const { left, gutter } = strip;
   shell.setBounds({ x: 0, y: 0, width: w, height: h });
   for (const t of tabs.values()) {
-    // A page an agent is working on out of sight must still be a real, drawn page with a real size (a hidden view has
-    // no viewport at all), so it stays in place underneath our own interface. Other background tabs are simply hidden.
+    // A page a script is using out of sight must still be a real, drawn page with a real size (a hidden view has no
+    // viewport at all), so it stays in place underneath our own interface. Other background tabs are simply hidden.
     const desk = spaces.get(t.space), own = desk?.look;
     // Agent pages keep their viewport even when the visible Desk has a bookmark bar.
     const top = own && strip.toolbar ? strip.toolbar : strip.top;
     const e = own && own.state !== "done" ? FRAME : 0;
     const on = !panelOpen && t.space === current && s.active === t.id;
-    const working = agentActs(desk);
     const full = on && t.full;
     if (on) wake(t);
     fitPage(
@@ -629,7 +630,7 @@ function layout() {
       } else win.contentView.addChildView(t.view, 0);
     }
     if (t.visible && !on) t.leftAt = Date.now();
-    showPage(t, on || working || !!t.keep);
+    showPage(t, on || works(t));
   }
   const showBar = !!barLook();
   const changedBar = showBar !== barUp;
@@ -781,12 +782,13 @@ function pushNow() {
   tellBar();
   if (deskMenu.isOpen()) deskMenu.update();
 }
-/** Has the daemon send fresh previews and status lines for as long as the Desks are on show. */
+/** Has the daemon send fresh previews and status lines for as long as the Desks are on show, in a window in sight. */
 function watchDesks() {
   clearInterval(panelTimer);
   if (!panelOpen && !deskMenu.isOpen()) return;
   host({ type: "panel" });
-  panelTimer = setInterval(() => host({ type: "panel" }), 2500);
+  const inSight = () => HIDDEN || (!win.isDestroyed() && win.isVisible());
+  panelTimer = setInterval(() => inSight() && host({ type: "panel" }), 2500);
 }
 /** Keep the page drawn under the overview until its preview is ready. A new renderer may not have
  *  submitted a frame yet, so retry briefly without extending the overview's opening deadline. */
@@ -975,11 +977,20 @@ const api = {
         if (s.agentBlocked) s.look = closedLook(s.look);
       }
     }
-    for (const t of tabs.values()) rest(t);
     layout();
     push();
     hints.update();
     return true;
+  },
+  /** A script begins to use a page, or has let go of it. */
+  async use(targetId, on) {
+    if (on) inUse.add(targetId);
+    else inUse.delete(targetId);
+    const t = [...tabs.values()].find((t) => t.targetId === targetId);
+    if (!t) return;
+    if (on) wake(t);
+    rest(t);
+    layout();
   },
   async veil() {
     return true;
@@ -1553,6 +1564,7 @@ function openWindow() {
   win.on("resize", layout);
   win.on("resize", deskMenu.close);
   win.on("blur", deskMenu.close);
+  win.on("show", watchDesks);
   // Switching back from System Settings can leave the tab visible the entire time.
   win.on("focus", () => {
     const t = activeTab();

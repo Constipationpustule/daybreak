@@ -17,7 +17,7 @@ const { app, paths, browserBinary, electronBinary, engine, browserEnv } = await 
 const { sleep, until } = await import("./harness.mjs");
 const ELECTRON = engine() === "electron";
 const SHELL = join(app, "shell");
-let chrome, cdp, core, site, base, userTab;
+let chrome, cdp, core, site, base, userTab, arrive;
 const state = { spaces: new Map(), nextId: 1, infos: new Map(), openers: new Map(), runs: 0, startedAt: Date.now() };
 
 /** Run an agent script the way the CLI does. */
@@ -90,8 +90,32 @@ async function user(type, match) { // what the user's own controls send
 }
 const ui = () => attachTo((t) => t.type === "page" && t.url.includes("/shell/ui/shell.html"));
 const bar = () => attachTo((t) => t.type === "page" && t.url.includes("/shell/ui/bar.html"));
+/** The width and height of a PNG, and the colour of one point in it, counted from the far corner if negative. */
+const lookAt = async (base64, x, y) =>
+  evalIn(
+    await ui(),
+    `new Promise((ok, fail) => {
+      const image = new Image();
+      image.onerror = fail;
+      image.onload = () => {
+        const ctx = document.createElement("canvas").getContext("2d");
+        const { naturalWidth: width, naturalHeight: height } = image;
+        ctx.drawImage(image, ${x < 0 ? `${-x} - width` : -x}, ${y < 0 ? `${-y} - height` : -y});
+        ok([width, height, ...ctx.getImageData(0, 0, 1, 1).data]);
+      };
+      image.src = "data:image/png;base64,${base64}";
+    })`,
+  );
+/** Paints the far corner of a page. The page's own background would not do: it also fills what a small page leaves free. */
+const redCorner =
+  `()=>{document.body.innerHTML='<p style="position:fixed;right:0;bottom:0;margin:0;padding:20px;background:red">'}`;
 before(async () => {
   site = http.createServer((q, r) => {
+    if (q.url === "/late.js") return void (arrive = () => r.end());
+    // A page that waits for a script in its head has nothing to draw yet, so a picture of it does not come.
+    if (q.url.startsWith("/undrawn")) {
+      return r.setHeader("content-type", "text/html").end("<script src=late.js></script>");
+    }
     if (q.url === "/login") r.setHeader("Set-Cookie", ["sid=SECRET123; HttpOnly; Path=/"]);
     r.setHeader("content-type", "text/html");
     r.end(
@@ -739,27 +763,64 @@ test("a screenshot keeps its colours whatever its size", { skip: !ELECTRON }, as
       JSON.stringify(sizes)
     }) files.push(await p.screenshot({ clip: { x: 0, y: 0, width, height } })); out(files)`,
   );
-  const u = await ui(), pictures = files.map((file) => readFileSync(file));
+  const pictures = files.map((file) => readFileSync(file));
   for (const file of files) rmSync(file);
   // Only a wide-gamut screen gives its pictures a profile.
   const [whole, cut] = pictures.map((png) => png.includes("iCCP"));
   assert.equal(cut, whole);
   for (const [i, [width, height]] of sizes.entries()) {
-    const seen = await evalIn(
-      u,
-      `new Promise((ok, fail) => {
-        const image = new Image();
-        image.onerror = fail;
-        image.onload = () => {
-          const ctx = document.createElement("canvas").getContext("2d");
-          ctx.drawImage(image, 0, 0);
-          ok([image.naturalWidth, image.naturalHeight, ...ctx.getImageData(5, 5, 1, 1).data]);
-        };
-        image.src = "data:image/png;base64,${pictures[i].toString("base64")}";
-      })`,
-    );
-    assert.deepEqual(seen, [width, height, 255, 0, 0, 255]);
+    assert.deepEqual(await lookAt(pictures[i].toString("base64"), 5, 5), [width, height, 255, 0, 0, 255]);
   }
+});
+test("a page keeps its size whatever becomes of its pictures", { skip: !ELECTRON }, async () => {
+  const desk =
+    `${out} const p=(await taskSpace('half')).page('p1'); const size=()=>p.evaluate(()=>[innerWidth,innerHeight]);`;
+  const size = () => json(`${desk} out(await size())`);
+  const undrawn = `await p.goto('${base}/undrawn', {waitUntil:'commit'});`;
+  const leave = `p.screenshot().catch(()=>{}); await new Promise((ok)=>setTimeout(ok, 500)); process.exit();`;
+  const whole = await json(`${desk} await p.goto('${base}/half'); out(await size())`);
+
+  await agent(`${desk} ${undrawn} ${leave}`);
+  assert.deepEqual(await size(), whole, "the script has left, and nothing is drawn");
+  const two = [1, 2].map(() => json(`${desk} await p.screenshot(); out('taken')`));
+  await sleep(500);
+  arrive();
+  assert.deepEqual(await Promise.all(two), ["taken", "taken"]);
+  assert.deepEqual(await size(), whole, "two more scripts have their pictures");
+
+  await agent(`${desk} ${undrawn} ${leave}`);
+  const next = await json(
+    `${desk} await p.goto('${base}/half'); await p.evaluate(${redCorner}); out((await p.cdp('Page.captureScreenshot',{format:'png'})).data)`,
+  );
+  assert.deepEqual(await size(), whole, "the page has gone on to another document");
+  assert.deepEqual((await lookAt(next, -5, -5)).slice(2), [255, 0, 0, 255], "which fills its view");
+});
+test("a page keeps its size when the overview wanted to show it before it had drawn", { skip: !ELECTRON }, async () => {
+  const desk = `${out} const p=(await taskSpace('early')).page('p1');`;
+  const undrawn = `await p.goto('${base}/undrawn?early', {waitUntil:'commit'});`;
+  const whole = await json(
+    `${desk} await p.goto('${base}/early'); out(await p.evaluate(()=>[innerWidth,innerHeight]))`,
+  );
+  const page = [...state.spaces.values()].find((s) => s.name === "early").active;
+  const seen = await attachTo((t) => t.targetId === page);
+  const size = () => evalIn(seen, "[innerWidth, innerHeight]");
+
+  await agent(`${desk} ${undrawn}`);
+  await user("panel", "early");
+  await user("toggle", "early");
+  assert.deepEqual(await size(), whole, "the user has taken the page over");
+  await sleep(4000); // the overview waits no longer
+  arrive();
+  await sleep(500);
+  assert.deepEqual(await size(), whole, "and it has drawn");
+  await user("toggle", "early");
+
+  await agent(`${desk} ${undrawn}`);
+  await user("panel", "early");
+  await agent(`${desk} await p.goto('${base}/early'); await p.evaluate(${redCorner})`);
+  assert.deepEqual(await size(), whole, "it has gone on to another document");
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, seen);
+  assert.deepEqual((await lookAt(data, -5, -5)).slice(2), [255, 0, 0, 255], "which fills its view");
 });
 test("each profile keeps its own logins, and Desks in one profile share them", { skip: !ELECTRON }, async () => {
   const u = await ui();

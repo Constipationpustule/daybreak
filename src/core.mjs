@@ -70,6 +70,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     throw new Error("extension did not start");
   }
   async function call(fn, ...args) {
+    if (!ext && disposed) throw new Error("no longer connected");
     if (!ext) await connectExtension();
     const r = await cdp.send("Runtime.evaluate", {
       expression: `self.spaces.${fn}(${args.map((a) => JSON.stringify(a)).join(",")})`,
@@ -210,8 +211,9 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
   const tabsOf = (s) => [...s.tabs].map(([targetId, t]) => ({ targetId, ...t })).sort((a, b) => a.index - b.index);
 
   /**
-   * Keep an agent's tab rendering and "focused" while it stays in the background. Chromium draws no frames for a
-   * tab that is not showing unless something is consuming them, so consume a tiny screencast.
+   * Keep a tab that a script is using rendering and "focused" while it stays in the background. Chromium draws no frames
+   * for a tab that is not showing unless something is consuming them, so consume a tiny screencast, though none of its
+   * frames is ever sent.
    */
   function watchPage(targetId) {
     let w = watched.get(targetId);
@@ -223,21 +225,27 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
   }
   async function wake(targetId, w) {
     try {
+      if (shell) await call("use", targetId, true);
       const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
       if (watched.get(targetId) !== w) return void cdp.send("Target.detachFromTarget", { sessionId }).catch(() => {});
       w.sessionId = sessionId;
+      const params = { format: "jpeg", quality: 1, maxWidth: 16, maxHeight: 16, everyNthFrame: 1e9 };
       await Promise.all([
         cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId),
-        cdp.send("Page.startScreencast", { format: "jpeg", quality: 1, maxWidth: 16, maxHeight: 16 }, sessionId),
+        cdp.send("Page.startScreencast", params, sessionId),
       ]);
     } catch {
-      if (watched.get(targetId) === w) watched.delete(targetId);
+      // A page still waiting for its site does not answer either, and a script may be waiting with it.
+      if (watched.get(targetId) === w && !inUse(targetId)) unwatchPage(targetId);
     }
   }
   function unwatchPage(targetId) {
-    const sid = watched.get(targetId)?.sessionId;
+    const w = watched.get(targetId);
+    if (!w) return;
     watched.delete(targetId);
-    if (sid) cdp.send("Target.detachFromTarget", { sessionId: sid }).catch(() => {});
+    clearTimeout(w.leaving);
+    if (shell) call("use", targetId, false).catch(() => {});
+    if (w.sessionId) cdp.send("Target.detachFromTarget", { sessionId: w.sessionId }).catch(() => {});
   }
 
   /** Rendering in the background costs battery, so it ends soon after the last script lets go of the page. */
@@ -245,10 +253,16 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     [...runners].some((r) =>
       [...r.channels.values()].some((c) => [...c.sessions.values()].some((x) => x.page === targetId))
     );
-  function releasePage(targetId) {
-    setTimeout(() => {
-      if (!inUse(targetId)) unwatchPage(targetId);
-    }, 10000).unref();
+  function releasePage(targetId, after = 10000) {
+    const w = watched.get(targetId);
+    if (!w) return;
+    clearTimeout(w.leaving);
+    w.leaving = setTimeout(() => {
+      // A page at rest never gives the picture it still owes, and goes on drawing for it.
+      const picture = pictures.get(targetId);
+      if (picture) picture.then(() => releasePage(targetId));
+      else if (!inUse(targetId)) unwatchPage(targetId);
+    }, after).unref();
   }
 
   // Changes to tabs must not interleave.
@@ -530,6 +544,37 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     }
   }
 
+  // ---- pictures ---------------------------------------------------------------
+  /**
+   * For a picture at another scale Chromium makes the page that much smaller, and gives it its size back when the
+   * picture is there. A picture asked for meanwhile takes the small size for the page's own, and a session that leaves
+   * meanwhile never gives it back. So a page's pictures are taken one by one, and a session stays for its own.
+   */
+  const pictures = new Map();
+  /** Calls `take` once the pictures of this page asked for before are over. Its own is when what it returns settles. */
+  function inTurn(page, take) {
+    const picture = Promise.resolve(pictures.get(page)).then(take).catch(() => {});
+    pictures.set(page, picture);
+    picture.then(() => pictures.get(page) === picture && pictures.delete(page));
+    return picture;
+  }
+  /** The sessions a picture is being taken through: of which page, when it is over, and what says that it is. */
+  const taking = new Map();
+  /**
+   * Hands `done` the answer. Over is also a picture whose page has closed, crashed or gone on to another document: that
+   * one starts at the right size, and the picture never comes. The session has to have its Page events on to hear of it.
+   */
+  function takePicture(page, sessionId, params, done) {
+    let end;
+    const over = new Promise((ok) => end = ok);
+    taking.set(sessionId, { page, over, end });
+    cdp.raw("Page.captureScreenshot", params, sessionId, (answer) => {
+      done(answer);
+      end();
+    });
+    return over.then(() => taking.delete(sessionId));
+  }
+
   // ---- the Desk panel ---------------------------------------------------------
   const thumbs = (state.thumbs ??= new Map());
   function forgetDesk(s) {
@@ -545,7 +590,8 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     }
     return s.tabs.has(s.active) ? { targetId: s.active, ...s.tabs.get(s.active) } : tabsOf(s)[0];
   }
-  /** A small picture of the page a Desk is on. A tab that is not drawing may never answer, so this gives up quietly. */
+  /** A small picture of the page a Desk is on. A page that has nothing to draw yet does not answer, so this gives up
+   *  quietly. */
   async function shoot(s) {
     const tab = shown(s);
     if (!tab || s.agentBlocked || disposed || spaces.get(s.id) !== s) return;
@@ -555,38 +601,45 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       const selected = shown(s);
       return selected?.targetId === targetId && selected.url === url;
     };
-    const own = watched.get(targetId)?.sessionId;
+    // A page at rest gives no picture.
+    const resting = !watched.has(targetId);
     let sid;
     try {
-      sid = own || (await cdp.send("Target.attachToTarget", { targetId, flatten: true })).sessionId;
       const deadline = performance.now() + 4000;
+      await Promise.race([watchPage(targetId), sleep(4000)]);
+      // A session of its own, to be let go of the moment the page goes on to another document.
+      sid = (await cdp.send("Target.attachToTarget", { targetId, flatten: true })).sessionId;
+      await cdp.send("Page.enable", {}, sid, 4000);
       const { cssVisualViewport: v } = await cdp.send("Page.getLayoutMetrics", {}, sid, 4000);
       const remaining = deadline - performance.now();
-      if (remaining <= 0 || !current()) return;
+      // While a script takes a picture of this page the old preview will do: the next refresh is soon.
+      if (remaining <= 0 || !current() || pictures.has(targetId)) return;
       // In eighths, and of a size that eight divides: a picture that comes out at a broken size is resized once more
       // and loses its colour profile, and on a wide-gamut screen its colours with it.
       const eighths = Math.min(8, Math.ceil((8 * 760) / v.clientWidth));
-      const shot = await cdp.send(
-        "Page.captureScreenshot",
-        {
-          format: "jpeg",
-          quality: 72,
-          optimizeForSpeed: true,
-          clip: {
-            x: v.pageX,
-            y: v.pageY,
-            width: v.clientWidth - v.clientWidth % 8,
-            height: v.clientHeight - v.clientHeight % 8,
-            scale: eighths / 8,
-          },
+      const params = {
+        format: "jpeg",
+        quality: 72,
+        optimizeForSpeed: true,
+        clip: {
+          x: v.pageX,
+          y: v.pageY,
+          width: v.clientWidth - v.clientWidth % 8,
+          height: v.clientHeight - v.clientHeight % 8,
+          scale: eighths / 8,
         },
-        sid,
-        remaining,
-      );
-      if (shot?.data && current()) thumbs.set(s.id, { targetId, url, data: "data:image/jpeg;base64," + shot.data });
+      };
+      let shot;
+      const keep = (answer) => shot = decode(answer).result;
+      await Promise.race([inTurn(targetId, () => takePicture(targetId, sid, params, keep)), sleep(remaining)]);
+      if (shot?.data && current()) {
+        thumbs.set(s.id, { targetId, url, at: Date.now(), data: "data:image/jpeg;base64," + shot.data });
+      }
     } catch {
     } finally {
-      if (sid && !own) cdp.send("Target.detachFromTarget", { sessionId: sid }).catch(() => {});
+      if (resting) releasePage(targetId, 0);
+      const leave = () => cdp.send("Target.detachFromTarget", { sessionId: sid }).catch(() => {});
+      if (sid) Promise.resolve(taking.get(sid)?.over).then(leave);
     }
   }
   const thumbFor = (s, tab) => {
@@ -598,6 +651,12 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     sentThumbs.set(s.id, th);
     return th;
   };
+  /** Whether a Desk needs a new picture. A page at rest hardly changes, and has to be woken for one. */
+  function due(s) {
+    const taken = thumbs.get(s.id)?.at;
+    if (!taken || s.ownership !== "agent") return !taken;
+    return watched.has(shown(s).targetId) || Date.now() - taken > 30000;
+  }
   async function pushPanel() {
     const send = () =>
       call("panel", {
@@ -621,11 +680,11 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
         sentThumbs.clear();
       });
     await send();
-    if (shooting) return;
-    shooting = true;
     const desks = [...spaces.values()].filter((s) =>
-      !s.agentBlocked && s.profileId !== "Private" && (s.ownership === "agent" || !thumbs.has(s.id))
+      s.tabs.size && !s.agentBlocked && s.profileId !== "Private" && due(s)
     );
+    if (shooting || !desks.length) return;
+    shooting = true;
     capturePreviews(desks, shoot).then(() => serial(() => disposed ? undefined : send())).finally(() => {
       shooting = false;
     });
@@ -667,6 +726,10 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     post(m) {
       if (this.runner.connected) this.runner.send({ ch: this.n, m });
     }
+    /** The user has the page now. */
+    refuse(id) {
+      this.post({ sendError: ["manual_takeover", "DAYBREAK_TASK_SPACE_USER_IN_CONTROL"], id });
+    }
     /** Keep arrival order; only the very first command waits for the session to exist. */
     command(m) {
       if (this.root) this.run(m);
@@ -677,9 +740,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       const own = sessionId && this.sessions.get(sessionId);
       if (sessionId && !own) return fail("Session with given id not found.");
       if (own && !inControl(own.page)) {
-        return method === "Target.detachFromTarget"
-          ? this.forward(id, method, params, sessionId)
-          : this.post({ sendError: ["manual_takeover", "DAYBREAK_TASK_SPACE_USER_IN_CONTROL"], id });
+        return method === "Target.detachFromTarget" ? this.forward(id, method, params, sessionId) : this.refuse(id);
       }
       const no = refusal(method, params, !sessionId);
       if (no) return fail(no);
@@ -688,12 +749,7 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
         if (s) s.touched = Date.now();
       }
       if (method === "Page.captureScreenshot" && own) {
-        return void veil(own.page, true).then(() =>
-          cdp.raw(method, params, sessionId, (answer) => {
-            veil(own.page, false);
-            this.post({ id, sessionId, answer });
-          })
-        );
+        return void inTurn(own.page, () => this.photograph(own.page, id, params, sessionId));
       }
       if (isTargetMethod(method)) {
         if (params.targetId !== undefined && !reachable(params.targetId)) return fail("No target with given id found");
@@ -721,6 +777,14 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
         }
       }
       this.forward(id, method, params, sessionId);
+    }
+    async photograph(page, id, params, sessionId) {
+      // Any of this may have changed while the picture waited for its turn.
+      if (!this.sessions.has(sessionId)) return;
+      if (!inControl(page)) return this.refuse(id);
+      await veil(page, true);
+      await takePicture(page, sessionId, params, (answer) => this.post({ id, sessionId, answer }));
+      veil(page, false);
     }
     forward(id, method, params, sessionId, as = sessionId) {
       cdp.raw(method, params, sessionId || this.root, (answer) => {
@@ -764,13 +828,16 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       if (isSecretEvent(method)) return;
       this.post({ method, params, ...(!root && { sessionId }) });
     }
+    /** Everything is let go of at once, but for a page whose picture is still being taken. */
     close() {
+      const waits = [...this.sessions.keys()].map((s) => taking.get(s)?.over).filter(Boolean);
       for (const [s, x] of this.sessions) {
         sessionOwner.delete(s);
         if (x.page) releasePage(x.page);
+        if (waits.length && !taking.has(s)) cdp.raw("Target.detachFromTarget", { sessionId: s }, this.root, () => {});
       }
       this.sessions.clear();
-      this.queue.then(() => {
+      Promise.all([this.queue, ...waits]).then(() => {
         sessionOwner.delete(this.root);
         cdp.send("Target.detachFromTarget", { sessionId: this.root }).catch(() => {});
       });
@@ -784,7 +851,12 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
     openers.set(t.targetId, t.openerId);
     // A popup belongs to its opener's Desk from its first moment.
     const s = t.type === "page" && !spaceOf(t.targetId) && !state.seen?.has(t.targetId) && spaceOf(t.openerId);
-    if (s) s.tabs.set(t.targetId, { tabId: -1, grouped: false, index: 1e6, url: t.url, title: t.title });
+    if (!s) return;
+    s.tabs.set(t.targetId, { tabId: -1, grouped: false, index: 1e6, url: t.url, title: t.title });
+    if (!inControl(t.targetId)) return;
+    // Out of sight it has no size until it is in use, and would lay itself out for none.
+    watchPage(t.targetId);
+    releasePage(t.targetId);
   }
   cdp.onEvent = (m) => {
     if (m.method === "Target.targetCreated" || m.method === "Target.targetInfoChanged") noteTarget(m.params.targetInfo);
@@ -801,11 +873,12 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
       return void serial(() => onUser(action)).catch((e) => log("control failed:", e.message));
     }
     if (m.method === "Target.detachedFromTarget" && m.params.sessionId === ext) ext = undefined;
-    const channel = sessionOwner.get(m.sessionId);
-    if (m.method === "Page.screencastFrame" && !channel) {
-      cdp.raw("Page.screencastFrameAck", { sessionId: m.params.sessionId }, m.sessionId, () => {});
+    if (m.method === "Target.detachedFromTarget") taking.get(m.params.sessionId)?.end();
+    if (m.method === "Page.frameNavigated" && !m.params.frame.parentId) taking.get(m.sessionId)?.end();
+    if (m.method === "Target.targetCrashed") {
+      for (const picture of taking.values()) if (picture.page === m.params.targetId) picture.end();
     }
-    channel?.event(m);
+    sessionOwner.get(m.sessionId)?.event(m);
     if (m.method === "Target.targetDestroyed" && !m.sessionId) {
       infos.delete(m.params.targetId);
       watched.delete(m.params.targetId);
