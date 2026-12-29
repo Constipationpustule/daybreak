@@ -6,7 +6,9 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { launch, sleep, until } from "./harness.mjs";
 
+const asked = [];
 const site = createServer((req, res) => {
+  if (req.url !== "/favicon.ico") asked.push(req.url);
   if (req.url === "/late.js") return void (arrive = () => res.end());
   res.setHeader("content-type", "text/html");
   const body = {
@@ -79,7 +81,12 @@ test("an idle tab sleeps, and comes back at the same place with its history", as
 
 test("a tab with typed text, an editor, a form's answer or an agent in it stays awake", async () => {
   const typed = await open("/typed");
-  await b.ev(typed, "field.value = 'half a sentence'");
+  await b.ev(
+    typed,
+    `field.value = "half a sentence";
+    asked = 0;
+    Object.defineProperty(document, "designMode", { get: () => (asked++, "off") });`,
+  );
   const editor = await open("/editor");
   await b.ev(await open("/order"), "document.querySelector('button').click()");
   await loaded("/ordered");
@@ -91,6 +98,50 @@ test("a tab with typed text, an editor, a form's answer or an agent in it stays 
   await until(async () => !(await awake(plain)), 10000);
   await sleep(2000);
   for (const page of [typed, editor, ordered, agents]) assert.ok(await awake(page));
+  assert.equal(await b.ev(typed, "asked"), 1, "and is not asked again until the user has been back");
+});
+
+test("closing all other tabs wakes none of those asleep on their way out", async () => {
+  await open("/front-last");
+  const asleep = [await open("/next"), await open("/after"), await open("/kept")];
+  await choose("/front-last");
+  for (const page of asleep) await until(async () => !(await awake(page)), 10000);
+  asked.length = 0;
+  await b.ev(b.ui, `browser.send("closeOthers", state.tabs.at(-1).id)`);
+  await loaded("/kept");
+  await until(() => b.ev(b.ui, "state.tabs.length === 1"));
+  assert.deepEqual(asked, ["/kept"]);
+});
+
+test("a tab in another Desk of the user's own sleeps too, and is awake for an agent that takes the Desk over", async () => {
+  await send("newSpace");
+  const key = await until(() => b.ev(b.ui, "state.space.key"));
+  const page = await open("/other");
+  await send("openSpace", 0);
+  await until(async () => !(await awake(page)), 10000);
+  const { id } = [...b.state.spaces.values()].find((s) => s.groupId === key);
+  const said = await b.agent(`const task = await claimTaskSpace(${id});
+    const { page } = (await task.tabs()).find((tab) => tab.url.endsWith("/other"));
+    console.log(await (await task.adopt(page)).evaluate(() => document.title));`);
+  assert.match(said, /\/other/);
+});
+
+test("a page that slept in such a Desk says so when it cannot be reached again", async () => {
+  const other = createServer((_, res) => res.end("<title>Still here</title>"));
+  await new Promise((ok) => other.listen(0, "127.0.0.1", ok));
+  await send("newSpace");
+  const key = await until(() => b.ev(b.ui, "!state.tabs.some((t) => t.url) && state.space.key"));
+  const address = `http://127.0.0.1:${other.address().port}/`;
+  await send("navigate", address);
+  await until(() => b.ev(b.ui, `state.tabs[0].title === "Still here" && !state.tabs[0].loading`));
+  const page = await b.session(address);
+  await send("openSpace", 0);
+  await until(async () => !(await awake(page)), 10000);
+  other.close();
+  other.closeAllConnections();
+  await send("openSpace", key);
+  assert.ok(await until(() => b.ev(b.ui, `/reach/.test(state.tabs[0].title)`)));
+  await send("openSpace", 0);
 });
 
 test("a page that a script opens with its last click has its size from the start", async () => {

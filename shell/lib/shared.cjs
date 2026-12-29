@@ -58,8 +58,11 @@ function keepErrors() {
 }
 
 const HOME = 0;
-/** id -> { id, view, wc, space, targetId, title, url, fav, loading, layer } */
+/** id -> { id, view, wc, space, targetId, title, url, fav, loading, layer }; one still `pending` has no page yet, so no
+ *  view, wc or targetId */
 const tabs = new Map();
+/** The tab that shows this page. */
+const tabOf = (wc) => wc && [...tabs.values()].find((t) => t.wc === wc);
 /** key -> { key, name, profile, tabIds, active, look: null | { id, state, name, by, question, reason }, thumb, pinned, muted } — key 0 is the user's own Desk. */
 const spaces = new Map([[HOME, {
   key: HOME,
@@ -113,6 +116,7 @@ module.exports = {
   keepErrors,
   HOME,
   tabs,
+  tabOf,
   spaces,
   agentActs,
   ui,

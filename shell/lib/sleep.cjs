@@ -6,7 +6,7 @@
 const { tabs, spaces, withDebugger } = require("./shared.cjs");
 const { prefs } = require("./prefs.cjs");
 const { saving } = require("./saver.cjs");
-const { perms, profileOf, downloads } = require("./profiles.cjs");
+const { isOwn, perms, profileOf, downloads } = require("./profiles.cjs");
 
 const SLEEP_AFTER = Number(process.env.DAYBREAK_SLEEP_AFTER) || 60 * 60 * 1000;
 const PAUSE_AFTER = SLEEP_AFTER / 12;
@@ -22,17 +22,17 @@ function onCall(t) {
   const site = profileOf(spaces.get(t.space).profile).id + " " + new URL(t.url).origin + " ";
   return ["notifications", "camera", "microphone"].some((kind) => perms.get(site + kind) === "allow");
 }
-const processes = (wc) =>
-  wc.isDestroyed() || wc.isCrashed() ? [] : wc.mainFrame.framesInSubtree.map((frame) => frame.osProcessId);
+const processes = ({ pending, wc }) =>
+  pending || wc.isDestroyed() || wc.isCrashed() ? [] : wc.mainFrame.framesInSubtree.map((frame) => frame.osProcessId);
 /** Ending a page's process ends every page in it. */
 function shares(t) {
   const mine = t.wc.mainFrame.osProcessId;
-  return [...tabs.values()].some((other) => other !== t && processes(other.wc).includes(mine));
+  return [...tabs.values()].some((other) => other !== t && processes(other).includes(mine));
 }
 /** Whether the user left this tab at least so long ago, in ms, and nothing goes on in it that they would miss. */
 function idle(t, since) {
   const s = spaces.get(t.space), wc = t.wc;
-  return !!s && !s.look && !s.muted && !t.settings && !t.asleep && !t.pending && !t.loading && !t.visible && !t.keep &&
+  return !!s && isOwn(s) && !t.settings && !t.asleep && !t.pending && !t.loading && !t.visible && !t.keep &&
     Date.now() - t.leftAt >= since && !wc.isDestroyed() && !wc.isCrashed() && /^https?:/.test(t.url) &&
     !wc.isCurrentlyAudible() &&
     !wc.isBeingCaptured() && !wc.isDevToolsOpened() && !onCall(t);
@@ -58,12 +58,13 @@ async function resume(t) {
 }
 async function sleep(t) {
   if (t.paused) await resume(t);
-  if (await fromForm(t.wc)) return;
+  if (await fromForm(t.wc)) return void (t.stays = t.leftAt);
   const frames = t.wc.mainFrame.framesInSubtree;
   const typed = await Promise.all(frames.map((frame) => frame.executeJavaScript(TYPED_IN)));
   const at = await t.wc.executeJavaScript("[scrollX, scrollY]");
+  if (typed.includes(true)) return void (t.stays = t.leftAt);
   // The user may have come back to the tab while its page was answering.
-  if (typed.includes(true) || !idle(t, SLEEP_AFTER) || shares(t)) return;
+  if (!idle(t, SLEEP_AFTER) || shares(t)) return;
   t.asleep = at;
   t.wc.forcefullyCrashRenderer();
 }
@@ -72,9 +73,9 @@ async function sleep(t) {
 function wake(t) {
   if (t.paused) resume(t).catch(() => {});
   if (t.pending) {
-    const url = t.pending;
+    const open = t.pending;
     t.pending = null;
-    t.wc.loadURL(url).catch(() => {});
+    open();
   } else if (t.asleep) {
     const [x, y] = t.asleep;
     t.asleep = null;
@@ -86,7 +87,8 @@ async function sleepIdle() {
   if (downloads.some((d) => d.state === "going")) return;
   const left = (since) => [...tabs.values()].filter((t) => idle(t, since));
   if (prefs.sleepTabs) {
-    for (const t of left(SLEEP_AFTER).filter((t) => !shares(t))) await sleep(t).catch(() => {});
+    // One that had to stay is not asked again, nor let out of its pause for that, until the user has been back.
+    for (const t of left(SLEEP_AFTER).filter((t) => t.stays !== t.leftAt && !shares(t))) await sleep(t).catch(() => {});
   }
   if (saving()) { for (const t of left(PAUSE_AFTER)) if (!t.paused) await pause(t).catch(() => {}); }
 }

@@ -57,12 +57,13 @@ function createMenus(
       },
       { type: "separator" },
       tabPositionItem(),
-      { label: T("mReload"), click: () => t.wc.reload() },
+      { label: T("mReload"), enabled: !t.pending, click: () => t.wc.reload() },
       { label: T("mDuplicate"), enabled: /^https?:/.test(t.url), click: () => act.duplicateTab(id) },
       { label: T("mCopyAddress"), enabled: /^https?:/.test(t.url), click: () => act.copyAddress(id) },
       ...moveToDesk(t),
       {
-        label: t.wc.isAudioMuted() ? T("mUnmuteSite") : T("mMuteSite"),
+        label: t.wc?.isAudioMuted() ? T("mUnmuteSite") : T("mMuteSite"),
+        enabled: !t.pending,
         click: () => t.wc.setAudioMuted(!t.wc.isAudioMuted()),
       },
       ...(current() === HOME && !s.agentBlocked && !t.settings && !internal(t.url)

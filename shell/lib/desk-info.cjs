@@ -7,7 +7,7 @@ const isNewTab = (u) => u.startsWith(NEWTAB) || u === "about:blank";
 /** An address as the user sees it: pages of our own have none. */
 const shownUrl = (u) => (isNewTab(u) || internal(u) ? "" : u);
 const sound = (t) => {
-  if (t.wc.isDestroyed() || spaces.get(t.space)?.muted) return "";
+  if (t.pending || t.wc.isDestroyed() || spaces.get(t.space)?.muted) return "";
   return t.wc.isAudioMuted()
     ? (t.wc.isCurrentlyAudible() || t.hushed ? "muted" : "")
     : t.wc.isCurrentlyAudible()

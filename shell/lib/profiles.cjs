@@ -3,7 +3,7 @@ const { session, systemPreferences, shell: desktop } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
-const { agentActs, HIDDEN, readJson, writeJson, tabs, spaces, ui } = require("./shared.cjs");
+const { agentActs, HIDDEN, readJson, writeJson, tabOf, spaces, ui } = require("./shared.cjs");
 const { prefs, T, downloadDir, userAsked } = require("./prefs.cjs");
 const { media, devices, loadDecisions, canUseDevice } = require("./permissions.cjs");
 
@@ -75,7 +75,7 @@ function sessionOf(id) {
   sessions.set(p.id, s);
   ui.sessionMade(p, s);
   // Nothing may open a system panel over the user's work, and a page gets no device access just by asking.
-  s.on("will-download", (_, item, from) => download(item, tabs.get(from?.id)));
+  s.on("will-download", (_, item, from) => download(item, tabOf(from)));
   s.setPermissionRequestHandler(permit);
   // macOS shows its own picker, and what is chosen there is all a site gets. Without one (before macOS 15) there is
   // nothing to choose with, so the answer is no.
@@ -145,7 +145,7 @@ function download(item, tab) {
 const isOwn = (sp) => !sp.muted && (!sp.look || (sp.look.by === "user" && sp.look.state === "done"));
 /** The tab and Desk of a page the user is browsing themself (not an agent's), or null. */
 function ownTab(wc) {
-  const t = tabs.get(wc?.id);
+  const t = tabOf(wc);
   const sp = t && spaces.get(t.space);
   return sp && isOwn(sp) ? { t, sp } : null;
 }
@@ -196,7 +196,7 @@ function permit(wc, permission, done, details = {}) {
   const kinds = permission === "media" ? devices(details.mediaTypes || []) : [];
   if (!t) {
     // The user may be the one asking, having taken over: a page that stays silent would look broken.
-    const seen = tabs.get(wc?.id);
+    const seen = tabOf(wc);
     if (kinds.length && seen && ui.shows(seen) && !agentActs(spaces.get(seen.space))) {
       ui.notice(T("agentDeskMedia"));
     }

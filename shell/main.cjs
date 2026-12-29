@@ -35,9 +35,9 @@ const {
   keepErrors,
   HOME,
   tabs,
+  tabOf,
   spaces,
   ui,
-  withDebugger,
 } = require("./lib/shared.cjs");
 const { ENGINES, prefs, loadPrefs, lang, T, resolveLang, userAsked } = require(
   "./lib/prefs.cjs",
@@ -47,6 +47,7 @@ const {
   profiles,
   PRIVATE,
   isPrivate,
+  isOwn,
   forgetPrivate,
   profileOf,
   findProfile,
@@ -190,13 +191,16 @@ const changed = () => {
 };
 
 // ---- the user's own tabs come back after a restart ---------------------------------
-let saveTimer;
+let saveTimer, saveAt = Infinity;
 const skillInstalled = () => fs.existsSync(path.join(os.homedir(), ".agents", "skills", "daybreak", "SKILL.md"));
 const welcomeUrl = () => WELCOME + "#" + enc({ skillInstalled: skillInstalled(), lang: lang(), still: prefs.still });
-function remember() {
-  if (HIDDEN || quitting) return;
+function remember(within = 500) {
+  const at = Date.now() + within;
+  if (HIDDEN || quitting || at >= saveAt) return;
   clearTimeout(saveTimer);
+  saveAt = at;
   saveTimer = setTimeout(() => {
+    saveAt = Infinity;
     if (quitting) return;
     const home = spaces.get(HOME);
     const list = home.tabIds.map((id) => tabs.get(id)).filter((t) => /^https?:/.test(t?.url || ""));
@@ -206,11 +210,11 @@ function remember() {
       titles: list.map((t) => t.title || ""),
       active: list.findIndex((t) => t.id === home.active),
     });
-  }, 500);
+  }, within);
 }
 async function restore() {
   const saved = readJson("tabs.json");
-  const urls = HIDDEN || prefs.startup === "newtab"
+  const urls = prefs.startup === "newtab"
     ? []
     : (saved?.urls || []).filter((u) => typeof u === "string" && /^https?:/.test(u)).slice(0, 40);
   // Just installed: `daybreak install` leaves a note, and the browser opens on the welcome page, once.
@@ -224,21 +228,11 @@ async function restore() {
   }
   const first = welcome ? welcomeUrl() : null;
   if (!urls.length) return void (await addTab(HOME, first || newTabUrl("Default")));
-  // Only the tab that will be on screen loads now; the others load when first chosen, so many tabs cost nothing at start.
+  // Only the tab that will be on screen gets its page now, the others when first chosen, so many tabs cost nothing at
+  // start.
   const want = Math.max(0, Math.min(urls.length - 1, saved.active | 0));
   const titles = Array.isArray(saved.titles) && saved.titles.length === saved.urls.length ? saved.titles : [];
-  const made = [];
-  for (const [i, u] of urls.entries()) {
-    made.push(
-      await addTab(HOME, i === want ? u : null, {
-        activate: false,
-        lazy: i === want ? undefined : { url: u, title: titles[i] },
-      }),
-    );
-  }
-  spaces.get(HOME).active = (made[saved.active] || made[0]).id;
-  layout();
-  push();
+  for (const [i, u] of urls.entries()) await addTab(HOME, u, { later: i !== want, title: titles[i] });
   if (first) await addTab(HOME, first);
 }
 
@@ -265,13 +259,38 @@ function expect(ses, profile, url) {
 }
 
 // ---- tabs ----------------------------------------------------------------------
-const targetOf = (wc) =>
-  withDebugger(wc, async (send) => (await send("Target.getTargetInfo")).targetInfo.targetId).catch(() => undefined);
-/** Add a tab to a Desk. `adopt` is a page the browser already made for a popup. */
-async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } = {}) {
+let nextTab = 1;
+/** Add a tab to a Desk. `adopt` is a page the browser already made for a popup. One for `later` has no page until it is
+ *  first chosen, and goes by `title` until then: a page holds a process of its own even while it is empty. */
+async function addTab(spaceKey, url, { activate = true, adopt, settings, later, title } = {}) {
   const s = spaces.get(spaceKey);
   if (!s) throw new Error("no such Desk");
   if (settings && (s.muted || s.look)) throw new Error("not in an agent's Desk");
+  const t = {
+    id: nextTab++,
+    space: spaceKey,
+    title: "",
+    url: "",
+    fav: "",
+    loading: false,
+    layer: "under",
+    leftAt: Date.now(),
+  };
+  tabs.set(t.id, t);
+  s.tabIds.push(t.id);
+  if (later) Object.assign(t, { url, title: title || url, pending: () => openPage(t, url) });
+  else {
+    openPage(t, url, { adopt, settings });
+    if (activate || s.active == null) s.active = t.id;
+  }
+  layout();
+  push();
+  changed();
+  return t;
+}
+/** Gives a tab its page, which begins to load `url`. */
+function openPage(t, url, { adopt, settings } = {}) {
+  const s = spaces.get(t.space);
   const view = new WebContentsView(
     adopt ? { webContents: adopt } : {
       webPreferences: {
@@ -283,20 +302,7 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
     },
   );
   const wc = view.webContents;
-  const t = {
-    id: wc.id,
-    view,
-    wc,
-    space: spaceKey,
-    title: "",
-    url: "",
-    fav: "",
-    loading: false,
-    layer: "under",
-    leftAt: Date.now(),
-  };
-  tabs.set(t.id, t);
-  s.tabIds.push(t.id);
+  Object.assign(t, { view, wc, targetId: wc.getOrCreateDevToolsTargetId() });
   view.setVisible(false);
   view.setBackgroundColor("#ffffff");
   if (s.muted && prefs.muteAgents) wc.setAudioMuted(true); // an agent's pages make no sound (unless Settings say otherwise)
@@ -311,7 +317,12 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
     push();
     changed();
   };
-  wc.on("page-title-updated", touch);
+  // Some pages change their title every second. Whoever wants to know it asks for it.
+  wc.on("page-title-updated", () => {
+    t.title = wc.getTitle();
+    push();
+    remember(30000);
+  });
   wc.on("did-navigate", () => {
     leavePage(t);
     let a, b;
@@ -357,7 +368,7 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
   // an agent sees the failure itself).
   wc.on("did-fail-load", (_, code, desc, link, main) => {
     const sp = spaces.get(t.space);
-    if (!main || code === -3 || !sp || sp.muted || sp.look || !/^https?:/.test(link || "")) return;
+    if (!main || code === -3 || !sp || !isOwn(sp) || !/^https?:/.test(link || "")) return;
     t.failed = { url: link, code, desc };
     wc.loadURL(ERRORPAGE + "#" + enc({ ...t.failed, lang: lang() })).catch(() => {});
   });
@@ -410,18 +421,8 @@ async function addTab(spaceKey, url, { activate = true, adopt, lazy, settings } 
     wc.on("will-redirect", lock);
     wc.setWindowOpenHandler(() => ({ action: "deny" }));
   }
-  t.targetId = await targetOf(wc);
-  if (lazy) {
-    t.pending = lazy.url;
-    t.url = lazy.url;
-    t.title = lazy.title || lazy.url;
-  } else if (!adopt && url) wc.loadURL(url).catch(() => {});
+  if (!adopt && url) wc.loadURL(url).catch(() => {});
   rest(t);
-  if (activate || s.active == null) s.active = t.id;
-  layout();
-  push();
-  changed();
-  return t;
 }
 /** The pages a script is using, by their targets. */
 const inUse = new Set();
@@ -459,7 +460,7 @@ function dropTab(id) {
     }
   }
   try {
-    if (win && !win.isDestroyed()) win.contentView.removeChildView(t.view);
+    if (t.view && win && !win.isDestroyed()) win.contentView.removeChildView(t.view);
   } catch {}
   layout();
   push();
@@ -468,7 +469,8 @@ function dropTab(id) {
 const closed = [];
 function closeTab(id) {
   const t = tabs.get(id);
-  if (t && !t.wc.isDestroyed()) t.wc.close({ waitForBeforeUnload: false });
+  if (t?.pending) dropTab(id);
+  else if (t && !t.wc.isDestroyed()) t.wc.close({ waitForBeforeUnload: false });
 }
 function moveTab(t, key) {
   const from = spaces.get(t.space), to = spaces.get(key);
@@ -520,13 +522,11 @@ const extensionBrowser = (profile) => {
       for (const [i, u] of [url].flat().entries()) await open(u, i === 0);
       return win;
     },
-    selectTab(wc) {
-      if (tabs.get(wc.id)?.space === current) act.selectTab(wc.id);
-    },
-    removeTab: (wc) => closeTab(wc.id),
+    selectTab: (wc) => act.selectTab(tabOf(wc)?.id),
+    removeTab: (wc) => closeTab(tabOf(wc)?.id),
     // A tab's place in its Desk; and of a page of our own, a file on this computer, only what the user sees of it.
     assignTabDetails(details, wc) {
-      const t = tabs.get(wc.id);
+      const t = tabOf(wc);
       if (!t) return;
       details.index = spaces.get(t.space).tabIds.indexOf(t.id);
       if (!internal(details.url) && !details.url.startsWith(NEWTAB)) return;
@@ -604,9 +604,12 @@ function layout() {
     // Agent pages keep their viewport even when the visible Desk has a bookmark bar.
     const top = own && strip.toolbar ? strip.toolbar : strip.top;
     const e = own && own.state !== "done" ? FRAME : 0;
-    const on = !panelOpen && t.space === current && s.active === t.id;
+    const front = t.space === current && s.active === t.id;
+    const on = !panelOpen && front;
     const full = on && t.full;
-    if (on) wake(t);
+    // The one in front has a page also under the overview: the shortcuts are for that page.
+    if (on || (front && t.pending)) wake(t);
+    if (t.pending) continue;
     fitPage(
       t,
       full ? { x: 0, y: 0, width: w, height: h } : {
@@ -774,7 +777,7 @@ function pushNow() {
     downloads: downloads.map(({ id, name, got, total, state }) => ({ id, name, got, total, state })),
     extensions: !isPrivate(s.profile) && enabledExtensionCount()
       // Settings is no tab of theirs: with it in front, an extension acts on the tab it last saw (-1).
-      ? { partition: partitionOf(s.profile), names: runningNames(), tab: t && !t.settings ? t.id : -1 }
+      ? { partition: partitionOf(s.profile), names: runningNames(), tab: t && !t.settings ? t.wc.id : -1 }
       : null,
     panel: panelOpen ? { cards: cards(shotsSent.overview, deskState()), hint: panelData.hint || "" } : null,
     mac: process.platform === "darwin",
@@ -911,6 +914,7 @@ const api = {
     const t = tabs.get(tabId);
     if (!t) throw new Error("no such tab");
     if (spaces.get(t.space)?.agentBlocked) throw new Error("Agent access is off for this Desk");
+    wake(t);
     if (t.settings || internal(t.wc.getURL())) throw new Error("this page cannot be given to an agent");
     if (isNewTab(t.wc.getURL())) t.wc.loadURL("about:blank").catch(() => {}); // the start page lists the user's sites
     const p = profileOf(spaces.get(t.space).profile);
@@ -962,7 +966,7 @@ const api = {
         active: s.active === t.id,
         groupId: t.space === HOME ? -1 : t.space,
         agentBlocked: !!s.agentBlocked,
-        url: t.wc.isDestroyed() ? "" : t.wc.getURL(),
+        url: t.pending || t.wc.isDestroyed() ? "" : t.wc.getURL(),
         title: t.title,
         targetId: t.targetId,
       };
@@ -1092,7 +1096,9 @@ const act = {
   },
   closeOthers(id) {
     const s = spaces.get(current);
-    if (s.tabIds.includes(id)) { for (const x of [...s.tabIds]) if (x !== id) closeTab(x); }
+    if (!s.tabIds.includes(id)) return;
+    act.selectTab(id); // or each neighbour in turn would come to the front, and load, on its way out
+    for (const x of [...s.tabIds]) if (x !== id) closeTab(x);
   },
   /** Bring back the page closed last, where it was. */
   reopenTab() {
@@ -1318,6 +1324,8 @@ const act = {
     deskMenu.close();
     if (spaces.has(key)) {
       current = key;
+      const t = activeTab();
+      if (t) wake(t);
       push();
     }
     await setPanel(false, true);
@@ -1470,7 +1478,7 @@ function applyLang() {
   if (was === lang()) return;
   loadOurs();
   for (const t of tabs.values()) {
-    if (t.wc.isDestroyed()) continue;
+    if (t.pending || t.wc.isDestroyed()) continue;
     const u = t.wc.getURL();
     const profile = spaces.get(t.space)?.profile;
     if (t.settings) t.wc.reload();
@@ -1607,7 +1615,8 @@ app.whenReady().then(async () => {
     show: false,
     webPreferences: { preload: path.join(__dirname, "bridge-preload.cjs"), sandbox: true, contextIsolation: true },
   });
-  await bridge.loadFile(path.join(__dirname, "bridge.html"));
+  // Agents can wait for their way in; the user's pages do not wait for it.
+  bridge.loadFile(path.join(__dirname, "bridge.html"));
   sessionOf("Default");
   await extensionsReady.get("Default"); // so the pages opening now already have them
   await restore();

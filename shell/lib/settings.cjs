@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const I18N = require("../ui/strings.js");
-const { agentActs, SETTINGS, spaces, tabs, WELCOME } = require("./shared.cjs");
+const { agentActs, SETTINGS, spaces, tabOf, tabs, WELCOME } = require("./shared.cjs");
 const {
   downloadDir,
   ENGINES,
@@ -289,11 +289,11 @@ function serveSettings(
   };
   /** The Desk of the user's own that a call comes from, if its tab shows `page`. */
   const deskShowing = (page, e) => {
-    const s = spaces.get(tabs.get(e.sender.id)?.space);
+    const s = spaces.get(tabOf(e.sender)?.space);
     return s && !s.look && !s.muted && e.sender.getURL().startsWith(page) ? s : null;
   };
   /** Only the settings tab, showing the settings page, in a Desk of the user's own, may call these. */
-  const fromSettings = (e) => !!tabs.get(e.sender.id)?.settings && !!deskShowing(SETTINGS, e);
+  const fromSettings = (e) => !!tabOf(e.sender)?.settings && !!deskShowing(SETTINGS, e);
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) throw new Error("refused");
     return settingsState();

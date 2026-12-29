@@ -42,6 +42,7 @@ before(async () => {
   await send("settings");
   settings = await until(() => b.session("/ui/settings.html"));
   await until(() => b.ev(settings, "settings.set('sleepTabs', false).then(() => true)"));
+  await send("battery", 1); // whatever this Mac's own says
 });
 after(async () => {
   await b.close();

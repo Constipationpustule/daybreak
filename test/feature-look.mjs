@@ -85,11 +85,10 @@ function fakeChrome(host) {
     chrome.runtime.onMessage.addListener((ask, sender, reply) => {
       (async () => {
         await chrome.storage.sync.set({ kept: 1 });
-        const made = await chrome.tabs.create({ url: sender.origin + "/opened-by-extension", active: false });
+        await chrome.tabs.create({ url: sender.origin + "/opened-by-extension", active: false });
         const tabs = await chrome.tabs.query({});
         reply({
           kept: (await chrome.storage.sync.get("kept")).kept,
-          made: made.id,
           urls: tabs.map((tab) => tab.url),
           oneApi: browser === chrome,
         });
@@ -1003,10 +1002,8 @@ await check("an extension opens a tab in the user's Desk, and is never told wher
   const answer = JSON.parse(await until(() => ev(page, `document.documentElement.dataset.answer`)));
   assert.equal(answer.kept, 1, "storage.sync keeps what it is given");
   assert.equal(answer.oneApi, true, "under either name, chrome or browser, an extension gets the same API");
-  await until(() =>
-    ev(ui, `state.tabs.some((tab) => tab.id === ${answer.made} && tab.title === "opened-by-extension")`)
-  );
-  assert.notEqual(await ev(ui, `state.active`), answer.made, "a tab asked for in the background stays there");
+  const made = await until(() => ev(ui, `state.tabs.find((tab) => tab.title === "opened-by-extension")?.id`));
+  assert.notEqual(await ev(ui, `state.active`), made, "a tab asked for in the background stays there");
   assert.ok(answer.urls.includes("chrome://newtab/"), "a start page is named as Chrome names it");
   assert.deepEqual(answer.urls.filter((url) => url.startsWith("file:")), []);
   for (const id of await ev(ui, `state.tabs.map((tab) => tab.id)`)) {
