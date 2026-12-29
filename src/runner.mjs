@@ -21,6 +21,8 @@ const prepared = on("prepare"), started = on("start");
 process.on("disconnect", () => process.exit(1));
 const call = (method, ...args) =>
   new Promise((ok) => {
+    // After a click the kit looks for tabs it opened. If that was the script's last, nobody needs to know.
+    if (method === "listTabs" && !process.connected) return;
     calls.set(++n, ok);
     process.send({ n, method, args });
   });
@@ -201,5 +203,7 @@ try {
 }
 process.removeAllListeners("disconnect");
 process.disconnect();
+// Nothing is left to do or to print then. Taking the runtime apart would only keep the caller waiting.
+process.on("beforeExit", () => process.exit());
 // A stray timer must not keep a finished script alive.
 setTimeout(() => process.exit(), 3000).unref();

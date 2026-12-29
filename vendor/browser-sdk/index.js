@@ -17227,7 +17227,7 @@ async function waitForURLInPage(services, sessionId, expected, options = {}, hoo
         const waitMs = deadline - services.now();
         if (waitMs <= 0)
             break;
-        await services.sleep(Math.min(100, waitMs));
+        await services.sleep(Math.min(READY_STATE_POLL_INTERVAL_MS, waitMs));
     }
     throw new Error(`page.waitForURL timed out after ${timeoutMs}ms: expected ${matcher.description}; last URL was ${JSON.stringify(lastUrl)}`);
 }
@@ -18916,7 +18916,8 @@ const FILE_INPUT_PROBE_INSTALL = `(() => {
 const FILE_INPUT_PROBE_READ = `(() => {
   const key = "__daybreakFileInputProbe";
   const probe = window[key];
-  if (!probe) return null;
+  // Another document is there by now, and a chooser of the one before would have been told of ahead of this answer.
+  if (!probe) return false;
   probe.restore();
   if (probe.seen === true) return true;
   return document.querySelector("iframe, frame") ? null : false;

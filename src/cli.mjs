@@ -175,6 +175,7 @@ if (verb === "start") {
     { script, cwd: process.cwd(), ...(sdk && { sdkPath: resolve(sdk) }) },
     { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) },
   );
+  process.on("beforeExit", () => process.exit()); // sooner than by taking the runtime apart
 } else if (verb === "mcp") {
   const { serve } = await import("./mcp.mjs");
   serve();

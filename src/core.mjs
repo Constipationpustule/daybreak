@@ -942,12 +942,12 @@ export function createCore({ cdp, state, log, extDir, control, shell }) {
   sweep.unref();
 
   const ready = (async () => {
+    prewarm(); // it needs nothing of the browser, so it gets ready meanwhile
     await cdp.send("Target.setDiscoverTargets", { discover: true });
     for (const t of (await cdp.send("Target.getTargets")).targetInfos) noteTarget(t);
     await connectExtension();
     painted = "";
     await serial(sync);
-    prewarm();
   })();
 
   return {

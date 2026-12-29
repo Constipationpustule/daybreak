@@ -33,7 +33,7 @@ async function load({ cdp, session }, targetId, url, timeout) {
       }
     };
     while (!loaded && Date.now() < deadline) {
-      await sleep(Math.min(50, left()));
+      await sleep(Math.min(20, left()));
       await state();
     }
     if (!loaded && !["interactive", "complete"].includes(await state())) {
